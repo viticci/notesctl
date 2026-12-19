@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="100" viewBox="0 0 140 100">
+  <defs>
+    <clipPath id="round-window">
+      <circle cx="70" cy="50" r="38"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#round-window)">
+    <rect x="12" y="10" width="116" height="80" fill="#74c0fc"/>
+    <path d="M5 85 L135 15" stroke="#c2255c" stroke-width="18"/>
+  </g>
+</svg>

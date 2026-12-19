@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <defs>
+    <path id="outer-petal" d="M600 124 C548 177 542 244 600 316 C658 244 652 177 600 124 Z"/>
+    <path id="outer-vein" d="M600 151 C580 203 581 250 600 289 C619 250 620 203 600 151 Z"/>
+    <path id="middle-petal" d="M600 304 C547 348 545 418 600 486 C655 418 653 348 600 304 Z"/>
+    <path id="middle-vein" d="M600 334 C582 374 583 419 600 458 C617 419 618 374 600 334 Z"/>
+    <path id="inner-petal" d="M600 450 C558 480 558 532 600 572 C642 532 642 480 600 450 Z"/>
+    <path id="small-petal" d="M600 512 C575 531 576 566 600 594 C624 566 625 531 600 512 Z"/>
+    <g id="rim-bead" fill="none" stroke="#e9b949" stroke-width="11">
+      <circle cx="600" cy="151" r="17"/>
+      <path d="M600 169 V200" stroke-linecap="round"/>
+    </g>
+    <g id="corner-ornament" fill="none" stroke="#57343f" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 118 C21 60 60 21 118 0"/>
+      <path d="M15 73 C52 69 69 52 73 15"/>
+      <path d="M41 93 C73 92 92 73 93 41"/>
+      <path d="M15 73 C13 42 25 25 54 19 C56 46 42 65 15 73 Z" stroke="#2e7a70" stroke-width="7"/>
+      <path d="M41 93 C43 64 59 49 87 47 C86 74 70 90 41 93 Z" stroke="#c75775" stroke-width="7"/>
+    </g>
+  </defs>
+
+  <g id="page">
+    <rect x="0" y="0" width="1200" height="1200" fill="#fbf4df" stroke="none"/>
+    <rect x="30" y="30" width="1140" height="1140" rx="28" fill="none" stroke="#57343f" stroke-width="10"/>
+    <rect x="54" y="54" width="1092" height="1092" rx="20" fill="none" stroke="#d79d55" stroke-width="5"/>
+    <g>
+      <use href="#corner-ornament" transform="translate(82 82)"/>
+      <use href="#corner-ornament" transform="translate(1118 82) rotate(90)"/>
+      <use href="#corner-ornament" transform="translate(1118 1118) rotate(180)"/>
+      <use href="#corner-ornament" transform="translate(82 1118) rotate(270)"/>
+    </g>
+  </g>
+
+  <g id="mandala" stroke="#57343f" stroke-linejoin="round">
+    <circle cx="600" cy="600" r="470" fill="none" stroke="#224e5c" stroke-width="35"/>
+    <circle cx="600" cy="600" r="442" fill="none" stroke="#e9b949" stroke-width="13"/>
+    <circle cx="600" cy="600" r="409" fill="none" stroke="#c75775" stroke-width="25"/>
+
+    <g id="outer-petals" stroke-width="8">
+      <use href="#outer-petal" fill="#2e7a70" transform="rotate(0 600 600)"/>
+      <use href="#outer-petal" fill="#d76675" transform="rotate(30 600 600)"/>
+      <use href="#outer-petal" fill="#e8a950" transform="rotate(60 600 600)"/>
+      <use href="#outer-petal" fill="#2e7a70" transform="rotate(90 600 600)"/>
+      <use href="#outer-petal" fill="#d76675" transform="rotate(120 600 600)"/>
+      <use href="#outer-petal" fill="#e8a950" transform="rotate(150 600 600)"/>
+      <use href="#outer-petal" fill="#2e7a70" transform="rotate(180 600 600)"/>
+      <use href="#outer-petal" fill="#d76675" transform="rotate(210 600 600)"/>
+      <use href="#outer-petal" fill="#e8a950" transform="rotate(240 600 600)"/>
+      <use href="#outer-petal" fill="#2e7a70" transform="rotate(270 600 600)"/>
+      <use href="#outer-petal" fill="#d76675" transform="rotate(300 600 600)"/>
+      <use href="#outer-petal" fill="#e8a950" transform="rotate(330 600 600)"/>
+    </g>
+
+    <g id="outer-veins" fill="none" stroke="#fff2cf" stroke-width="7">
+      <use href="#outer-vein" transform="rotate(0 600 600)"/>
+      <use href="#outer-vein" transform="rotate(30 600 600)"/>
+      <use href="#outer-vein" transform="rotate(60 600 600)"/>
+      <use href="#outer-vein" transform="rotate(90 600 600)"/>
+      <use href="#outer-vein" transform="rotate(120 600 600)"/>
+      <use href="#outer-vein" transform="rotate(150 600 600)"/>
+      <use href="#outer-vein" transform="rotate(180 600 600)"/>
+      <use href="#outer-vein" transform="rotate(210 600 600)"/>
+      <use href="#outer-vein" transform="rotate(240 600 600)"/>
+      <use href="#outer-vein" transform="rotate(270 600 600)"/>
+      <use href="#outer-vein" transform="rotate(300 600 600)"/>
+      <use href="#outer-vein" transform="rotate(330 600 600)"/>
+    </g>
+
+    <g id="rim-beads">
+      <use href="#rim-bead" transform="rotate(0 600 600)"/>
+      <use href="#rim-bead" transform="rotate(30 600 600)"/>
+      <use href="#rim-bead" transform="rotate(60 600 600)"/>
+      <use href="#rim-bead" transform="rotate(90 600 600)"/>
+      <use href="#rim-bead" transform="rotate(120 600 600)"/>
+      <use href="#rim-bead" transform="rotate(150 600 600)"/>
+      <use href="#rim-bead" transform="rotate(180 600 600)"/>
+      <use href="#rim-bead" transform="rotate(210 600 600)"/>
+      <use href="#rim-bead" transform="rotate(240 600 600)"/>
+      <use href="#rim-bead" transform="rotate(270 600 600)"/>
+      <use href="#rim-bead" transform="rotate(300 600 600)"/>
+      <use href="#rim-bead" transform="rotate(330 600 600)"/>
+    </g>
+
+    <circle cx="600" cy="600" r="320" fill="none" stroke="#224e5c" stroke-width="19"/>
+    <circle cx="600" cy="600" r="292" fill="none" stroke="#e9b949" stroke-width="13"/>
+
+    <g id="middle-petals" stroke-width="8">
+      <use href="#middle-petal" fill="#edd17a" transform="rotate(15 600 600)"/>
+      <use href="#middle-petal" fill="#e77985" transform="rotate(45 600 600)"/>
+      <use href="#middle-petal" fill="#69a89b" transform="rotate(75 600 600)"/>
+      <use href="#middle-petal" fill="#edd17a" transform="rotate(105 600 600)"/>
+      <use href="#middle-petal" fill="#e77985" transform="rotate(135 600 600)"/>
+      <use href="#middle-petal" fill="#69a89b" transform="rotate(165 600 600)"/>
+      <use href="#middle-petal" fill="#edd17a" transform="rotate(195 600 600)"/>
+      <use href="#middle-petal" fill="#e77985" transform="rotate(225 600 600)"/>
+      <use href="#middle-petal" fill="#69a89b" transform="rotate(255 600 600)"/>
+      <use href="#middle-petal" fill="#edd17a" transform="rotate(285 600 600)"/>
+      <use href="#middle-petal" fill="#e77985" transform="rotate(315 600 600)"/>
+      <use href="#middle-petal" fill="#69a89b" transform="rotate(345 600 600)"/>
+    </g>
+
+    <g id="middle-veins" fill="none" stroke="#57343f" stroke-width="6">
+      <use href="#middle-vein" transform="rotate(15 600 600)"/>
+      <use href="#middle-vein" transform="rotate(45 600 600)"/>
+      <use href="#middle-vein" transform="rotate(75 600 600)"/>
+      <use href="#middle-vein" transform="rotate(105 600 600)"/>
+      <use href="#middle-vein" transform="rotate(135 600 600)"/>
+      <use href="#middle-vein" transform="rotate(165 600 600)"/>
+      <use href="#middle-vein" transform="rotate(195 600 600)"/>
+      <use href="#middle-vein" transform="rotate(225 600 600)"/>
+      <use href="#middle-vein" transform="rotate(255 600 600)"/>
+      <use href="#middle-vein" transform="rotate(285 600 600)"/>
+      <use href="#middle-vein" transform="rotate(315 600 600)"/>
+      <use href="#middle-vein" transform="rotate(345 600 600)"/>
+    </g>
+
+    <circle cx="600" cy="600" r="186" fill="none" stroke="#c75775" stroke-width="22"/>
+    <g id="inner-petals" stroke-width="7">
+      <use href="#inner-petal" fill="#2e7a70" transform="rotate(0 600 600)"/>
+      <use href="#inner-petal" fill="#e9b949" transform="rotate(45 600 600)"/>
+      <use href="#inner-petal" fill="#2e7a70" transform="rotate(90 600 600)"/>
+      <use href="#inner-petal" fill="#e9b949" transform="rotate(135 600 600)"/>
+      <use href="#inner-petal" fill="#2e7a70" transform="rotate(180 600 600)"/>
+      <use href="#inner-petal" fill="#e9b949" transform="rotate(225 600 600)"/>
+      <use href="#inner-petal" fill="#2e7a70" transform="rotate(270 600 600)"/>
+      <use href="#inner-petal" fill="#e9b949" transform="rotate(315 600 600)"/>
+    </g>
+
+    <g id="heart-petals" stroke-width="6">
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(22.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(67.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(112.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(157.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(202.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(247.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(292.5 600 600)"/>
+      <use href="#small-petal" fill="#f2dca2" transform="rotate(337.5 600 600)"/>
+    </g>
+    <circle cx="600" cy="600" r="61" fill="#d76675" stroke-width="8"/>
+    <circle cx="600" cy="600" r="31" fill="#e9b949" stroke-width="7"/>
+    <circle cx="600" cy="600" r="10" fill="#224e5c" stroke-width="5"/>
+  </g>
+</svg>

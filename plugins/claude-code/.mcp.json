@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "notesctl": {
+      "command": "${HOME}/.local/bin/notesctl",
+      "args": ["mcp", "serve", "--client", "claude-code"]
+    }
+  }
+}

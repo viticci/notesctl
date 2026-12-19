@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "notesctl": {
+      "type": "stdio",
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.local/bin/notesctl\" mcp serve"
+      ],
+      "env": {
+        "NOTESCTL_PLUGIN": "1",
+        "NOTESCTL_PLUGIN_BUILD": "d41ddcbbccc1130b"
+      }
+    }
+  }
+}

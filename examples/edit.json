@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "dryRun": true,
+  "operations": [
+    {
+      "id": "rename-status",
+      "op": "replace",
+      "selector": {
+        "kind": "text",
+        "text": "Draft",
+        "scope": "body",
+        "match": "equals"
+      },
+      "replacement": {
+        "runs": [
+          {
+            "text": "Published",
+            "bold": true
+          }
+        ]
+      },
+      "expectedCount": 1
+    },
+    {
+      "id": "insert-summary",
+      "op": "insert_after",
+      "selector": {
+        "kind": "text",
+        "text": "Summary",
+        "scope": "body",
+        "match": "equals"
+      },
+      "replacement": {
+        "blocks": [
+          {
+            "type": "body",
+            "text": "Verified on device."
+          }
+        ]
+      },
+      "expectedCount": 1
+    }
+  ]
+}

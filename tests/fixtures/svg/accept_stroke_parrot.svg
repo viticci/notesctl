@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
+  <g fill="none" stroke="#243447" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Head, hooked beak, breast, wing, feet, and perch. -->
+    <path d="M87 64 C85 35 112 18 139 28 C157 35 166 52 160 70"/>
+    <path d="M157 45 C184 42 196 54 173 66 L157 69"/>
+    <circle cx="139" cy="45" r="3"/>
+    <path d="M91 61 C66 78 66 126 103 142 C135 156 163 130 158 85"/>
+    <path d="M104 72 C127 75 142 96 132 123 C112 117 98 98 104 72 Z"/>
+    <path d="M101 142 L96 157 M116 146 L113 159 M88 159 H125"/>
+  </g>
+</svg>

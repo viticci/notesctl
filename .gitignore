@@ -1,0 +1,32 @@
+.venv/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+docs/notesshared-classes.txt
+
+# Compiled helper binaries (built by install.sh from the .m/.swift sources)
+/notesctl-private
+/notesctl-pencilkit
+/notesctl-bridge
+/notesctl-permissions
+/notesctl-transcribe
+/notesctl-paper
+/notesctl-paperkit-decode
+/notesctl-paperkit-create
+/libnotesctl-paperkit-create.dylib
+
+# Scratch experiments
+/tmp/
+
+# Agent papercut log (local only)
+.papercuts.jsonl
+
+# Workspace UI: dependencies and the browser-only dev build
+/ui/node_modules/
+/ui/dev/
+
+# Browser and GUI test screenshots
+/.playwright-mcp/

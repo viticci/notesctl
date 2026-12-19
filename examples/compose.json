@@ -1,0 +1,40 @@
+{
+  "mode": "create",
+  "title": "Weekly Review",
+  "folder": "Work",
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Highlights"
+    },
+    {
+      "type": "body",
+      "runs": [
+        {
+          "text": "Ready to ship",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "checklist",
+      "items": [
+        "Draft post",
+        "Publish"
+      ],
+      "checked": [
+        true,
+        false
+      ]
+    },
+    {
+      "type": "divider"
+    },
+    {
+      "type": "link",
+      "url": "https://example.com",
+      "linkMode": "hyperlink",
+      "text": "Reference"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+"""`notesctl mcp install codex-plugin`: the NotesCTL plugin for ChatGPT and Codex."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from notesctl.cli import main as notesctl_main
+from notesctl.mcp import clients
+from notesctl.mcp import launcher as launcher_mod
+
+# A codex stand-in: records its argv and edits ~/.codex/config.toml the way
+# `codex plugin` does, so detection reads a real config.
+_CODEX = f"""#!{sys.executable}
+import json, os, re, sys
+from pathlib import Path
+
+home = Path(os.environ["HOME"])
+args = sys.argv[1:]
+with (home / "codex-argv.jsonl").open("a") as log:
+    log.write(json.dumps(args) + "\\n")
+config = home / ".codex/config.toml"
+config.parent.mkdir(parents=True, exist_ok=True)
+text = config.read_text() if config.exists() else ""
+
+def drop(header):
+    return "".join(block for block in re.split(r"(?m)^(?=\\[)", text) if not block.startswith(header))
+
+if args[:3] == ["plugin", "marketplace", "add"]:
+    text += '\\n[marketplaces.notesctl-local]\\nsource_type = "local"\\nsource = "' + args[3] + '"\\n'
+elif args[:3] == ["plugin", "marketplace", "remove"]:
+    text = drop("[marketplaces.notesctl-local]")
+elif args[:2] == ["plugin", "add"]:
+    text += '\\n[plugins."notesctl@notesctl-local"]\\nenabled = true\\n'
+elif args[:2] == ["plugin", "remove"]:
+    text = drop('[plugins."notesctl@notesctl-local"]')
+elif args[:2] != ["mcp", "remove"]:
+    sys.exit(1)
+config.write_text(text)
+"""
+
+
+def _write_exec(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _env(tmp_path, monkeypatch, *, marketplace: bool = True) -> dict[str, Path]:
+    home = tmp_path / "home"
+    (home / ".codex").mkdir(parents=True)
+    host = home / "Applications/NotesCTL Capability Host.app"
+    resources = host / "Contents/Resources"
+    if marketplace:
+        _write_exec(resources / ".agents/plugins/marketplace.json", '{"name": "notesctl-local"}\n')
+    bindir = tmp_path / "pathbin"
+    _write_exec(bindir / "codex", _CODEX)
+    launcher = _write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
+    prefs = home / "Library/Application Support/NotesCTL/preferences.json"
+    prefs.parent.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(bindir))
+    monkeypatch.setenv("NOTESCTL_CAPABILITY_HOST_APP", str(host))
+    monkeypatch.setenv(launcher_mod.LAUNCHER_ENV, str(launcher))
+    monkeypatch.setenv("NOTESCTL_PREFERENCES", str(prefs))
+    monkeypatch.setattr(clients, "application_roots", lambda: (home / "Applications",))
+    return {"home": home, "resources": resources, "launcher": launcher, "prefs": prefs}
+
+
+def _codex_calls(home: Path) -> list[list[str]]:
+    log = home / "codex-argv.jsonl"
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _run(capsys, *argv: str) -> tuple[int, dict]:
+    rc = notesctl_main(list(argv))
+    return rc, json.loads(capsys.readouterr().out)
+
+
+def test_install_registers_the_host_marketplace_and_drops_the_plain_codex_server(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    # A checkout registered earlier, and a plain Codex server for this notesctl.
+    (env["home"] / ".codex/config.toml").write_text(
+        '[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "/checkout"\n\n'
+        f'[mcp_servers.notesctl]\ncommand = "{env["launcher"]}"\nargs = ["mcp", "serve", "--client", "codex"]\n',
+        encoding="utf-8",
+    )
+
+    rc, payload = _run(capsys, "mcp", "install", "codex-plugin", "--yes", "--json")
+
+    assert rc == 0
+    entry = payload["clients"][0]
+    assert entry["client"] == "codex-plugin"
+    assert entry["ok"] is True and entry["verified"] is True
+    assert entry["replacedMarketplace"] == "/checkout"
+    assert entry["removedCodexServer"] is True
+    assert _codex_calls(env["home"]) == [
+        ["plugin", "marketplace", "remove", "notesctl-local"],
+        ["plugin", "marketplace", "add", str(env["resources"])],
+        ["plugin", "add", "notesctl@notesctl-local"],
+        ["mcp", "remove", "notesctl"],
+    ]
+    assert "mcp_servers" not in (env["home"] / ".codex/config.toml").read_text()
+
+    rc, status = _run(capsys, "mcp", "status", "--json")
+    assert status["codexPlugin"]["configured"] is True
+    assert status["codexPlugin"]["marketplaceSource"] == str(env["resources"])
+
+
+def test_the_plugin_is_offered_only_when_the_installed_host_carries_its_marketplace(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch, marketplace=False)
+
+    rc, status = _run(capsys, "mcp", "status", "--json")
+    assert status["codexPlugin"]["available"] is False
+
+    rc, payload = _run(capsys, "mcp", "install", "codex-plugin", "--yes", "--json")
+    assert rc == 1
+    assert payload["clients"][0]["ok"] is False
+    assert "has no plugin marketplace" in payload["clients"][0]["error"]
+    assert _codex_calls(env["home"]) == []
+
+
+def test_uninstall_removes_the_plugin_and_a_full_uninstall_includes_it(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    assert _run(capsys, "mcp", "install", "codex-plugin", "--yes", "--json")[0] == 0
+
+    rc, payload = _run(capsys, "mcp", "uninstall", "codex-plugin", "--yes", "--json")
+
+    assert rc == 0
+    assert payload["clients"][0]["changed"] is True
+    assert _codex_calls(env["home"])[-2:] == [
+        ["plugin", "remove", "notesctl@notesctl-local"],
+        ["plugin", "marketplace", "remove", "notesctl-local"],
+    ]
+    assert clients.detect_codex_plugin()["configured"] is False
+    assert "codex-plugin" not in json.loads(env["prefs"].read_text()).get("mcp.installed-clients", [])
+
+    # The host's marketplace would outlive an uninstalled host, so a full uninstall removes it too.
+    assert _run(capsys, "mcp", "install", "codex-plugin", "--yes", "--json")[0] == 0
+    rc, payload = _run(capsys, "mcp", "uninstall", "--all", "--yes", "--json")
+    assert "codex-plugin" in [item["client"] for item in payload["clients"]]
+    assert clients.detect_codex_plugin()["configured"] is False
+
+
+def test_repair_routes_existing_plugin_through_its_manager(tmp_path, monkeypatch):
+    from notesctl.mcp import doctor
+
+    env = _env(tmp_path, monkeypatch)
+    config = env["home"] / ".codex/config.toml"
+    config.write_text(
+        f'[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "{env["resources"]}"\n'
+        '[plugins."notesctl@notesctl-local"]\nenabled = true\n'
+        f'[mcp_servers.notesctl]\ncommand = "{env["launcher"]}"\nargs = ["mcp", "serve", "--client", "codex"]\n'
+    )
+    # Make the stand-in's add idempotent like the real CLI.
+    binary = tmp_path / "pathbin/codex"
+    binary.write_text(_CODEX.replace("elif args[:2] == [\"plugin\", \"add\"]:", "elif args[:2] == [\"plugin\", \"add\"]:\n    text = drop('[plugins.')"))
+    result = doctor.repair_client("codex")
+    assert result["repaired"]
+    assert "mcp_servers.notesctl" not in config.read_text()
+    assert clients.detect_codex_plugin()["configured"]
+    assert _codex_calls(env["home"]) == [["plugin", "add", "notesctl@notesctl-local"], ["mcp", "remove", "notesctl"]]

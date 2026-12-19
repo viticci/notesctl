@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="outline-outer-petal" d="M600 124 C548 177 542 244 600 316 C658 244 652 177 600 124 Z"/>
+    <path id="outline-outer-vein" d="M600 151 C580 203 581 250 600 289 C619 250 620 203 600 151 Z"/>
+    <path id="outline-middle-petal" d="M600 304 C547 348 545 418 600 486 C655 418 653 348 600 304 Z"/>
+    <path id="outline-middle-vein" d="M600 334 C582 374 583 419 600 458 C617 419 618 374 600 334 Z"/>
+    <path id="outline-inner-petal" d="M600 450 C558 480 558 532 600 572 C642 532 642 480 600 450 Z"/>
+    <g id="outline-outer-ring-segment" fill="none">
+      <path d="M665.4 134.6 A470 470 0 0 1 776.1 164.3" stroke-width="10"/>
+      <path d="M661.5 162.3 A442 442 0 0 1 765.6 190.2" stroke-width="5"/>
+      <path d="M656.9 195.0 A409 409 0 0 1 753.2 220.8" stroke-width="8"/>
+      <path d="M644.5 283.1 A320 320 0 0 1 719.9 303.3" stroke-width="7"/>
+    </g>
+    <g id="outline-middle-ring-segment" fill="none">
+      <path d="M672.7 428.8 A186 186 0 0 1 711.9 451.4" stroke-width="7"/>
+    </g>
+    <g id="outline-bead" fill="none" stroke="#171717" stroke-width="8">
+      <circle cx="600" cy="151" r="17"/>
+      <path d="M600 169 V200" stroke-linecap="round"/>
+    </g>
+    <g id="outline-corner" fill="none" stroke="#171717" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 118 C21 60 60 21 118 0"/>
+      <path d="M15 73 C52 69 69 52 73 15"/>
+      <path d="M41 93 C73 92 92 73 93 41"/>
+      <path d="M15 73 C13 42 25 25 54 19 C56 46 42 65 15 73 Z"/>
+      <path d="M41 93 C43 64 59 49 87 47 C86 74 70 90 41 93 Z"/>
+    </g>
+  </defs>
+
+  <g id="page-outline" fill="none" stroke="#171717" stroke-linejoin="round">
+    <rect x="18" y="18" width="1164" height="1164" rx="34" stroke-width="8"/>
+    <rect x="43" y="43" width="1114" height="1114" rx="24" stroke-width="4"/>
+    <use href="#outline-corner" transform="translate(78 78)"/>
+    <use href="#outline-corner" transform="translate(1122 78) rotate(90)"/>
+    <use href="#outline-corner" transform="translate(1122 1122) rotate(180)"/>
+    <use href="#outline-corner" transform="translate(78 1122) rotate(270)"/>
+  </g>
+
+  <g id="mandala-outline" fill="none" stroke="#171717" stroke-linejoin="round">
+    <g id="outer-rings">
+      <use href="#outline-outer-ring-segment" transform="rotate(0 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(30 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(60 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(90 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(120 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(150 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(180 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(210 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(240 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(270 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(300 600 600)"/>
+      <use href="#outline-outer-ring-segment" transform="rotate(330 600 600)"/>
+    </g>
+
+    <g id="outer-contours" stroke-width="8">
+      <use href="#outline-outer-petal" transform="rotate(0 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(30 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(60 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(90 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(120 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(150 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(180 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(210 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(240 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(270 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(300 600 600)"/>
+      <use href="#outline-outer-petal" transform="rotate(330 600 600)"/>
+    </g>
+    <g id="outer-detail" stroke-width="5">
+      <use href="#outline-outer-vein" transform="rotate(0 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(30 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(60 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(90 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(120 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(150 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(180 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(210 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(240 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(270 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(300 600 600)"/>
+      <use href="#outline-outer-vein" transform="rotate(330 600 600)"/>
+    </g>
+    <g id="bead-detail">
+      <use href="#outline-bead" transform="rotate(0 600 600)"/>
+      <use href="#outline-bead" transform="rotate(30 600 600)"/>
+      <use href="#outline-bead" transform="rotate(60 600 600)"/>
+      <use href="#outline-bead" transform="rotate(90 600 600)"/>
+      <use href="#outline-bead" transform="rotate(120 600 600)"/>
+      <use href="#outline-bead" transform="rotate(150 600 600)"/>
+      <use href="#outline-bead" transform="rotate(180 600 600)"/>
+      <use href="#outline-bead" transform="rotate(210 600 600)"/>
+      <use href="#outline-bead" transform="rotate(240 600 600)"/>
+      <use href="#outline-bead" transform="rotate(270 600 600)"/>
+      <use href="#outline-bead" transform="rotate(300 600 600)"/>
+      <use href="#outline-bead" transform="rotate(330 600 600)"/>
+    </g>
+
+    <g id="middle-rings">
+      <use href="#outline-middle-ring-segment" transform="rotate(0 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(30 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(60 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(90 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(120 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(150 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(180 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(210 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(240 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(270 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(300 600 600)"/>
+      <use href="#outline-middle-ring-segment" transform="rotate(330 600 600)"/>
+    </g>
+    <g id="middle-contours" stroke-width="8">
+      <use href="#outline-middle-petal" transform="rotate(15 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(45 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(75 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(105 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(135 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(165 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(195 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(225 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(255 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(285 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(315 600 600)"/>
+      <use href="#outline-middle-petal" transform="rotate(345 600 600)"/>
+    </g>
+    <g id="middle-detail" stroke-width="5">
+      <use href="#outline-middle-vein" transform="rotate(15 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(45 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(75 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(105 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(135 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(165 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(195 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(225 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(255 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(285 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(315 600 600)"/>
+      <use href="#outline-middle-vein" transform="rotate(345 600 600)"/>
+    </g>
+
+    <g id="inner-contours" stroke-width="7">
+      <use href="#outline-inner-petal" transform="rotate(0 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(45 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(90 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(135 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(180 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(225 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(270 600 600)"/>
+      <use href="#outline-inner-petal" transform="rotate(315 600 600)"/>
+    </g>
+    <circle cx="600" cy="600" r="31" stroke-width="6"/>
+    <circle cx="600" cy="600" r="10" stroke-width="5"/>
+  </g>
+</svg>

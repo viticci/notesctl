@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>NotesCTL Link Service</string>
+    <key>CFBundleExecutable</key>
+    <string>NotesCTL Link Service</string>
+    <key>CFBundleIconFile</key>
+    <string>NotesCTL</string>
+    <key>CFBundleIconName</key>
+    <string>NotesCTL</string>
+    <key>CFBundleIdentifier</key>
+    <string>net.macstories.notesctl.link-service</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>NotesCTL Link Service</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>12</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>net.macstories.notesctl.paragraph</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>notesctl</string>
+            </array>
+        </dict>
+    </array>
+    <key>LSBackgroundOnly</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+</dict>
+</plist>

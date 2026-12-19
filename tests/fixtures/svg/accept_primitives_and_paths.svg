@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240">
+  <rect x="12" y="12" width="72" height="44" rx="8" fill="#ffd43b" stroke="#5f3dc4" stroke-width="3"/>
+  <circle cx="125" cy="34" r="22" fill="#74c0fc"/>
+  <ellipse cx="190" cy="34" rx="34" ry="20" fill="none" stroke="#2b8a3e" stroke-width="4"/>
+  <polygon points="242,54 267,12 292,54" fill="#ff8787" stroke="#c92a2a" stroke-width="2"/>
+  <polyline points="310,52 324,16 340,52 352,18" fill="none" stroke="#1864ab" stroke-width="3"/>
+
+  <!-- Absolute commands: M L H V C S Q T A Z. -->
+  <path d="M18 102 L48 76 H76 V102 C76 126 112 126 112 102 S148 78 148 102 Q148 132 180 116 T212 102 A18 12 20 0 1 250 102 Z"
+        fill="none" stroke="#343a40" stroke-width="3"/>
+
+  <!-- Relative commands and scientific-notation numbers. -->
+  <path d="m18 178 l30 -22 h28 v22 c0 24 36 24 36 0 s36 -24 36 0 q0 30 32 14 t32 -14 a18 12 20 1 0 38 0 z m60 28 1e1 -8 1e1 8"
+        fill="none" stroke="#9c36b5" stroke-width="3"/>
+</svg>

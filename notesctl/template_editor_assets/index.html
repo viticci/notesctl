@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f2e8">
+  <title>Export Templates · NotesCTL</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23f4b41a' d='M6 2h20l8 8v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z'/%3E%3Cpath fill='%23ffdc73' d='M26 2v8h8Z'/%3E%3Cpath fill='none' stroke='%23201b14' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m10.5 17 4 3.5-4 3.5M18 24h9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body data-editor-state="loading" aria-busy="true">
+  <a id="skip-selected-element" class="skip-link" href="#rule-editor">Skip to the selected element</a>
+
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false">
+        <path class="brand-note" d="M6 2h20l8 8v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z"></path>
+        <path class="brand-fold" d="M26 2v8h8Z"></path>
+        <path class="brand-command" d="m10.5 17 4 3.5-4 3.5M18 24h9"></path>
+      </svg>
+      <h1 class="brand-text">
+        <span class="brand-app">NotesCTL</span>
+        <span class="brand-page">Export Templates</span>
+      </h1>
+    </div>
+
+    <div class="masthead-name">
+      <label class="sr-only" for="template-name">Template name</label>
+      <input id="template-name" type="text" maxlength="80" autocomplete="off" spellcheck="false" value="Untitled Template" data-requires-workbench disabled>
+      <span id="dirty-marker" class="dirty-marker" aria-hidden="true"></span>
+    </div>
+
+    <div class="masthead-actions">
+      <div id="sync-status" class="sync-status" role="status" aria-live="polite">Opening the editor…</div>
+      <button id="changed-pill" class="pill" type="button" data-action="show-changes" data-requires-workbench disabled>
+        <span id="changed-count" class="changed-count-full">0 changes</span>
+        <span id="changed-count-compact" class="changed-count-compact" aria-hidden="true">0</span>
+      </button>
+      <button class="button button-quiet has-kbd" type="button" data-action="open-palette" data-requires-workbench disabled>
+        <span aria-hidden="true">⌘K</span><span class="sr-only">Find an element</span>
+      </button>
+      <button class="button button-quiet" type="button" data-action="open-help" data-requires-workbench disabled aria-label="Keyboard shortcuts">?</button>
+      <button class="button button-primary save-trigger" type="button" data-action="open-finish" aria-label="Save template" data-requires-workbench disabled>
+        <span class="save-label-full">Save template</span>
+        <span class="save-label-short" aria-hidden="true">Save</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="mobile-tabs" role="tablist" aria-label="Editor sections">
+    <button id="mobile-tab-elements" type="button" role="tab" tabindex="0" class="mobile-tab is-active" data-panel="elements" aria-controls="elements-panel" aria-selected="true" data-requires-workbench disabled>Elements</button>
+    <button id="mobile-tab-rule" type="button" role="tab" tabindex="-1" class="mobile-tab" data-panel="rule" aria-controls="rule-panel" aria-selected="false" data-requires-workbench disabled>Edit</button>
+    <button id="mobile-tab-preview" type="button" role="tab" tabindex="-1" class="mobile-tab" data-panel="preview" aria-controls="preview-panel" aria-selected="false" data-requires-workbench disabled>Preview</button>
+  </nav>
+
+  <main class="workspace">
+    <aside id="elements-panel" class="panel elements is-mobile-active" data-panel-name="elements" role="region" aria-label="Notes elements">
+      <h2 id="elements-title" class="sr-only">Notes elements</h2>
+
+      <div id="template-picker" class="template-picker" hidden>
+        <label for="template-select">Template</label>
+        <select id="template-select" data-requires-workbench disabled></select>
+      </div>
+      <div class="elements-search">
+        <label class="sr-only" for="element-search">Search elements</label>
+        <input id="element-search" type="search" autocomplete="off" placeholder="Search elements…" data-requires-workbench disabled>
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+
+      <div class="filter-chips" role="group" aria-label="Filter elements">
+        <button type="button" class="chip is-active" data-filter="all" aria-pressed="true" data-requires-workbench disabled>All <span id="count-all">39</span></button>
+        <button type="button" class="chip" data-filter="changed" aria-pressed="false" data-requires-workbench disabled>Changed <span id="count-changed">0</span></button>
+        <button type="button" class="chip" data-filter="standard" aria-pressed="false" data-requires-workbench disabled>Standard <span id="count-standard">39</span></button>
+      </div>
+
+      <div id="element-groups" class="element-groups editor-state-surface" role="region" aria-label="Notes elements">
+        <div class="element-group bootstrap-state bootstrap-state-loading" role="status">
+          <svg class="brand-mark state-mark" viewBox="0 0 40 40" width="56" height="56" aria-hidden="true" focusable="false">
+            <path class="brand-note" d="M6 2h20l8 8v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z"></path>
+            <path class="brand-fold" d="M26 2v8h8Z"></path>
+            <path class="brand-command" d="m10.5 17 4 3.5-4 3.5M18 24h9"></path>
+          </svg>
+          <p class="bootstrap-eyebrow">Opening workbench</p>
+          <h3 class="bootstrap-title">Setting out the markup desk…</h3>
+          <p class="empty-search">Loading the template from NotesCTL.</p>
+          <p class="bootstrap-privacy">Notes stay on this Mac.</p>
+        </div>
+      </div>
+
+      <div class="elements-footer">
+        <span id="mapped-count">Loading…</span>
+        <button type="button" class="text-button" data-action="reset-template" data-requires-workbench disabled>Reset all</button>
+      </div>
+    </aside>
+
+    <section id="rule-panel" class="panel rule" data-panel-name="rule" role="region" aria-label="Selected element">
+      <h2 id="rule-title" class="sr-only">Selected element</h2>
+      <div id="rule-editor" class="rule-editor" tabindex="-1">
+        <p class="rule-loading" role="status">Loading…</p>
+      </div>
+
+      <div id="result-bar" class="result-bar" aria-hidden="true">
+        <span class="result-label">Result</span>
+        <code id="result-text"></code>
+      </div>
+    </section>
+
+    <aside id="preview-panel" class="panel preview" data-panel-name="preview" role="region" aria-label="Preview">
+      <h2 id="preview-title" class="sr-only">Preview</h2>
+
+      <div class="note-pane">
+        <div class="pane-bar">
+          <span class="pane-label">Sample note</span>
+          <span class="pane-hint">Tap anything to edit its rule</span>
+          <button type="button" class="text-button" data-action="toggle-note" data-requires-workbench disabled>Hide</button>
+        </div>
+        <div id="sample-note" class="sample-note" role="region" aria-label="Sample note preview"></div>
+      </div>
+
+      <div class="output-pane">
+        <div class="output-tabs" role="tablist" aria-label="Output">
+          <button type="button" role="tab" id="tab-markdown" tabindex="0" aria-selected="true" aria-controls="output-markdown" data-output="markdown" data-requires-workbench disabled>Markdown</button>
+          <button type="button" role="tab" id="tab-json" tabindex="-1" aria-selected="false" aria-controls="output-json" data-output="json" data-requires-workbench disabled>JSON</button>
+          <button type="button" role="tab" id="tab-changes" tabindex="-1" aria-selected="false" aria-controls="output-changes" data-output="changes" data-requires-workbench disabled>Changes</button>
+        </div>
+
+        <div class="output-meta">
+          <span id="output-meta-text">Rendering…</span>
+          <button type="button" class="text-button" data-action="copy-output" data-requires-workbench disabled>Copy</button>
+        </div>
+
+        <div id="output-markdown" class="output-body" role="tabpanel" aria-labelledby="tab-markdown" tabindex="0">
+          <pre id="markdown-output" class="markdown-output" aria-label="Generated Markdown"></pre>
+        </div>
+
+        <div id="output-json" class="output-body is-hidden" role="tabpanel" aria-labelledby="tab-json" tabindex="0">
+          <div class="json-toolbar">
+            <button type="button" class="text-button" data-action="toggle-json-scope" data-requires-workbench disabled><span id="json-scope-label">Show all 39</span></button>
+            <span class="json-toolbar-spacer"></span>
+            <input id="json-file" class="sr-only" type="file" accept="application/json,.json" aria-label="Import template JSON">
+            <button type="button" class="text-button" data-action="choose-json" data-requires-workbench disabled>Import</button>
+            <button type="button" class="text-button" data-action="download-json" data-requires-workbench disabled>Download</button>
+            <button type="button" class="button button-quiet" data-action="apply-json" data-requires-workbench disabled>Apply</button>
+          </div>
+          <label class="sr-only" for="json-source">Template JSON</label>
+          <textarea id="json-source" spellcheck="false" autocomplete="off" data-requires-workbench disabled></textarea>
+          <div id="json-errors" class="json-errors" role="alert"></div>
+        </div>
+
+        <div id="output-changes" class="output-body is-hidden" role="tabpanel" aria-labelledby="tab-changes" tabindex="0">
+          <div id="changes-list" class="changes-list"></div>
+        </div>
+
+        <div id="validation-summary" class="validation-summary" aria-live="polite"></div>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="palette-dialog" class="editor-dialog palette-dialog" aria-labelledby="palette-title">
+    <div class="dialog-shell palette-shell">
+      <h2 id="palette-title" class="sr-only">Find an element</h2>
+      <div class="palette-search">
+        <label class="sr-only" for="palette-input">Search all 39 elements</label>
+        <input id="palette-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search all 39 elements — name, id, or syntax">
+        <button type="button" class="dialog-close" data-action="close-palette" aria-label="Close">esc</button>
+      </div>
+      <div id="palette-results" class="palette-results" role="listbox" aria-label="Elements"></div>
+      <p class="palette-footer"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> open</p>
+    </div>
+  </dialog>
+
+  <dialog id="reset-dialog" class="editor-dialog reset-dialog" aria-labelledby="reset-dialog-title">
+    <form method="dialog" class="dialog-shell">
+      <header class="dialog-header">
+        <h2 id="reset-dialog-title">Reset every element?</h2>
+        <p>Your changes return to standard Markdown. Nothing saved in NotesCTL is deleted.</p>
+        <button class="dialog-close" value="cancel" aria-label="Cancel reset">×</button>
+      </header>
+      <div class="dialog-body">
+        <p>Custom syntax, formatting order, and export settings all go back to the standard template.</p>
+      </div>
+      <footer class="dialog-footer">
+        <button class="button button-quiet" value="cancel" autofocus>Keep editing</button>
+        <button class="button button-primary" type="button" data-action="confirm-reset-template">Reset everything</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="help-dialog" class="editor-dialog help-dialog" aria-labelledby="help-dialog-title">
+    <form method="dialog" class="dialog-shell">
+      <header class="dialog-header">
+        <h2 id="help-dialog-title">Keyboard shortcuts</h2>
+        <p>Everything here also has a button.</p>
+        <button class="dialog-close" value="cancel" aria-label="Close shortcuts">×</button>
+      </header>
+      <div class="dialog-body">
+        <dl class="shortcut-list">
+          <dt><kbd>⌘</kbd><kbd>K</kbd></dt><dd>Find any element</dd>
+          <dt><kbd>/</kbd></dt><dd>Search the element list</dd>
+          <dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move through elements</dd>
+          <dt><kbd>⌘</kbd><kbd>1</kbd> … <kbd>3</kbd></dt><dd>Markdown, JSON, Changes</dd>
+          <dt><kbd>⌘</kbd><kbd>S</kbd></dt><dd>Save the template</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Close what is open</dd>
+        </dl>
+      </div>
+      <footer class="dialog-footer">
+        <button class="button button-quiet" value="cancel" autofocus>Done</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="finish-dialog" class="editor-dialog finish-dialog" aria-labelledby="finish-dialog-title">
+    <form method="dialog" class="dialog-shell finish-shell">
+      <header class="dialog-header finish-header">
+        <h2 id="finish-dialog-title">Save this template</h2>
+        <p>Save it to NotesCTL, or copy a command for the Terminal or an agent.</p>
+        <button class="dialog-close" value="cancel" aria-label="Close save panel">×</button>
+      </header>
+
+      <div class="finish-grid">
+        <section class="save-plate" aria-labelledby="save-title">
+          <h3 id="save-title">Save to NotesCTL</h3>
+          <p>Pick the name you will use on the command line.</p>
+          <label for="template-slug">Template name</label>
+          <div class="slug-field">
+            <span>notesctl --template</span>
+            <input id="template-slug" type="text" autocomplete="off" spellcheck="false" maxlength="64" pattern="[a-z0-9][a-z0-9_\-]*">
+          </div>
+          <p id="slug-help" class="field-hint">Lowercase letters, numbers, hyphens, and underscores.</p>
+          <button id="save-template-button" class="button button-primary wide-button" type="button" data-action="save-template">Save template</button>
+        </section>
+
+        <section class="handoff-plate" aria-labelledby="handoff-title">
+          <h3 id="handoff-title">Or copy a command</h3>
+          <div class="artifact-tabs" role="tablist" aria-label="Command type">
+            <button id="artifact-tab-command" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="artifact-panel" data-artifact="command">Save</button>
+            <button id="artifact-tab-agent" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="artifact-panel" data-artifact="agent">Agent prompt</button>
+            <button id="artifact-tab-export" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="artifact-panel" data-artifact="export">Export</button>
+          </div>
+          <div id="artifact-panel" role="tabpanel" aria-labelledby="artifact-tab-command">
+            <label class="sr-only" for="artifact-output">Generated command</label>
+            <textarea id="artifact-output" readonly spellcheck="false"></textarea>
+          </div>
+          <button class="button button-quiet wide-button" type="button" data-action="copy-artifact">Copy <span id="artifact-label">save command</span></button>
+        </section>
+      </div>
+
+      <footer class="dialog-footer finish-footer">
+        <div id="finish-validation" class="finish-validation" role="status" aria-live="polite">Checking the template…</div>
+        <button class="text-button danger-button" type="button" data-action="shutdown">Close the editor server</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

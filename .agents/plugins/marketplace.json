@@ -1,0 +1,1 @@
+{"name":"notesctl-local","interface":{"displayName":"NotesCTL"},"plugins":[{"name":"notesctl","source":{"source":"local","path":"./plugins/notesctl"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}

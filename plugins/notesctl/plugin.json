@@ -1,0 +1,42 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "notesctl",
+  "version": "1.0.0",
+  "description": "Apple Notes for power users, in ChatGPT.",
+  "author": {
+    "name": "Federico Viticci",
+    "url": "https://macstories.net"
+  },
+  "homepage": "https://github.com/viticci/notesctl",
+  "license": "MIT",
+  "keywords": [
+    "notes",
+    "apple-notes",
+    "macOS",
+    "productivity"
+  ],
+  "extensions": {
+    "com.openai": {
+      "onboardingSkill": "./skills/onboarding/SKILL.md",
+      "interface": {
+        "displayName": "NotesCTL",
+        "shortDescription": "Apple Notes for power users",
+        "longDescription": "Your Apple Notes in the ChatGPT app for Mac. Browse folders, smart folders, and tags in a sidebar, switch between list and gallery layouts, search with NotesCTL's Boolean queries, and read notes with their checklists, tables, link cards, and images. Save searches, export notes to Downloads, and share selected notes with a conversation. Everything runs locally through the signed NotesCTL Capability Host.",
+        "developerName": "Federico Viticci",
+        "category": "Productivity",
+        "capabilities": [
+          "Interactive",
+          "Read",
+          "Write"
+        ],
+        "composerIcon": "./assets/navigation.svg",
+        "logo": "./assets/icon.png",
+        "logoDark": "./assets/icon.png",
+        "defaultPrompt": [
+          "Open my Notes workspace.",
+          "What did I write about this week?"
+        ]
+      }
+    }
+  }
+}

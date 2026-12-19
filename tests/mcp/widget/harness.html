@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NotesCTL Widget Test Harness</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #ececf0; color: #1d1d1f; font-family: -apple-system, sans-serif; }
+  body.dark { background: #131316; color: #f5f5f7; }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px;
+    max-width: 920px; margin: 0 auto 16px; padding: 12px;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 10px;
+    background: color-mix(in srgb, Canvas 88%, transparent);
+  }
+  .controls label { display: grid; gap: 4px; font-size: 11px; font-weight: 600; }
+  .controls select {
+    min-height: 32px; padding: 4px 28px 4px 8px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 7px; background: Canvas; color: CanvasText; font: inherit; font-size: 12px;
+  }
+  body.dark .controls { background: #1e1e22; }
+  body.dark .controls select { background: #2a2a30; color: #f5f5f7; }
+  #assertions { margin-left: auto; align-self: center; font: 600 11px ui-monospace, monospace; }
+  #assertions[data-state="pass"] { color: light-dark(#16712e, #4fd675); }
+  #assertions[data-state="fail"] { color: light-dark(#c50f1f, #ff6961); }
+  .stage { width: 100%; overflow: visible; }
+  iframe { border: none; display: block; margin: 0 auto; height: 200px; background: transparent; transform-origin: top center; }
+</style>
+</head>
+<body>
+<form class="controls" id="controls">
+  <label>Fixture
+    <select id="fixture-control">
+      <option value="notesrows">Note search rows</option>
+      <option value="notesdocument">Safe note document</option>
+      <option value="notestranscripts">Stored note transcripts</option>
+      <option value="notespreview">Note write preview</option>
+      <option value="notesapplied">Note write applied</option>
+      <option value="notescheck">Checklist state</option>
+      <option value="notescheckempty">Checklist with an empty item</option>
+      <option value="notescheckraw">Checklist without stamped indexes</option>
+      <option value="notesapplyready">Preview with Apply</option>
+      <option value="notesaddready">Add-content preview with Apply</option>
+      <option value="notestrashready">Trash preview with Apply</option>
+      <option value="notesopenlink">Open in Notes</option>
+      <option value="noteswords">Note rows that start with a command word</option>
+      <option value="noteswordscreated">Created note titled with a command word</option>
+      <option value="notestruncated">Truncated note JSON</option>
+      <option value="notesresultonly">Parsed result only</option>
+      <option value="visibilityfallback">Audience-safe fallback</option>
+      <option value="safefallback">Sanitized Flexible Command fallback</option>
+      <option value="semanticcounts">Safe generic result counts</option>
+      <option value="hostileautokeys">Hostile auto-table keys</option>
+      <option value="hostilesummarykeys">Hostile summary keys</option>
+      <option value="curatedsafety">Curated final safety gate</option>
+      <option value="protectedartifact">Protected resource link</option>
+      <option value="artifact">Downloadable artifact</option>
+      <option value="task">Background task</option>
+      <option value="multimodal">Multimodal content</option>
+      <option value="error">Error</option>
+      <option value="empty">Empty</option>
+      <option value="truncated">Truncated (text)</option>
+    </select>
+  </label>
+  <label>Theme
+    <select id="theme-control"><option value="light">Light</option><option value="dark">Dark</option></select>
+  </label>
+  <label>Widget width
+    <select id="width-control"><option value="760">760 px</option><option value="390">390 px</option></select>
+  </label>
+  <label>Zoom
+    <select id="zoom-control"><option value="100">100%</option><option value="200">200%</option></select>
+  </label>
+  <output id="assertions" aria-live="polite">Waiting for widget…</output>
+</form>
+<div class="stage">
+<iframe id="widget" src="../../../notesctl/mcp_assets/notesctl-widget.html"></iframe>
+</div>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const fixtureName = params.get("fixture") || "notesrows";
+const theme = params.get("theme") || "light";
+const frameWidth = Number(params.get("width")) === 390 ? 390 : 760;
+const zoomPercent = Number(params.get("zoom")) === 200 ? 200 : 100;
+const supportsServerTools = params.get("serverTools") !== "0";
+const supportsOpenLinks = params.get("openLinks") !== "0";
+const exercise = params.get("exercise") || "";
+// "early" sends tool-input before tool-result, "late" after it, "none" never.
+const toolInputMode = ["late", "none"].includes(params.get("toolInput")) ? params.get("toolInput") : "early";
+// The test can pass the server's own action declarations instead of the copies below.
+const actionsOverride = (() => {
+  try { return params.get("actions") ? JSON.parse(params.get("actions")) : null; } catch (_) { return null; }
+})();
+if (theme === "dark") { document.body.classList.add("dark"); }
+
+const controls = {
+  fixture: document.getElementById("fixture-control"),
+  theme: document.getElementById("theme-control"),
+  width: document.getElementById("width-control"),
+  zoom: document.getElementById("zoom-control")
+};
+controls.fixture.value = fixtureName;
+controls.theme.value = theme;
+controls.width.value = String(frameWidth);
+controls.zoom.value = String(zoomPercent);
+for (const [key, control] of Object.entries(controls)) {
+  control.addEventListener("change", () => {
+    const next = new URLSearchParams(location.search);
+    next.set(key, control.value);
+    location.search = next.toString();
+  });
+}
+
+const NOTE_TABLE = {
+  columns: [
+    { key: "title", title: "Note", primary: true, subtitleKey: "bodyPreview" },
+    { key: "modified", title: "Modified", derive: "datetime", sourceKey: "modified" },
+    { key: "folder", title: "Folder" },
+    { key: "account", title: "Account" },
+    { key: "attachments", title: "Attachments", derive: "quantity", sourceKey: "attachmentCount", unit: "attachment" },
+    { key: "pinned", title: "Pinned", derive: "booleanLabel", sourceKey: ["pinned", "isPinned"], trueLabel: "Pinned" },
+    { key: "locked", title: "Locked", derive: "booleanLabel", sourceKey: ["isLocked", "locked"], trueLabel: "Locked" }
+  ],
+  hiddenColumns: [
+    "id", "identifier", "titleSource", "folderId", "folderIdentifier", "accountId", "created",
+    "modifiedCheckpoint", "pinned", "isPinned", "isLocked", "locked",
+    "hasChecklist", "hasEmphasis", "isSystemPaper", "attachmentCount",
+    "bodyPreview", "textDecoded", "wordCount", "body", "decodedStrings",
+    "deepLink", "url"
+  ],
+  document: { bodyKey: ["markdown", "transcript"], titleKey: "title", titleFromFirstHeading: true, fallbackTitle: "Note" },
+  groups: [{
+    key: "transcripts", title: "Transcripts", style: "documentList",
+    bodyKey: ["transcript", "message"], statusKey: "status",
+    statusTitles: { ok: "Available", error: "Error" },
+    pendingKey: "needsTranscription", pendingTitle: "Pending", fallbackRowTitle: "Recording"
+  }],
+  context: [
+    { path: "blocksApplied", title: "Blocks Added" },
+    { path: "blocksPlanned", title: "Blocks Planned" },
+    { path: "operationCount", title: "Operations" },
+    { path: "wouldChange", title: "Would Change" },
+    { path: "pushState", title: "Sync" },
+    { path: "syncDurability", title: "Durability" }
+  ],
+  change: {
+    actionKey: "status", dryRunKey: "dryRun", warningsKey: "warnings", previewActions: ["planned"],
+    titles: { planned: "Preview ready", created: "Note created", updated: "Note updated", deleted: "Moved to Recently Deleted", ok: "No changes" }
+  }
+};
+
+const VIEW_NOTE = {
+  id: "view_note", title: "View Note", kind: "rowButton",
+  toolName: "notesctl_show", arguments: { note_id: "{identifier}" },
+  requiredRowFields: ["identifier"], toolCapability: "readOnly"
+};
+const OPEN_IN_NOTES = {
+  id: "open_in_notes", title: "Open in Notes", kind: "rowButton",
+  toolName: "ui/open-link",
+  arguments: { url: "applenotes://showNote?identifier={identifier}" },
+  requiredRowFields: ["identifier"], toolCapability: "readOnly"
+};
+const CHECK_ITEM = {
+  id: "check_item", title: "Check", kind: "checkOff",
+  toolName: "notesctl_check",
+  arguments: {
+    note_uuid: "{identifier}",
+    folder_identifier: "{folderIdentifier}",
+    index: "{index}",
+    expected_text: "{text}"
+  },
+  requiredRowFields: ["identifier", "folderIdentifier", "index", "text"],
+  completedWhenField: "checked", toolCapability: "write"
+};
+const UNCHECK_ITEM = {
+  id: "uncheck_item", title: "Uncheck", kind: "checkOff",
+  toolName: "notesctl_uncheck",
+  arguments: {
+    note_uuid: "{identifier}",
+    folder_identifier: "{folderIdentifier}",
+    index: "{index}",
+    expected_text: "{text}"
+  },
+  requiredRowFields: ["identifier", "folderIdentifier", "index", "text"], toolCapability: "write"
+};
+const APPLY_EDIT = {
+  id: "apply_edit", title: "Apply", kind: "rowButton", placement: "result",
+  toolName: "notesctl_apply_edit",
+  arguments: {
+    note_uuid: "{toolInput.note_uuid}",
+    folder_identifier: "{toolInput.folder_identifier}",
+    operations: "{toolInput.operations}",
+    revision_before: "{revisionBefore}"
+  },
+  requiredRowFields: ["revisionBefore"],
+  requiredToolInputFields: ["note_uuid", "folder_identifier", "operations"],
+  toolCapability: "destructive"
+};
+const APPLY_ADD_CONTENT = {
+  id: "apply_add_content", title: "Apply", kind: "rowButton", placement: "result",
+  toolName: "notesctl_add_content",
+  arguments: {
+    note_uuid: "{toolInput.note_uuid}",
+    folder_identifier: "{toolInput.folder_identifier}",
+    blocks: "{toolInput.blocks}",
+    position: "{toolInput.position}",
+    revision_before: "{revisionBefore}"
+  },
+  requiredRowFields: ["revisionBefore"],
+  requiredToolInputFields: ["note_uuid", "folder_identifier", "blocks", "position"],
+  toolCapability: "write"
+};
+const APPLY_TRASH = {
+  id: "apply_trash", title: "Move to Recently Deleted", kind: "rowButton", placement: "result",
+  style: "destructive", toolName: "notesctl_trash",
+  arguments: {
+    note_uuid: "{identifier}",
+    folder_identifier: "{folderIdentifier}",
+    revision_before: "{revisionBefore}"
+  },
+  requiredRowFields: ["revisionBefore"], toolCapability: "destructive"
+};
+const APPLY_TOOLS = {
+  notesapplyready: "notesctl_apply_edit",
+  notesaddready: "notesctl_add_content",
+  notestrashready: "notesctl_trash"
+};
+
+function noteMeta(overrides) {
+  return Object.assign({
+    version: 1, profile: "noteRows", toolTitle: "Find Notes", toolName: "notesctl_search",
+    capability: "readOnly", category: "Notes",
+    accent: "light-dark(#7a5900, #ffd60a)",
+    table: NOTE_TABLE, groups: NOTE_TABLE.groups, change: NOTE_TABLE.change,
+    actions: [VIEW_NOTE]
+  }, overrides || {});
+}
+
+function envelope(overrides) {
+  return Object.assign({
+    tool: "notesctl_search", exitCode: 0, succeeded: true,
+    result: {}, stdout: "", stderr: "", durationSeconds: 0.31, truncated: false
+  }, overrides || {});
+}
+
+function withResult(payload, extra) {
+  const serialized = JSON.stringify(payload);
+  return Object.assign(envelope({
+    result: payload,
+    stdout: serialized
+  }), extra || {}, { profile: "noteRows" });
+}
+
+const NOTE_ID = "0A1B2C3D-0000-4000-8000-000000000042";
+const NOTE_ROWS = [{
+  identifier: NOTE_ID,
+  title: "Private Beta Checklist",
+  bodyPreview: "Invite beta testers and verify the packaged app.",
+  modified: "2026-08-30T09:15:00+02:00",
+  folder: "Projects",
+  folderIdentifier: "Folder-Notes",
+  account: "iCloud",
+  attachmentCount: 2,
+  pinned: true,
+  isLocked: false,
+  modifiedCheckpoint: "HIDDEN_CHECKPOINT_DO_NOT_RENDER",
+  textDecoded: "HIDDEN_DECODED_NOTE_DO_NOT_RENDER"
+}];
+
+const NOTE_PREVIEW = {
+  status: "planned", dryRun: true, wouldChange: true,
+  blocksPlanned: 2, operationCount: 1
+};
+
+const NOTE_APPLIED = {
+  status: "created", dryRun: false, blocksApplied: 2,
+  pushState: "pushed", syncDurability: "durable"
+};
+
+// Preview receipts exactly as the native helper prints them for --dry-run. The
+// edit receipt only summarizes each operation, the compose receipt names no
+// blocks or position, and neither carries the folder, so Apply must take the
+// rest of its request from the preview's own arguments (the tool input).
+const NOTE_APPLY_READY = {
+  schemaVersion: 1, identifier: NOTE_ID,
+  revisionBefore: "sha256:preview-revision-do-not-invent",
+  operationCount: 1, matchedCount: 1,
+  plannedAttachmentCreations: 0, plannedAttachmentRemovals: 0,
+  operations: [{
+    index: 0, op: "replace", selectorKind: "text", expectedCount: 1, matchedCount: 1,
+    replacementKind: "text", plannedAttachmentCreations: 0, plannedAttachmentRemovals: 0
+  }],
+  wouldChange: true, status: "planned", dryRun: true
+};
+
+const NOTE_ADD_READY = {
+  status: "planned", dryRun: true, identifier: NOTE_ID, mode: "append",
+  blocksPlanned: 2, revisionBefore: "sha256:compose-revision-do-not-invent",
+  requiredNonSystemPaper: true
+};
+
+const NOTE_TRASH_READY = {
+  status: "planned", dryRun: true, identifier: NOTE_ID,
+  revisionBefore: "sha256:trash-revision-do-not-invent",
+  wouldTrash: true, folderIdentifier: "Folder-Notes"
+};
+
+// The arguments each preview was called with, as the host sends them in
+// ui/notifications/tool-input.
+const TOOL_INPUTS = {
+  notesapplyready: {
+    note_uuid: NOTE_ID, folder_identifier: "Folder-Notes",
+    operations: [{ op: "replace", selector: { kind: "text", text: "Invite" }, text: "Ship" }]
+  },
+  notesaddready: {
+    note_uuid: NOTE_ID, folder_identifier: "Folder-Notes", position: "append",
+    blocks: [{ type: "heading", text: "Launch" }, { type: "checklist", items: ["Ship the build"] }]
+  },
+  notestrashready: { note_uuid: NOTE_ID, folder_identifier: "Folder-Notes" }
+};
+
+const NOTE_CHECKLIST = {
+  identifier: NOTE_ID,
+  title: "Private Beta Checklist",
+  folderIdentifier: "Folder-Notes",
+  markdown: "- [x] Invite beta testers\n- [ ] Verify the packaged app",
+  blocks: [{
+    type: "checklist",
+    items: [
+      { text: "Invite beta testers", checked: true, index: 0 },
+      { text: "Verify the packaged app", checked: false, index: 1 }
+    ]
+  }]
+};
+
+// notesctl_show output for a checklist with an empty item. Notes' check helper
+// numbers every checklist paragraph, empty ones included, so the server stamps
+// no index on the empty item but the later items keep counting past it.
+const SHOW_STAMP = { identifier: NOTE_ID, folderIdentifier: "Folder-Notes", folder_identifier: "Folder-Notes" };
+const NOTE_CHECKLIST_EMPTY = {
+  identifier: NOTE_ID,
+  title: "Groceries",
+  folderIdentifier: "Folder-Notes",
+  markdown: "# Groceries\n\n- [x] Buy milk\n- [ ] \n- [ ] Call mom\n- [ ] cat food",
+  blocks: [
+    { style: "title", text: "Groceries" },
+    Object.assign({ style: "checklist", text: "Buy milk", checked: true, index: 0 }, SHOW_STAMP),
+    { style: "checklist", text: "", checked: false },
+    Object.assign({ style: "checklist", text: "Call mom", checked: false, index: 2 }, SHOW_STAMP),
+    Object.assign({ style: "checklist", text: "cat food", checked: false, index: 3 }, SHOW_STAMP)
+  ]
+};
+// The same note as the CLI prints it, with no stamped indexes.
+const NOTE_CHECKLIST_RAW = Object.assign({}, NOTE_CHECKLIST_EMPTY, {
+  blocks: [
+    { style: "title", text: "Groceries" },
+    { style: "checklist", text: "Buy milk", checked: true },
+    { style: "checklist", text: "", checked: false },
+    { style: "checklist", text: "Call mom", checked: false },
+    { style: "checklist", text: "cat food", checked: false }
+  ]
+});
+
+const NOTE_OPEN = NOTE_ROWS[0];
+
+// A note's own text that happens to start with a command name. The diagnostic
+// line filter must not touch it in any view.
+const NOTE_WORD_ROWS = [{
+  identifier: NOTE_ID, title: "cat food", bodyPreview: "find passport before Friday",
+  modified: "2026-08-30T09:15:00+02:00", folder: "make lists", folderIdentifier: "Folder-Notes", account: "iCloud"
+}];
+const NOTE_WORD_CREATED = { status: "created", dryRun: false, identifier: NOTE_ID, title: "cat food" };
+
+const CLIPPED_JSON = JSON.stringify({
+  identifier: NOTE_ID,
+  markdown: "This is a very long note body that was clipped mid-object.",
+  segments: Array.from({ length: 40 }, (_, i) => ({ text: "line " + (i + 1) }))
+}).slice(0, 400);
+
+const CURATED_SAFETY_DOCUMENT = [
+  "# Curated Safety",
+  "This safe sentence remains visible.",
+  "Make dinner plans for Friday.",
+  "Find a dentist near the office.",
+  "Password reset steps are in the wiki.",
+  "Session notes and a cookie recipe.",
+  "A **bold** word, an *italic* one, and a \\#tag.",
+  "password: PASSWORD_VARIANT_DO_NOT_RENDER",
+  "client-secret=CLIENT_SECRET_VARIANT_DO_NOT_RENDER",
+  "authentication AUTH_VARIANT_DO_NOT_RENDER",
+  "passphrase: PASSPHRASE_VARIANT_DO_NOT_RENDER",
+  "/Network/Servers/private/result.txt",
+  "ruby private.rb --verbose",
+  "https://example.com/callback?api_key=CREDENTIAL_URL_DO_NOT_RENDER",
+  "sk-proj-HOSTILECURATEDSECRET123456789_DO_NOT_RENDER",
+  "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.HOSTILEJWTSECRET123456789"
+].join("\n\n");
+
+const UNSAFE_FALLBACK_STDOUT = [
+  "SAFE_VISIBLE_SUMMARY",
+  "secretctl publish --token REDACTED",
+  "git status",
+  "/Users/private/SecretCLI",
+  "argv: [\"publish\", \"--token\", \"REDACTED\"]",
+  "api_key=API_KEY_DO_NOT_RENDER",
+  "{\"secret\":\"RAW_JSON_DO_NOT_RENDER\"}"
+].join("\n");
+
+const SEMANTIC_COUNTS = {
+  itemCount: 3,
+  ready: true,
+  records: ["PRIVATE_RECORD_ONE_DO_NOT_RENDER", "PRIVATE_RECORD_TWO_DO_NOT_RENDER"],
+  message: "ARBITRARY_TEXT_DO_NOT_RENDER",
+  apiKeyValue: "API_KEY_VARIANT_DO_NOT_RENDER",
+  passwordHint: "PASSWORD_VARIANT_DO_NOT_RENDER",
+  localPath: "/Network/Servers/private",
+  commandLine: "ruby private.rb --verbose"
+};
+
+const UI_RESOURCE = { ui: { resourceUri: "ui://notesctl/widget-v1.html" } };
+
+function notesResult(metaOverrides, structured, extraMeta) {
+  const meta = noteMeta(metaOverrides);
+  return Object.assign({
+    structuredContent: structured,
+    _meta: Object.assign({}, UI_RESOURCE, {
+      "net.macstories.notesctl/ui": meta
+    }, extraMeta || {})
+  });
+}
+
+const FIXTURES = {
+  notesrows: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search"
+  }, withResult(NOTE_ROWS, { tool: "notesctl_search" })),
+  notesdocument: notesResult({
+    toolTitle: "Note", toolName: "notesctl_show"
+  }, withResult({
+    status: "ok", format: "markdown", count: 1,
+    markdown: "# Literal Safety\n\n<scr" + "ipt>window.pwned = true</scr" + "ipt>\n\n<b>not bold</b>\n\n[unsafe](javascript:alert(1))\n\ncat food\n\nfind passport"
+  }, { tool: "notesctl_show" })),
+  notestranscripts: notesResult({
+    toolTitle: "Stored Transcripts", toolName: "notesctl_transcribe"
+  }, withResult({
+    noteId: 42,
+    transcripts: [
+      { attachment: "A-1", status: "ok", transcript: "First line <scr" + "ipt>literal</scr" + "ipt>\nSecond line", needsTranscription: false },
+      { attachment: "A-2", status: "ok", transcript: null, needsTranscription: true, message: "Transcript is not available yet" },
+      { attachment: "A-3", status: "ok", transcript: "cat food\nfind passport\nmake dentist appointment", needsTranscription: false },
+      // A failed row's message is diagnostic output: the line filter still applies.
+      { attachment: "A-4", status: "error", transcript: null, message: "/Users/private/Library/helper.log" }
+    ]
+  }, { tool: "notesctl_transcribe" })),
+  notespreview: notesResult({
+    toolTitle: "Preview Note Edit", toolName: "notesctl_preview_edit", capability: "readOnly"
+  }, withResult(NOTE_PREVIEW, { tool: "notesctl_preview_edit" })),
+  notesapplied: notesResult({
+    toolTitle: "Create Note", toolName: "notesctl_create", capability: "write", actions: []
+  }, withResult(NOTE_APPLIED, { tool: "notesctl_create" })),
+  notescheck: notesResult({
+    toolTitle: "Note", toolName: "notesctl_show",
+    actions: [CHECK_ITEM, UNCHECK_ITEM]
+  }, withResult(NOTE_CHECKLIST, { tool: "notesctl_show" })),
+  notescheckempty: notesResult({
+    toolTitle: "Note", toolName: "notesctl_show",
+    actions: [CHECK_ITEM, UNCHECK_ITEM]
+  }, withResult(NOTE_CHECKLIST_EMPTY, { tool: "notesctl_show" })),
+  notescheckraw: notesResult({
+    toolTitle: "Note", toolName: "notesctl_show",
+    actions: [CHECK_ITEM, UNCHECK_ITEM]
+  }, withResult(NOTE_CHECKLIST_RAW, { tool: "notesctl_show" })),
+  notesapplyready: notesResult({
+    toolTitle: "Preview Note Edit", toolName: "notesctl_preview_edit", capability: "readOnly",
+    actions: [APPLY_EDIT]
+  }, withResult(NOTE_APPLY_READY, { tool: "notesctl_preview_edit" })),
+  notesaddready: notesResult({
+    toolTitle: "Preview Adding Content to Note", toolName: "notesctl_preview_add_content", capability: "readOnly",
+    actions: [APPLY_ADD_CONTENT]
+  }, withResult(NOTE_ADD_READY, { tool: "notesctl_preview_add_content" })),
+  notestrashready: notesResult({
+    toolTitle: "Preview Moving Note to Recently Deleted", toolName: "notesctl_preview_trash", capability: "readOnly",
+    actions: [APPLY_TRASH]
+  }, withResult(NOTE_TRASH_READY, { tool: "notesctl_preview_trash" })),
+  notesopenlink: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search",
+    actions: [OPEN_IN_NOTES]
+  }, withResult([NOTE_OPEN], { tool: "notesctl_search" })),
+  noteswords: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search"
+  }, withResult(NOTE_WORD_ROWS, { tool: "notesctl_search" })),
+  // The confirmation names the note when the change hint has a titleKey.
+  noteswordscreated: notesResult({
+    toolTitle: "Create Note", toolName: "notesctl_create", capability: "write", actions: [],
+    table: Object.assign({}, NOTE_TABLE, { change: Object.assign({}, NOTE_TABLE.change, { titleKey: "title" }) })
+  }, withResult(NOTE_WORD_CREATED, { tool: "notesctl_create" })),
+  notestruncated: notesResult({
+    toolTitle: "Note", toolName: "notesctl_show"
+  }, envelope({
+    // What the server sends for a result over its size limit: no parsed
+    // result, and the cut-off JSON as text.
+    tool: "notesctl_show", result: {}, stdout: CLIPPED_JSON, truncated: true
+  })),
+  notesresultonly: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search"
+  }, Object.assign(envelope({
+    tool: "notesctl_search", result: NOTE_ROWS, stdout: ""
+  }), { profile: "noteRows" })),
+  visibilityfallback: {
+    content: [
+      { type: "text", text: "USER_ONLY_DO_NOT_RENDER", annotations: { audience: ["user"] } },
+      { type: "text", text: "SAFE_VISIBLE_SUMMARY", annotations: { audience: ["assistant"] } }
+    ],
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        toolTitle: "Flexible Command", toolName: "notesctl_run",
+        capability: "destructive", profile: "semanticResult", actions: []
+      }),
+      privateTrace: "HIDDEN_META_DO_NOT_RENDER"
+    }
+  },
+  safefallback: {
+    structuredContent: Object.assign(envelope({
+      tool: "notesctl_run", stdout: UNSAFE_FALLBACK_STDOUT
+    }), {
+      executablePath: "/usr/local/bin/secretctl",
+      argv: ["publish", "--token", "REDACTED"],
+      command: "secretctl publish --token REDACTED"
+    }),
+    content: [{ type: "text", text: "USER_ONLY_DO_NOT_RENDER", annotations: { audience: ["user"] } }],
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        version: 1, profile: "semanticResult", toolTitle: "Flexible Command",
+        toolName: "notesctl_run", capability: "destructive", actions: []
+      }),
+      privateTrace: "HIDDEN_META_DO_NOT_RENDER"
+    }
+  },
+  semanticcounts: notesResult({
+    version: 1, profile: "semanticResult", toolTitle: "Generic Stats",
+    toolName: "notesctl_run", capability: "readOnly", actions: []
+  }, envelope({ tool: "notesctl_run", result: SEMANTIC_COUNTS, stdout: JSON.stringify(SEMANTIC_COUNTS) })),
+  hostileautokeys: notesResult({
+    toolTitle: "Hostile Auto Keys", toolName: "notesctl_search", actions: []
+  }, withResult([{
+    title: "Safe auto-table item",
+    "curl https://example.com/private": true,
+    "/Users/name/Documents/report.txt": ["HOSTILE_AUTO_KEY_VALUE_DO_NOT_RENDER"]
+  }])),
+  hostilesummarykeys: notesResult({
+    toolTitle: "Hostile Summary Keys", toolName: "notesctl_search", actions: []
+  }, withResult({
+    safe_count: 2, safe_ready: true,
+    "curl https://example.com/private": true,
+    "/Users/name/Documents/report.txt": ["HOSTILE_SUMMARY_KEY_VALUE_DO_NOT_RENDER"]
+  })),
+  // Plain command output, not a note: the line filter is for this kind of text.
+  // A note's own body is shown as written (notesdocument).
+  curatedsafety: notesResult({
+    toolTitle: "Curated Safety", toolName: "notesctl_run"
+  }, envelope({ tool: "notesctl_run", result: null, stdout: CURATED_SAFETY_DOCUMENT })),
+  protectedartifact: {
+    structuredContent: envelope({
+      tool: "notesctl_run",
+      result: { status: "ready", itemCount: 1 },
+      stdout: JSON.stringify({ status: "ready", itemCount: 1 })
+    }),
+    content: [{
+      type: "resource_link",
+      uri: "https://example.com/file?jwt=RESOURCE_SECRET_DO_NOT_RENDER",
+      name: "Protected Download",
+      mimeType: "application/zip",
+      size: 4096
+    }],
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        version: 1, profile: "semanticResult", toolTitle: "Protected Download",
+        toolName: "notesctl_run", capability: "readOnly", actions: []
+      })
+    }
+  },
+  artifact: {
+    structuredContent: envelope({
+      tool: "notesctl_run",
+      result: { status: "ready", itemCount: 2, message: "Your download is ready." },
+      stdout: JSON.stringify({ status: "ready", itemCount: 2, message: "Your download is ready." })
+    }),
+    content: [
+      { type: "text", text: "{}" },
+      {
+        type: "resource_link",
+        uri: "http://127.0.0.1:61432/artifact/PRIVATE_ARTIFACT_TOKEN_DO_NOT_RENDER",
+        name: "Beta Package.zip",
+        mimeType: "application/zip",
+        size: 245760
+      }
+    ],
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        version: 1, profile: "semanticResult", toolTitle: "Prepare Download",
+        toolName: "notesctl_run", capability: "readOnly", actions: []
+      })
+    }
+  },
+  task: {
+    resultType: "task",
+    taskId: "TASK_ID_DO_NOT_RENDER",
+    status: "working",
+    statusMessage: "TASK_INTERNAL_STATUS_DO_NOT_RENDER",
+    pollIntervalMs: 1000,
+    ttlMs: 60000,
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        version: 1, profile: "semanticResult", toolTitle: "Find Notes",
+        toolName: "notesctl_search", capability: "readOnly", actions: []
+      })
+    }
+  },
+  multimodal: {
+    structuredContent: { message: "SAFE_VISIBLE_SUMMARY", itemCount: 2 },
+    content: [
+      { type: "text", text: "{\"message\":\"SAFE_VISIBLE_SUMMARY\",\"itemCount\":2}" },
+      { type: "text", text: "A visual and an audio clip are attached.", annotations: { audience: ["assistant"] } },
+      { type: "text", text: "USER_ONLY_DO_NOT_RENDER", annotations: { audience: ["user"] } },
+      { type: "image", data: "MULTIMODAL_IMAGE_DATA_DO_NOT_RENDER", mimeType: "image/png" },
+      { type: "audio", data: "MULTIMODAL_AUDIO_DATA_DO_NOT_RENDER", mimeType: "audio/mpeg" }
+    ],
+    _meta: {
+      "net.macstories.notesctl/ui": noteMeta({
+        version: 1, profile: "semanticResult", toolTitle: "Media Result",
+        toolName: "notesctl_run", capability: "readOnly", actions: []
+      })
+    }
+  },
+  error: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search"
+  }, envelope({
+    tool: "notesctl_search", succeeded: false, exitCode: 1, stdout: "",
+    stderr: "error: Notes store not readable from this process context."
+  })),
+  empty: notesResult({
+    toolTitle: "Find Notes", toolName: "notesctl_search", actions: []
+  }, envelope({ tool: "notesctl_search", result: [], stdout: "[]" })),
+  truncated: notesResult({
+    version: 1, profile: "semanticResult", toolTitle: "Log Dump",
+    toolName: "notesctl_run", capability: "readOnly", actions: []
+  }, envelope({ tool: "notesctl_run", stdout: "partial output…", truncated: true }))
+};
+
+function withFallbackContent(result) {
+  if (Array.isArray(result.content)) return result;
+  const hasStructuredContent = Object.prototype.hasOwnProperty.call(result, "structuredContent");
+  const serialized = hasStructuredContent ? JSON.stringify(result.structuredContent) : "";
+  return Object.assign({}, result, {
+    content: [{ type: "text", text: typeof serialized === "string" ? serialized : "" }]
+  });
+}
+
+for (const name of Object.keys(FIXTURES)) {
+  FIXTURES[name] = withFallbackContent(FIXTURES[name]);
+}
+FIXTURES.error.isError = true;
+
+// The fixture, with the server's own actions when the test passed them.
+function fixtureResult() {
+  const fixture = FIXTURES[fixtureName];
+  const meta = fixture._meta && fixture._meta["net.macstories.notesctl/ui"];
+  if (!Array.isArray(actionsOverride) || !meta) return fixture;
+  return Object.assign({}, fixture, {
+    _meta: Object.assign({}, fixture._meta, {
+      "net.macstories.notesctl/ui": Object.assign({}, meta, { actions: actionsOverride })
+    })
+  });
+}
+
+const iframe = document.getElementById("widget");
+const zoomFactor = zoomPercent / 100;
+iframe.style.width = (frameWidth / zoomFactor) + "px";
+iframe.style.zoom = String(zoomFactor);
+window.__toolCalls = [];
+window.__openLinks = [];
+window.__sizeEvents = [];
+window.__initialized = false;
+window.__teardownAck = false;
+window.__unknownMethodError = null;
+window.__widgetErrors = [];
+window.__cancelledSafe = false;
+window.__jsonValuesSafe = false;
+window.__invalidResultsIgnored = false;
+window.__copiedText = null;
+
+iframe.addEventListener("load", () => {
+  iframe.contentWindow.addEventListener("error", event => {
+    window.__widgetErrors.push(event.message || "widget error");
+  });
+  iframe.contentWindow.addEventListener("unhandledrejection", event => {
+    window.__widgetErrors.push(String(event.reason || "unhandled rejection"));
+  });
+});
+
+const APPLY_SELECTOR = ["apply", "apply_edit", "apply_add_content", "apply_trash"]
+  .map(id => "[data-mrw-action-id='" + id + "']").join(", ");
+
+// Key order does not matter to the server, so compare JSON with sorted keys.
+function canonicalJSON(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJSON(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function inspectWidget() {
+  const doc = iframe.contentDocument;
+  if (!doc || !doc.querySelector(".mrw-card")) return { ready: false };
+  const root = doc.documentElement;
+  const body = doc.body;
+  const scrollers = Array.from(doc.querySelectorAll(".mrw-scroll"));
+  const cardStyle = getComputedStyle(doc.querySelector(".mrw-card"));
+  const rows = Array.from(doc.querySelectorAll("tr.mrw-data-row"));
+  const prominentCounts = rows.map(row => row.querySelectorAll(".mrw-check, .mrw-action-primary").length);
+  const openOverflow = doc.querySelector("details.mrw-action-overflow[open]");
+  const openMenuParticipatesInLayout = !openOverflow ||
+    openOverflow.getBoundingClientRect().height > openOverflow.querySelector("summary").getBoundingClientRect().height;
+  const styleSource = Array.from(doc.querySelectorAll("style")).map(style => style.textContent).join("\n");
+  const frameHeight = parseFloat(iframe.style.height) || 0;
+  const interactiveControls = Array.from(doc.querySelectorAll("button, summary, input, select, a[href]"))
+    .filter(node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden");
+  const toolActionControls = doc.querySelectorAll("[data-mrw-action-id], [data-mrw-run-again]").length;
+  const controlsWithinViewport = interactiveControls.every(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.left >= -1 && rect.right <= iframe.contentWindow.innerWidth + 1;
+  });
+  return {
+    ready: true,
+    initialized: window.__initialized,
+    fixture: fixtureName,
+    theme,
+    requestedWidth: frameWidth,
+    supportsServerTools,
+    supportsOpenLinks,
+    exercise,
+    widgetViewportWidth: iframe.contentWindow.innerWidth,
+    renderedRows: rows.length,
+    noHorizontalOverflow: root.scrollWidth <= root.clientWidth + 1 && body.scrollWidth <= body.clientWidth + 1,
+    noNestedOverflow: scrollers.every(node => {
+      const style = getComputedStyle(node);
+      return style.maxHeight === "none" && style.overflowX === "visible" && style.overflowY === "visible";
+    }),
+    noEmbeddedBrand: !doc.querySelector(".mrw-brand"),
+    noCustomGradient: !/(?:linear|radial|conic)-gradient\s*\(/i.test(styleSource),
+    hostOwnsCardChrome: cardStyle.borderTopWidth === "0px" && cardStyle.boxShadow === "none",
+    interactiveControlsWithinViewport: controlsWithinViewport,
+    maxProminentActions: prominentCounts.length ? Math.max(...prominentCounts) : 0,
+    overflowMenus: doc.querySelectorAll("details.mrw-action-overflow").length,
+    openMenuParticipatesInLayout,
+    contentFitsFrame: root.scrollHeight <= frameHeight + 2,
+    sizeEventCount: window.__sizeEvents.length,
+    sizeEventsValid: window.__sizeEvents.length > 0 &&
+      window.__sizeEvents.every(params =>
+        params &&
+        Number.isFinite(params.width) && params.width > 0 &&
+        Number.isFinite(params.height) && params.height > 0
+      ),
+    toolActionControls,
+    runAgainButtons: doc.querySelectorAll("[data-mrw-run-again]").length,
+    openLinks: window.__openLinks.slice(),
+    linkModes: Array.from(doc.querySelectorAll(".mrw-link, .mrw-link-fallback"))
+      .map(link => link.dataset.mrwLinkMode),
+    linkFallbacks: Array.from(doc.querySelectorAll(".mrw-link-fallback")).map(n => n.textContent),
+    toolCalls: window.__toolCalls.slice(),
+    teardownAck: window.__teardownAck,
+    unknownMethodError: window.__unknownMethodError,
+    widgetErrors: window.__widgetErrors.slice(),
+    cancelledSafe: window.__cancelledSafe,
+    jsonValuesSafe: window.__jsonValuesSafe,
+    invalidResultsIgnored: window.__invalidResultsIgnored,
+    browserLinkWorks: window.__browserLinkWorks,
+    sectionTitles: Array.from(doc.querySelectorAll(".mrw-section-title")).map(n => n.textContent),
+    metaChips: Array.from(doc.querySelectorAll(".mrw-meta-chip")).map(n => n.textContent),
+    emptyPanels: doc.querySelectorAll(".mrw-empty:not(.mrw-empty-groups):not(.mrw-oversized)").length,
+    emptyTitle: doc.querySelector(".mrw-empty-title")?.textContent || null,
+    emptySub: doc.querySelector(".mrw-empty-sub")?.textContent || null,
+    oversizedPanels: doc.querySelectorAll(".mrw-oversized").length,
+    truncationBanners: doc.querySelectorAll(".mrw-truncated").length,
+    changeHeadline: doc.querySelector(".mrw-change-title")?.textContent || null,
+    changeSubject: doc.querySelector(".mrw-change-sub")?.textContent || null,
+    previewChip: doc.querySelectorAll(".mrw-preview").length,
+    cardStatus: doc.querySelector(".mrw-card")?.dataset.status || null,
+    statusLabel: doc.querySelector(".mrw-chip")?.textContent || null,
+    documentTitle: doc.querySelector(".mrw-document-title")?.textContent || null,
+    documentBodyText: doc.querySelector(".mrw-document-body")?.textContent || null,
+    documentItems: doc.querySelectorAll(".mrw-document-item").length,
+    documentItemStatuses: Array.from(doc.querySelectorAll(".mrw-document-item-status")).map(n => n.textContent),
+    documentItemBodies: Array.from(doc.querySelectorAll(".mrw-document-item-body")).map(n => n.textContent),
+    documentDangerousNodes: doc.querySelectorAll(".mrw-document script, .mrw-document a, .mrw-document b, .mrw-document-item script").length,
+    errorPanels: doc.querySelectorAll(".mrw-error").length,
+    hasTable: !!doc.querySelector(".mrw-table"),
+    hasTree: !!doc.querySelector(".mrw-tree"),
+    hasTerminal: !!doc.querySelector(".mrw-term"),
+    taskPanels: doc.querySelectorAll(".mrw-task").length,
+    attachmentNames: Array.from(doc.querySelectorAll(".mrw-attachment-name")).map(n => n.textContent),
+    relatedTexts: Array.from(doc.querySelectorAll(".mrw-rich-text")).map(n => n.textContent),
+    objectObject: (doc.querySelector(".mrw-card")?.textContent || "").includes("[object Object]"),
+    hostTheme: root.dataset.mrwTheme || null,
+    displayMode: root.dataset.mrwDisplayMode || null,
+    platform: root.dataset.mrwPlatform || null,
+    safeTop: root.style.getPropertyValue("--mrw-safe-top"),
+    hostTextColor: root.style.getPropertyValue("--color-text-primary"),
+    hostFontsInstalled: !!doc.getElementById("mrw-host-fonts")?.textContent,
+    accentLineColor: getComputedStyle(doc.querySelector(".mrw-accent")).backgroundColor,
+    checklistItems: doc.querySelectorAll(".mrw-checklist-item").length,
+    checklistChecked: doc.querySelectorAll(".mrw-checklist-item.mrw-checklist-done").length,
+    checklistButtons: doc.querySelectorAll(".mrw-checklist-item .mrw-check").length,
+    applyButtons: Array.from(doc.querySelectorAll(APPLY_SELECTOR)).map(n => n.textContent.trim()),
+    renderedText: doc.querySelector(".mrw-card")?.textContent || "",
+    renderedHTML: doc.querySelector(".mrw-card")?.innerHTML || "",
+    copiedText: window.__copiedText
+  };
+}
+
+function updateAssertions() {
+  const report = inspectWidget();
+  const output = document.getElementById("assertions");
+  if (!report.ready) return;
+  const checks = {
+    initialized: report.initialized === true,
+    horizontal: report.noHorizontalOverflow,
+    nestedScroll: report.noNestedOverflow,
+    brand: report.noEmbeddedBrand,
+    gradient: report.noCustomGradient,
+    cardChrome: report.hostOwnsCardChrome,
+    controlBounds: report.interactiveControlsWithinViewport,
+    primaryActions: report.maxProminentActions <= 2,
+    menuLayout: report.openMenuParticipatesInLayout,
+    sizePayload: report.sizeEventsValid,
+    hostContext: report.displayMode === "inline" &&
+      report.platform === "web" &&
+      report.safeTop === "3px" &&
+      !!report.hostTextColor &&
+      report.hostFontsInstalled,
+    objectObject: !report.objectObject
+  };
+  if (!(exercise === "link" && !supportsOpenLinks)) {
+    checks.frameHeight = report.contentFitsFrame;
+  }
+  if (fixtureName === "notesrows" && !exercise) {
+    checks.serverTools = supportsServerTools ? report.toolActionControls > 0 : report.toolActionControls === 0;
+    checks.runAgainForReads = report.runAgainButtons === (supportsServerTools ? 1 : 0);
+  }
+  if (exercise === "link") {
+    if (!supportsOpenLinks) {
+      checks.openLinkFallback = report.openLinks.length === 0 &&
+        report.linkFallbacks.some(text => text.includes("applenotes://"));
+    } else {
+      checks.openLink = report.openLinks.length === 1 &&
+        String(report.openLinks[0] || "").startsWith("applenotes://");
+    }
+  }
+  if (exercise === "context") {
+    checks.contextMerge = report.hostTheme === (theme === "dark" ? "light" : "dark") &&
+      report.displayMode === "inline" &&
+      report.safeTop === "3px" &&
+      report.hostTextColor === "rgb(18, 52, 86)";
+  }
+  if (fixtureName === "notesdocument") {
+    checks.noteDocumentWins = report.documentTitle === "Literal Safety" &&
+      report.changeHeadline === null && !report.hasTree;
+    checks.noteMarkupLiteral = !!report.documentBodyText &&
+      report.documentBodyText.includes("<scr" + "ipt>window.pwned = true</scr" + "ipt>") &&
+      report.documentBodyText.includes("<b>not bold</b>") &&
+      report.documentBodyText.includes("[unsafe](javascript:alert(1))") &&
+      report.documentDangerousNodes === 0;
+    // The diagnostic-output filter is not for a note's own lines.
+    checks.noteLinesShown = report.documentBodyText.includes("cat food") &&
+      report.documentBodyText.includes("find passport");
+  }
+  if (fixtureName === "notestranscripts") {
+    checks.transcriptDocuments = report.documentItems === 4 && !report.hasTree &&
+      JSON.stringify(report.documentItemStatuses) === JSON.stringify(["Available", "Pending", "Available", "Error"]);
+    checks.transcriptBodies = report.documentItemBodies[0]?.includes("<scr" + "ipt>literal</scr" + "ipt>") &&
+      report.documentItemBodies[1] === "Transcript is not available yet" &&
+      report.documentDangerousNodes === 0;
+    // A transcript is the note's own text; an error message is diagnostic output.
+    checks.transcriptLinesShown = report.documentItemBodies[2] === "cat food\nfind passport\nmake dentist appointment";
+    checks.transcriptDiagnosticsFiltered = report.documentItemBodies.length === 3 &&
+      !report.renderedText.includes("/Users/private");
+  }
+  if ((fixtureName === "notesrows" || fixtureName === "notesresultonly") &&
+      !["teardown", "cancel", "jsonvalues", "jsoninvalid"].includes(exercise)) {
+    checks.noteRowsTable = report.hasTable && report.renderedRows === 1 && !report.hasTree;
+    checks.noteRowsHumanText = report.renderedText.includes("Private Beta Checklist") &&
+      report.renderedText.includes("Invite beta testers and verify the packaged app.");
+    checks.noteRowsHideWireFields = !report.renderedText.includes("HIDDEN_CHECKPOINT_DO_NOT_RENDER") &&
+      !report.renderedText.includes("HIDDEN_DECODED_NOTE_DO_NOT_RENDER") &&
+      !report.renderedText.includes(NOTE_ID);
+  }
+  if (fixtureName === "noteswords" && !exercise) {
+    checks.noteRowTextShown = report.renderedRows === 1 &&
+      ["cat food", "find passport before Friday", "make lists"].every(text => report.renderedText.includes(text));
+  }
+  if (fixtureName === "noteswordscreated") {
+    checks.createdNoteNamed = report.changeHeadline === "Note created" && report.changeSubject === "cat food";
+  }
+  if (fixtureName === "notespreview") {
+    checks.notePreview = report.changeHeadline === "Preview ready" &&
+      report.previewChip === 1 && !report.hasTree && !report.hasTerminal;
+  }
+  if (fixtureName === "notesapplied") {
+    checks.noteApplied = report.changeHeadline === "Note created" &&
+      report.previewChip === 0 && !report.hasTree && !report.hasTerminal;
+    // Running a write again would repeat it: one click, a second note.
+    checks.noRunAgainForWrites = report.runAgainButtons === 0;
+  }
+  if (fixtureName === "notescheck" && exercise !== "check") {
+    checks.checklistRendered = report.checklistItems === 2 && report.checklistChecked === 1;
+    checks.checklistText = report.renderedText.includes("Invite beta testers") &&
+      report.renderedText.includes("Verify the packaged app");
+  }
+  if ((fixtureName === "notescheckempty" || fixtureName === "notescheckraw") && exercise !== "check") {
+    // All four items show; the empty one has no Check button.
+    checks.checklistRendered = report.checklistItems === 4 && report.checklistChecked === 1;
+    checks.emptyItemNotCheckable = report.checklistButtons === (supportsServerTools ? 3 : 0);
+    checks.checklistOrdinaryText = report.renderedText.includes("cat food");
+  }
+  if (APPLY_TOOLS[fixtureName] && exercise !== "apply") {
+    // Without the preview's arguments there is nothing to apply, except for
+    // trash, whose receipt names the note and its folder.
+    const needsToolInput = fixtureName !== "notestrashready";
+    checks.applyVisible = supportsServerTools && !(needsToolInput && toolInputMode === "none")
+      ? report.applyButtons.length === 1 && report.changeHeadline === "Preview ready"
+      : report.applyButtons.length === 0;
+  }
+  if (fixtureName === "notestruncated") {
+    // Cut-off JSON cannot be shown: say it was too large, never that it was empty.
+    checks.truncatedExplained = report.oversizedPanels === 1 &&
+      report.renderedText.includes("too large");
+    checks.truncatedHidesFragment = !report.renderedText.includes("segments");
+  }
+  if (["notesdocument", "notestranscripts", "notesrows", "notespreview", "notesapplied", "notescheck", "notescheckempty", "notescheckraw", "notesapplyready", "notesaddready", "notestrashready", "notesopenlink", "notesresultonly"].includes(fixtureName) &&
+      !["context", "teardown", "cancel", "jsonvalues", "jsoninvalid"].includes(exercise)) {
+    checks.yellowAccent = report.accentLineColor ===
+      (theme === "dark" ? "rgb(255, 214, 10)" : "rgb(122, 89, 0)");
+  }
+  if (fixtureName === "visibilityfallback") {
+    checks.assistantFallbackHidden = !report.renderedText.includes("SAFE_VISIBLE_SUMMARY");
+    checks.genericFallbackPretty = report.renderedText.includes("Completed") &&
+      !report.hasTree && !report.hasTerminal;
+    checks.userOnlyFallbackHidden = !report.renderedText.includes("USER_ONLY_DO_NOT_RENDER");
+    checks.fallbackMetadataHidden = !report.renderedText.includes("HIDDEN_META_DO_NOT_RENDER");
+  }
+  if (fixtureName === "safefallback") {
+    const forbidden = [
+      "USER_ONLY_DO_NOT_RENDER", "HIDDEN_META_DO_NOT_RENDER",
+      "/Users/private/SecretCLI", "secretctl publish --token REDACTED",
+      "git status", "argv:", "RAW_JSON_DO_NOT_RENDER", "API_KEY_DO_NOT_RENDER"
+    ];
+    checks.safeFallbackHidden = !report.renderedText.includes("SAFE_VISIBLE_SUMMARY");
+    checks.safeFallbackSanitized = forbidden.every(marker => !report.renderedText.includes(marker));
+    checks.safeFallbackPretty = report.renderedText.includes("Completed") &&
+      !report.hasTree && !report.hasTerminal;
+  }
+  if (fixtureName === "semanticcounts") {
+    const forbidden = [
+      "PRIVATE_RECORD_ONE_DO_NOT_RENDER", "ARBITRARY_TEXT_DO_NOT_RENDER",
+      "API_KEY_VARIANT_DO_NOT_RENDER", "/Network/Servers/private", "ruby private.rb"
+    ];
+    checks.semanticCountsVisible = report.metaChips.includes("Item Count3") &&
+      report.metaChips.includes("ReadyYes") && report.metaChips.includes("Records2");
+    checks.semanticScalarsHidden = forbidden.every(marker => !report.renderedText.includes(marker));
+  }
+  if (fixtureName === "curatedsafety") {
+    const forbidden = [
+      "PASSWORD_VARIANT_DO_NOT_RENDER", "CLIENT_SECRET_VARIANT_DO_NOT_RENDER",
+      "AUTH_VARIANT_DO_NOT_RENDER", "PASSPHRASE_VARIANT_DO_NOT_RENDER",
+      "/Network/Servers/private", "ruby private.rb",
+      "HOSTILECURATEDSECRET123456789_DO_NOT_RENDER", "HOSTILEJWTSECRET123456789"
+    ];
+    checks.curatedSafeTextVisible = [
+      "This safe sentence remains visible.", "Make dinner plans for Friday.",
+      "Find a dentist near the office.", "Password reset steps are in the wiki.",
+      "Session notes and a cookie recipe.", "A bold word, an italic one, and a #tag."
+    ].every(line => report.renderedText.includes(line));
+    checks.curatedDangerousTextHidden = forbidden.every(marker => !report.renderedText.includes(marker));
+  }
+  if (fixtureName === "hostileautokeys" || fixtureName === "hostilesummarykeys") {
+    const forbidden = [
+      "curl https://example.com/private", "/Users/name/Documents/report.txt",
+      "HOSTILE_AUTO_KEY_VALUE_DO_NOT_RENDER", "HOSTILE_SUMMARY_KEY_VALUE_DO_NOT_RENDER"
+    ];
+    checks.hostileKeysHidden = forbidden.every(marker =>
+      !report.renderedText.includes(marker) && !report.renderedHTML.includes(marker));
+    checks.safeKeyControlVisible = fixtureName === "hostileautokeys"
+      ? report.renderedText.includes("Safe auto-table item")
+      : report.renderedText.includes("Safe count") && report.renderedText.includes("Safe ready");
+  }
+  if (fixtureName === "protectedartifact") {
+    checks.protectedResourceHidden = !report.renderedText.includes("RESOURCE_SECRET_DO_NOT_RENDER") &&
+      !report.renderedHTML.includes("RESOURCE_SECRET_DO_NOT_RENDER");
+  }
+  if (fixtureName === "artifact") {
+    checks.artifactSummary = !report.renderedText.includes("Your download is ready.") &&
+      report.renderedText.includes("Completed");
+    checks.artifactURIHidden = !report.renderedText.includes("PRIVATE_ARTIFACT_TOKEN_DO_NOT_RENDER") &&
+      !report.renderedText.includes("127.0.0.1");
+  }
+  if (fixtureName === "task") {
+    checks.taskPretty = report.taskPanels === 1 &&
+      report.renderedText.includes("Running in the background");
+    checks.taskInternalsHidden = !report.renderedText.includes("TASK_ID_DO_NOT_RENDER") &&
+      !report.renderedText.includes("TASK_INTERNAL_STATUS_DO_NOT_RENDER");
+  }
+  if (fixtureName === "multimodal") {
+    checks.multimodalHidden = !report.renderedText.includes("USER_ONLY_DO_NOT_RENDER") &&
+      !report.renderedText.includes("MULTIMODAL_IMAGE_DATA_DO_NOT_RENDER") &&
+      !report.renderedText.includes("MULTIMODAL_AUDIO_DATA_DO_NOT_RENDER");
+  }
+  if (fixtureName === "empty") {
+    checks.emptyResultPanel = report.emptyPanels === 1;
+    checks.emptyResultNoTree = !report.hasTree;
+  }
+  if (fixtureName === "truncated") {
+    checks.genericTextHidden = report.renderedText.includes("Completed") &&
+      !report.renderedText.includes("partial output") && !report.hasTerminal;
+  }
+  if (exercise === "teardown") checks.teardown = report.teardownAck;
+  if (exercise === "browserlink") checks.browserLink = report.browserLinkWorks === true;
+  if (exercise === "malformed") checks.malformed = report.unknownMethodError === -32601;
+  if (exercise === "cancel") checks.cancelled = report.cancelledSafe;
+  if (exercise === "action") {
+    checks.actionCall = report.toolCalls.length === 1 &&
+      report.toolCalls[0]?.name === "notesctl_show" &&
+      report.toolCalls[0]?.arguments?.note_id === NOTE_ID;
+  }
+  if (exercise === "check") {
+    // The first unchecked item: "Verify the packaged app", or "Call mom" after the numbered empty item.
+    const expectedIndex = fixtureName === "notescheck" ? 1 : 2;
+    const expectedText = fixtureName === "notescheck" ? "Verify the packaged app" : "Call mom";
+    checks.checkCall = report.toolCalls.length === 1 &&
+      report.toolCalls[0]?.name === "notesctl_check" &&
+      report.toolCalls[0]?.arguments?.note_uuid === NOTE_ID &&
+      report.toolCalls[0]?.arguments?.folder_identifier === "Folder-Notes" &&
+      report.toolCalls[0]?.arguments?.index === expectedIndex &&
+      report.toolCalls[0]?.arguments?.expected_text === expectedText &&
+      report.toolCalls[0]?.arguments?.note_id === undefined;
+  }
+  if (exercise === "apply") {
+    // Apply sends the previewed request unchanged, plus the receipt's revisionBefore.
+    const receipt = FIXTURES[fixtureName].structuredContent.result;
+    const expected = Object.assign({}, TOOL_INPUTS[fixtureName], { revision_before: receipt.revisionBefore });
+    checks.applyCall = report.toolCalls.length === 1 &&
+      report.toolCalls[0]?.name === APPLY_TOOLS[fixtureName] &&
+      canonicalJSON(report.toolCalls[0]?.arguments) === canonicalJSON(expected);
+  }
+  if (exercise === "jsonvalues") checks.jsonValues = report.jsonValuesSafe;
+  if (exercise === "jsoninvalid") checks.jsonInvalid = report.invalidResultsIgnored;
+  if (exercise === "copy") {
+    checks.copyVisibleResultOnly = fixtureName === "notesdocument"
+      ? !!report.copiedText && report.copiedText.includes("cat food") && report.copiedText.includes("find passport")
+      : !!report.copiedText &&
+        report.copiedText.includes("Private Beta Checklist") &&
+        !report.copiedText.includes("HIDDEN_CHECKPOINT_DO_NOT_RENDER");
+  }
+  checks.widgetErrors = report.widgetErrors.length === 0;
+  const failures = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  output.title = JSON.stringify(report);
+  output.dataset.state = failures.length ? "fail" : "pass";
+  output.textContent = failures.length
+    ? "FAIL · " + failures.join(", ")
+    : "PASS · " + report.widgetViewportWidth + " CSS px · " + report.renderedRows + " rows";
+}
+
+let inspectionTimer = null;
+function scheduleInspection() {
+  clearTimeout(inspectionTimer);
+  inspectionTimer = setTimeout(updateAssertions, 80);
+}
+
+window.__harnessReport = inspectWidget;
+
+window.addEventListener("message", (event) => {
+  if (event.source !== iframe.contentWindow) { return; }
+  const msg = event.data;
+  if (!msg || msg.jsonrpc !== "2.0") { return; }
+  const send = (m) => iframe.contentWindow.postMessage(m, "*");
+
+  if (msg.method === "ui/initialize") {
+    const hostCapabilities = {};
+    if (supportsServerTools) hostCapabilities.serverTools = {};
+    if (supportsOpenLinks) hostCapabilities.openLinks = {};
+    send({ jsonrpc: "2.0", id: msg.id, result: {
+      protocolVersion: "2026-01-26",
+      hostInfo: { name: "HarnessHost", version: "1.0" },
+      hostCapabilities,
+      hostContext: {
+        theme,
+        platform: "web",
+        displayMode: "inline",
+        containerDimensions: { width: frameWidth, maxHeight: 4000 },
+        safeAreaInsets: { top: 3, right: 4, bottom: 5, left: 6 },
+        styles: {
+          variables: theme === "dark"
+            ? {
+                "--color-text-primary": "rgb(244, 244, 245)",
+                "--color-text-secondary": "rgb(161, 161, 170)",
+                "--font-sans": "-apple-system, BlinkMacSystemFont, sans-serif"
+              }
+            : {
+                "--color-text-primary": "rgb(24, 24, 27)",
+                "--color-text-secondary": "rgb(82, 82, 91)",
+                "--font-sans": "-apple-system, BlinkMacSystemFont, sans-serif"
+              },
+          css: {
+            fonts: "@font-face { font-family: HarnessHost; src: local(-apple-system); }"
+          }
+        }
+      }
+    }});
+    return;
+  }
+  if (msg.method === "ui/notifications/initialized") {
+    window.__initialized = true;
+    if (exercise === "malformed") {
+      send("not-an-object");
+      send({ jsonrpc: "1.0", method: "ui/notifications/tool-result", params: {} });
+      send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: "bad" });
+      send({ jsonrpc: "2.0", id: 777, method: "host/unknown", params: {} });
+    }
+    const toolInput = { jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: TOOL_INPUTS[fixtureName] || { query: "beta" } } };
+    if (toolInputMode === "early") send(toolInput);
+    send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: fixtureResult() });
+    if (toolInputMode === "late") send(toolInput);
+    scheduleExercise();
+    scheduleInspection();
+    return;
+  }
+  if (msg.method === "ui/notifications/size-changed") {
+    window.__sizeEvents.push(msg.params);
+    if (msg.params && msg.params.height) { iframe.style.height = msg.params.height + "px"; }
+    scheduleInspection();
+    return;
+  }
+  if (msg.method === "tools/call") {
+    window.__toolCalls.push(msg.params);
+    send({ jsonrpc: "2.0", id: msg.id, result: {
+      structuredContent: envelope({
+        tool: msg.params.name,
+        result: { ok: true }, stdout: "{\"ok\": true}"
+      }),
+      content: [{ type: "text", text: "{\"ok\": true}" }]
+    }});
+    scheduleInspection();
+    return;
+  }
+  if (msg.method === "ui/open-link") {
+    window.__openLinks.push(msg.params && msg.params.url);
+    if (supportsOpenLinks) {
+      send({ jsonrpc: "2.0", id: msg.id, result: {} });
+    } else {
+      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "blocked non-http scheme" } });
+    }
+    scheduleInspection();
+    return;
+  }
+  if (msg.id === 777 && msg.error) {
+    window.__unknownMethodError = msg.error.code;
+    scheduleInspection();
+    return;
+  }
+  if (msg.id === 778 && msg.result) {
+    window.__teardownAck = true;
+    scheduleInspection();
+  }
+});
+
+function scheduleExercise() {
+  setTimeout(() => {
+    const doc = iframe.contentDocument;
+    if (!doc) return;
+    if (exercise === "link") {
+      const link = doc.querySelector(".mrw-link, [data-mrw-action-id='open_in_notes']");
+      if (link) link.click();
+      setTimeout(scheduleInspection, 250);
+    } else if (exercise === "browserlink") {
+      const container = doc.createElement("div");
+      doc.body.append(container);
+      iframe.contentWindow.eval("NotesCTLWidget").mount(container, {
+        tool: { name: "notesctl_links" }, profile: "noteRows", status: "success",
+        stdout: JSON.stringify([
+          { title: "Website", url: "https://example.com" },
+          { title: "Another page", url: "https://example.com/page" }
+        ]),
+        columns: [{ key: "title", title: "Title" }, { key: "url", title: "Link", derive: "link", sourceKey: "url" }]
+      });
+      const link = container.querySelector("a.mrw-link");
+      container.addEventListener("click", (event) => {
+        window.__browserLinkWorks = !event.defaultPrevented;
+        event.preventDefault(); // observe the click without leaving the test page
+      });
+      if (link) link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      container.remove();
+      scheduleInspection();
+    } else if (exercise === "copy") {
+      doc.execCommand = () => {
+        window.__copiedText = doc.activeElement && "value" in doc.activeElement
+          ? doc.activeElement.value : null;
+        return true;
+      };
+      const copy = Array.from(doc.querySelectorAll("button"))
+        .find(button => button.textContent.includes("Copy result"));
+      if (copy) copy.click();
+    } else if (exercise === "context") {
+      iframe.contentWindow.postMessage({
+        jsonrpc: "2.0",
+        method: "ui/notifications/host-context-changed",
+        params: {
+          theme: theme === "dark" ? "light" : "dark",
+          styles: { variables: { "--color-text-primary": "rgb(18, 52, 86)" } }
+        }
+      }, "*");
+    } else if (exercise === "teardown") {
+      const runAgain = doc.querySelector("[data-mrw-run-again]");
+      if (runAgain) runAgain.click();
+      setTimeout(() => {
+        iframe.contentWindow.postMessage({
+          jsonrpc: "2.0", id: 778, method: "ui/resource-teardown", params: {}
+        }, "*");
+      }, 25);
+    } else if (exercise === "cancel") {
+      iframe.contentWindow.postMessage({
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-cancelled",
+        params: { reason: "<b>Stopped safely</b>" }
+      }, "*");
+      setTimeout(() => {
+        window.__cancelledSafe =
+          doc.querySelector(".mrw-waiting")?.textContent === "Cancelled" &&
+          !doc.querySelector(".mrw-waiting b");
+        iframe.contentWindow.postMessage({
+          jsonrpc: "2.0",
+          method: "ui/notifications/tool-result",
+          params: FIXTURES[fixtureName]
+        }, "*");
+        scheduleInspection();
+      }, 25);
+    } else if (exercise === "action") {
+      const action = doc.querySelector("[data-mrw-action-id='view_note']");
+      if (action) action.click();
+    } else if (exercise === "check") {
+      const action = doc.querySelector(".mrw-checklist-item:not(.mrw-checklist-done) .mrw-check");
+      if (action) action.click();
+    } else if (exercise === "apply") {
+      const action = doc.querySelector(APPLY_SELECTOR);
+      if (action) action.click();
+      // A destructive action arms on the first click and runs on the second.
+      if (action && action.dataset.state === "armed") action.click();
+    } else if (exercise === "jsonvalues") {
+      const cases = [
+        { value: null, forbidden: [] },
+        { value: ["array-value", 7], forbidden: ["array-value"] },
+        { value: "string-value", forbidden: ["string-value"] },
+        { value: true, forbidden: ["Yes"] },
+        { value: 42.5, forbidden: ["42.5"] }
+      ];
+      let index = 0;
+      let allVisible = true;
+      const renderNext = () => {
+        if (index < cases.length) {
+          const current = cases[index++];
+          iframe.contentWindow.postMessage({
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: {
+              content: [{ type: "text", text: "content-fallback-must-not-win" }],
+              structuredContent: current.value
+            }
+          }, "*");
+          setTimeout(() => {
+            const text = doc.querySelector(".mrw-card")?.textContent || "";
+            const casePassed =
+              !!doc.querySelector(".mrw-card[data-status='success']") &&
+              text.includes("Completed") &&
+              current.forbidden.every(marker => !text.includes(marker)) &&
+              !text.includes("content-fallback-must-not-win");
+            allVisible = allVisible && casePassed;
+            renderNext();
+          }, 35);
+          return;
+        }
+        iframe.contentWindow.postMessage({
+          jsonrpc: "2.0",
+          method: "ui/notifications/tool-result",
+          params: { content: [{ type: "text", text: "content-only-fallback" }] }
+        }, "*");
+        setTimeout(() => {
+          const text = doc.querySelector(".mrw-card")?.textContent || "";
+          const contentOnlyPassed =
+            !!doc.querySelector(".mrw-card[data-status='success']") &&
+            text.includes("Completed") &&
+            !text.includes("content-only-fallback");
+          window.__jsonValuesSafe = allVisible && contentOnlyPassed;
+          iframe.contentWindow.postMessage({
+            jsonrpc: "2.0", method: "ui/notifications/tool-result", params: FIXTURES[fixtureName]
+          }, "*");
+          scheduleInspection();
+        }, 35);
+      };
+      renderNext();
+    } else if (exercise === "jsoninvalid") {
+      const baseline = doc.querySelector(".mrw-card")?.textContent || "";
+      const invalidValues = [undefined, NaN, Infinity, -Infinity, [1, undefined]];
+      const cycle = {};
+      cycle.self = cycle;
+      invalidValues.push(cycle);
+      let index = 0;
+      let stayedStable = !!baseline;
+      const dispatchRealmResult = (value, text) => {
+        const realm = iframe.contentWindow;
+        const block = new realm.Object();
+        block.type = "text";
+        block.text = text;
+        const content = new realm.Array();
+        content.push(block);
+        const result = new realm.Object();
+        result.content = content;
+        result.structuredContent = value;
+        const message = new realm.Object();
+        message.jsonrpc = "2.0";
+        message.method = "ui/notifications/tool-result";
+        message.params = result;
+        realm.dispatchEvent(new realm.MessageEvent("message", {
+          data: message,
+          source: window
+        }));
+      };
+      const rejectNext = () => {
+        if (index < invalidValues.length) {
+          iframe.contentWindow.postMessage({
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: {
+              content: [{ type: "text", text: "invalid-value" }],
+              structuredContent: invalidValues[index++]
+            }
+          }, "*");
+          setTimeout(() => {
+            stayedStable = stayedStable &&
+              doc.querySelector(".mrw-card")?.textContent === baseline;
+            rejectNext();
+          }, 30);
+          return;
+        }
+        dispatchRealmResult("synthetic-control", "synthetic-control-fallback");
+        setTimeout(() => {
+          const syntheticDelivered =
+            (doc.querySelector(".mrw-card")?.textContent || "").includes("Completed") &&
+            !doc.querySelector(".mrw-table");
+          iframe.contentWindow.postMessage({
+            jsonrpc: "2.0", method: "ui/notifications/tool-result", params: FIXTURES[fixtureName]
+          }, "*");
+          setTimeout(() => {
+            stayedStable = stayedStable &&
+              doc.querySelector(".mrw-card")?.textContent === baseline;
+            dispatchRealmResult(
+              iframe.contentWindow.Function("return 1"),
+              "invalid-function"
+            );
+            setTimeout(() => {
+              stayedStable = stayedStable &&
+                doc.querySelector(".mrw-card")?.textContent === baseline;
+              window.__invalidResultsIgnored = stayedStable && syntheticDelivered;
+              scheduleInspection();
+            }, 30);
+          }, 30);
+        }, 30);
+      };
+      rejectNext();
+    }
+    scheduleInspection();
+  }, 180);
+}
+</script>
+</body>
+</html>

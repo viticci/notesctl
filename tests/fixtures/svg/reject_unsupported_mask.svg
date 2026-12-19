@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="100" viewBox="0 0 140 100">
+  <defs>
+    <mask id="fade">
+      <rect width="140" height="100" fill="#fff"/>
+      <circle cx="70" cy="50" r="25" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="10" y="10" width="120" height="80" rx="14" fill="#845ef7" mask="url(#fade)"/>
+</svg>

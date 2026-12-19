@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="outline-arch-large" d="M0 150 L0 70 C0 27 22 0 52 0 C82 0 104 27 104 70 L104 150 Z"/>
+    <path id="outline-arch-small" d="M0 112 L0 50 C0 19 18 0 42 0 C66 0 84 19 84 50 L84 112 Z"/>
+    <path id="outline-arch-tiny" d="M0 82 L0 36 C0 14 15 0 35 0 C55 0 70 14 70 36 L70 82 Z"/>
+    <g id="outline-grass" fill="none" stroke="#171717" stroke-width="7" stroke-linecap="round">
+      <path d="M0 38 C3 23 10 10 18 0"/>
+      <path d="M4 38 C2 20 -2 10 -10 2"/>
+      <path d="M8 38 C15 24 23 17 33 12"/>
+    </g>
+  </defs>
+
+  <rect x="18" y="18" width="1164" height="1164" rx="34" fill="none" stroke="#171717" stroke-width="8"/>
+
+  <g id="sky-details" fill="none" stroke="#171717" stroke-width="8" stroke-linejoin="round">
+    <circle cx="1015" cy="128" r="58"/>
+    <path d="M74 167 C97 134 138 132 165 157 C190 127 238 133 255 169 C278 169 297 182 303 203 H62 C62 188 66 177 74 167 Z"/>
+    <path d="M972 128 H938 M1092 128 H1126 M1015 70 V38 M1015 186 V218 M974 87 L951 64 M1056 169 L1079 192 M1056 87 L1079 64 M974 169 L951 192" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <g id="colosseum-outline" transform="translate(86 224)" fill="none" stroke="#171717" stroke-linejoin="round">
+    <path d="M44 710 C85 745 147 769 221 783 C405 817 628 812 803 772 C887 753 948 720 989 677 L1000 753 C925 823 800 867 630 886 C426 910 220 891 89 836 C52 821 26 803 7 785 Z" stroke-width="14"/>
+
+    <path d="M53 238 L44 699 C72 737 126 766 203 785 C382 829 625 831 806 787 C891 766 954 733 994 688 L995 168" stroke-width="15"/>
+    <path d="M52 244 C168 278 323 291 493 288 C663 285 816 266 995 220" stroke-width="10"/>
+    <path d="M51 276 C166 310 324 323 497 320 C669 317 828 297 995 251" stroke-width="10"/>
+    <path d="M48 438 C164 472 329 484 512 481 C695 478 861 458 995 417" stroke-width="10"/>
+    <path d="M48 469 C164 503 330 516 515 513 C700 510 866 490 995 449" stroke-width="10"/>
+    <path d="M45 651 C158 684 325 696 513 693 C703 690 868 672 994 638" stroke-width="10"/>
+    <path d="M44 683 C157 716 325 728 516 725 C706 722 868 704 994 670" stroke-width="10"/>
+
+    <g id="broken-top" stroke-width="12">
+      <path d="M52 241 L56 186 L94 176 L104 122 L148 119 L161 91 L207 83 L221 55 L274 59 L299 34 L351 40 L379 22 L428 31 L458 17 L503 25 L530 12 L575 26 L608 17 L647 33 L684 26 L717 42 L755 38 L784 56 L824 50 L851 70 L881 63"/>
+      <path d="M881 63 C951 86 985 119 995 168"/>
+    </g>
+
+    <g id="upper-arches" stroke-width="7">
+      <use href="#outline-arch-tiny" x="92" y="132"/>
+      <use href="#outline-arch-tiny" x="184" y="157"/>
+      <use href="#outline-arch-tiny" x="280" y="170"/>
+      <use href="#outline-arch-tiny" x="379" y="176"/>
+      <use href="#outline-arch-tiny" x="478" y="174"/>
+      <use href="#outline-arch-tiny" x="577" y="166"/>
+      <use href="#outline-arch-tiny" x="674" y="151"/>
+      <use href="#outline-arch-tiny" x="768" y="126"/>
+      <path d="M858 120 L895 110 L895 194 L858 206 Z"/>
+    </g>
+
+    <g id="middle-arches" stroke-width="8">
+      <use href="#outline-arch-small" x="82" y="306"/>
+      <use href="#outline-arch-small" x="179" y="323"/>
+      <use href="#outline-arch-small" x="278" y="332"/>
+      <use href="#outline-arch-small" x="380" y="336"/>
+      <use href="#outline-arch-small" x="483" y="333"/>
+      <use href="#outline-arch-small" x="588" y="325"/>
+      <use href="#outline-arch-small" x="691" y="310"/>
+      <use href="#outline-arch-small" x="790" y="290"/>
+      <path d="M881 282 L927 266 L927 377 L881 391 Z"/>
+    </g>
+
+    <g id="lower-arches" stroke-width="9">
+      <use href="#outline-arch-large" x="69" y="486"/>
+      <use href="#outline-arch-large" x="184" y="503"/>
+      <use href="#outline-arch-large" x="303" y="511"/>
+      <use href="#outline-arch-large" x="426" y="514"/>
+      <use href="#outline-arch-large" x="551" y="509"/>
+      <use href="#outline-arch-large" x="676" y="498"/>
+      <use href="#outline-arch-large" x="797" y="479"/>
+      <path d="M906 463 L953 445 L953 593 L906 609 Z"/>
+    </g>
+
+    <g id="stone-blocks" fill="none" stroke-width="5" stroke-linecap="round">
+      <path d="M124 108 L170 100 M253 74 L303 65 M548 58 L596 55 M699 75 L741 79"/>
+      <path d="M71 332 L104 340 M935 308 L966 298 M66 524 L101 533 M934 501 L968 489"/>
+      <path d="M240 745 L297 755 M390 767 L448 771 M651 762 L711 753"/>
+      <path d="M112 250 L112 275 M214 279 L214 306 M325 288 L325 318 M738 279 L738 307 M840 255 L840 282"/>
+      <path d="M140 443 L140 468 M351 461 L351 487 M574 458 L574 485 M785 435 L785 461"/>
+      <path d="M151 656 L151 681 M374 678 L374 704 M602 674 L602 701 M820 648 L820 674"/>
+    </g>
+  </g>
+
+  <g id="foreground-outline" fill="none" stroke="#171717" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 1102 C51 1086 76 1078 105 1075 M1090 1074 C1121 1080 1149 1077 1178 1064" stroke-width="10"/>
+    <path d="M55 1133 L107 1098 L166 1115 L145 1157 L82 1163 Z" stroke-width="8"/>
+    <path d="M1034 1122 L1091 1094 L1149 1120 L1127 1160 L1061 1162 Z" stroke-width="8"/>
+    <use href="#outline-grass" x="35" y="1062"/>
+    <use href="#outline-grass" x="1122" y="1050"/>
+  </g>
+</svg>

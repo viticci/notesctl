@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150" viewBox="0 0 240 150">
+  <!-- There are intentionally no stroke attributes anywhere in this file. -->
+  <rect x="10" y="10" width="220" height="130" rx="18" fill="#f1f3f5"/>
+  <circle cx="72" cy="72" r="40" fill="#ff6b6b"/>
+  <ellipse cx="145" cy="72" rx="54" ry="34" fill="#4dabf7" fill-opacity="0.82"/>
+  <polygon points="132,124 174,24 216,124" fill="#51cf66" opacity="0.72"/>
+  <path d="M24 128 C54 96 82 98 111 128 Z" fill="#845ef7"/>
+</svg>

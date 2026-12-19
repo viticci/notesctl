@@ -1,0 +1,13 @@
+{
+  "name": "notesctl-local",
+  "description": "NotesCTL for Claude Code",
+  "owner": { "name": "Federico Viticci", "url": "https://macstories.net" },
+  "plugins": [
+    {
+      "name": "notesctl",
+      "source": "./plugins/claude-code",
+      "description": "Apple Notes tools and a Notes skill for Claude Code.",
+      "category": "productivity"
+    }
+  ]
+}

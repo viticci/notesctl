@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "notesctl"
+version = "1.0.0"
+description = "Power-user Apple Notes CLI for macOS."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = []
+authors = [
+    { name = "Federico Viticci", email = "viticci@macstories.net" },
+]
+keywords = ["apple-notes", "cli", "macos", "notes"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/viticci/notesctl"
+Documentation = "https://github.com/viticci/notesctl#readme"
+Repository = "https://github.com/viticci/notesctl.git"
+Issues = "https://github.com/viticci/notesctl/issues"
+Changelog = "https://github.com/viticci/notesctl/blob/main/CHANGELOG.md"
+
+[project.scripts]
+notesctl = "notesctl.cli:main"
+notectl = "notesctl.cli:main"
+notes = "notesctl.cli:main"
+applenotes = "notesctl.cli:main"
+nctl = "notesctl.cli:main"
+
+[tool.setuptools]
+packages = ["notesctl", "notesctl.mcp"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+notesctl = ["template_editor_assets/*", "mcp_assets/*", "mcp_assets/skills/notes/*"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff==0.15.21",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

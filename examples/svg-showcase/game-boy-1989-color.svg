@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+  <defs>
+    <path id="spark" d="M0 -42 L12 -12 L42 0 L12 12 L0 42 L-12 12 L-42 0 L-12 -12 Z"/>
+    <path id="speaker-slot" d="M0 0 L0 86" fill="none" stroke="#514f50" stroke-width="13" stroke-linecap="round"/>
+    <g id="screw">
+      <circle cx="0" cy="0" r="17" fill="#b5b6b1" stroke="#4b4d4c" stroke-width="6"/>
+      <path d="M-8 0 H8" fill="none" stroke="#666866" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <g id="retro-backdrop">
+    <rect x="0" y="0" width="1200" height="1200" fill="#f4c667"/>
+    <path d="M0 0 H355 L0 355 Z" fill="#2f8a83"/>
+    <path d="M1200 0 V336 L864 0 Z" fill="#dc5f6c"/>
+    <path d="M0 1200 V887 L313 1200 Z" fill="#d65d98"/>
+    <path d="M1200 1200 H853 L1200 853 Z" fill="#397db5"/>
+    <circle cx="155" cy="218" r="78" fill="#f6e7b5" stroke="#263c4c" stroke-width="9"/>
+    <circle cx="1044" cy="928" r="92" fill="#f6e7b5" stroke="#263c4c" stroke-width="9"/>
+    <g fill="#f6e7b5" stroke="#263c4c" stroke-width="7" stroke-linejoin="round">
+      <use href="#spark" x="1024" y="178"/>
+      <use href="#spark" transform="translate(166 932) scale(.72)"/>
+      <path d="M82 514 L178 463 L206 548 L112 595 Z"/>
+      <path d="M1024 560 L1120 509 L1148 594 L1054 641 Z"/>
+    </g>
+    <g fill="none" stroke="#263c4c" stroke-width="12" stroke-linecap="round">
+      <path d="M64 744 C111 701 158 701 205 744 C252 787 299 787 346 744"/>
+      <path d="M855 395 C902 352 949 352 996 395 C1043 438 1090 438 1137 395"/>
+    </g>
+  </g>
+
+  <g id="device-shadow" transform="rotate(-5 600 600)">
+    <path d="M346 116 H829 C882 116 919 153 919 207 V1016 C919 1067 882 1097 831 1097 H359 C306 1097 273 1062 273 1010 V210 C273 153 304 116 346 116 Z" fill="#263c4c" transform="translate(30 34)"/>
+  </g>
+
+  <g id="handheld" transform="rotate(-5 600 600)" stroke-linejoin="round">
+    <path d="M346 92 H829 C882 92 919 129 919 183 V992 C919 1043 882 1073 831 1073 H359 C306 1073 273 1038 273 986 V186 C273 129 304 92 346 92 Z" fill="#d8d8cf" stroke="#34383a" stroke-width="17"/>
+    <path d="M345 108 H829 C871 108 899 137 899 181 V205 H293 V185 C293 137 316 108 345 108 Z" fill="#f0f0e8"/>
+    <path d="M294 871 H898 V994 C898 1034 873 1054 832 1054 H358 C317 1054 294 1026 294 985 Z" fill="#c3c4bd"/>
+    <path d="M313 156 H880 V610 C880 643 855 664 822 664 H351 C318 664 294 641 294 608 V175 C294 164 302 156 313 156 Z" fill="#565c62" stroke="#31363a" stroke-width="12"/>
+    <path d="M339 194 H836 V584 C836 603 821 617 803 617 H372 C353 617 339 603 339 584 Z" fill="#777d82"/>
+    <rect x="402" y="230" width="372" height="319" rx="17" fill="#98aa75" stroke="#252b2d" stroke-width="12"/>
+    <rect x="427" y="255" width="322" height="269" rx="8" fill="#afbf87" stroke="#566542" stroke-width="6"/>
+    <path d="M440 269 H733 L733 310 L478 511 H440 Z" fill="#dce7b5" opacity=".26"/>
+    <path d="M335 185 H853" fill="none" stroke="#858c91" stroke-width="7" stroke-linecap="round"/>
+
+    <g id="status-light">
+      <circle cx="365" cy="416" r="18" fill="#aa2636" stroke="#2f3132" stroke-width="7"/>
+      <circle cx="359" cy="410" r="5" fill="#f4a8ad"/>
+      <path d="M345 456 H384" fill="none" stroke="#b8bdba" stroke-width="8" stroke-linecap="round"/>
+    </g>
+
+    <g id="controls" stroke="#34373a">
+      <g id="dpad" transform="translate(407 793)">
+        <path d="M-47 -116 H47 V-47 H116 V47 H47 V116 H-47 V47 H-116 V-47 H-47 Z" fill="#323638" stroke-width="12"/>
+        <circle cx="0" cy="0" r="34" fill="#43484a" stroke-width="8"/>
+        <path d="M-28 -76 H28 M-28 76 H28 M-76 -28 V28 M76 -28 V28" fill="none" stroke="#64696a" stroke-width="8" stroke-linecap="round"/>
+      </g>
+
+      <g id="action-buttons" transform="rotate(-18 754 784)">
+        <ellipse cx="695" cy="792" rx="55" ry="59" fill="#982b61" stroke-width="11"/>
+        <ellipse cx="821" cy="792" rx="55" ry="59" fill="#982b61" stroke-width="11"/>
+        <ellipse cx="681" cy="774" rx="15" ry="12" fill="#d86f9d" stroke="none"/>
+        <ellipse cx="807" cy="774" rx="15" ry="12" fill="#d86f9d" stroke="none"/>
+      </g>
+
+      <g id="option-buttons" transform="rotate(-12 600 930)">
+        <rect x="505" y="908" width="83" height="25" rx="13" fill="#777b7a" stroke-width="7"/>
+        <rect x="617" y="908" width="83" height="25" rx="13" fill="#777b7a" stroke-width="7"/>
+      </g>
+    </g>
+
+    <g id="speaker" transform="translate(761 908) rotate(-22)">
+      <use href="#speaker-slot" x="0" y="0"/>
+      <use href="#speaker-slot" x="30" y="0"/>
+      <use href="#speaker-slot" x="60" y="0"/>
+      <use href="#speaker-slot" x="90" y="0"/>
+      <use href="#speaker-slot" x="120" y="0"/>
+      <use href="#speaker-slot" x="150" y="0"/>
+    </g>
+
+    <g id="hardware-details">
+      <use href="#screw" x="329" y="705"/>
+      <use href="#screw" x="862" y="705"/>
+      <path d="M398 113 H506 M692 113 H800" fill="none" stroke="#a9aaa4" stroke-width="7" stroke-linecap="round"/>
+      <path d="M302 254 V442 M891 254 V442" fill="none" stroke="#f4f4ee" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+      <path d="M311 1011 C423 1029 746 1031 880 1009" fill="none" stroke="#a6a7a1" stroke-width="8" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

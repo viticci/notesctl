@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>NotesCTL Capability Host</string>
+    <key>CFBundleExecutable</key>
+    <string>NotesCTL Capability Host</string>
+    <key>CFBundleIconFile</key>
+    <string>NotesCTL</string>
+    <key>CFBundleIconName</key>
+    <string>NotesCTL</string>
+    <key>CFBundleIdentifier</key>
+    <string>net.macstories.notesctl.url-handler</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>NotesCTL Capability Host</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>12</string>
+    <key>LSBackgroundOnly</key>
+    <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>NotesCTL creates and edits notes when you or your AI apps ask it to.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>NotesCTL transcribes audio attachments on this Mac when you ask it to.</string>
+</dict>
+</plist>

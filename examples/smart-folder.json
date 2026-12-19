@@ -1,0 +1,20 @@
+{
+  "entity": "note",
+  "type": {
+    "and": [
+      {
+        "deleted": false
+      },
+      {
+        "and": [
+          {
+            "pinned": true
+          },
+          {
+            "attachmentSection": 1
+          }
+        ]
+      }
+    ]
+  }
+}

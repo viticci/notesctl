@@ -1,0 +1,45 @@
+include README.md
+include CHANGELOG.md
+include CODE_OF_CONDUCT.md
+include CONTRIBUTING.md
+include SECURITY.md
+include SKILL.md
+include install.sh
+include uninstall.sh
+include notesctl-bridge.swift
+include notesctl-paper.m
+include notesctl-paperkit-create-main.swift
+include notesctl-paperkit-create.swift
+include notesctl-paperkit-decode.swift
+include notesctl-pencilkit-Info.plist
+include notesctl-pencilkit.m
+include notesctl-permissions.swift
+include notesctl-installer.swift
+include notesctl-installer-Info.plist
+include notesctl-pasteboard.swift
+include notesctl-private.m
+include notesctl-transcribe.swift
+include notesctl-python-runtime.c
+include notesctl-apple-events.entitlements
+include notesctl-url-handler.swift
+include notesctl-url-handler-Info.plist
+include notesctl-link-service-Info.plist
+include notesctl-link-setup.swift
+include notesctl-link-setup-Info.plist
+include notesctl-resolver-launchagent.plist
+include notesctl-read-broker-launchagent.plist
+include notesctl-editor-launchagent.plist
+include bin/notesctl
+include bin/notesctl-editor
+recursive-include docs *.md *.yaml
+recursive-include examples *.md *.json *.svg
+recursive-include scripts *.py *.sh *.json
+recursive-include tests *.py *.m
+recursive-include tests/fixtures *
+recursive-include tests/mcp/widget *
+recursive-include notesctl/mcp_assets *
+recursive-include scripts/python-licenses *
+recursive-include plugins *
+include .agents/plugins/marketplace.json
+include .claude-plugin/marketplace.json
+recursive-include assets/NotesCTL.icon *

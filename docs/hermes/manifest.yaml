@@ -1,0 +1,92 @@
+# Hermes MCP catalog entry for NotesCTL. Schema version 1.
+manifest_version: 1
+
+name: notesctl
+description: Read, search, and safely edit Apple Notes on macOS through NotesCTL's signed Capability Host.
+source: https://github.com/viticci/notesctl
+
+# NotesCTL is a local macOS install, not a package npx or uvx can fetch. Its
+# installer sets up three small signed apps (the Capability Host, which holds
+# Full Disk Access and Notes Automation, an unprivileged Link Service, and a
+# setup app for resilient links), and the user grants those permissions once
+# with `notesctl onboard`. A catalog bootstrap cannot do that, so this entry
+# connects an existing install and post_install says how to create one.
+#
+# transport.command is the launcher the installer writes. Hermes expands the
+# leading ~ before it starts the server. The launcher runs NotesCTL's own
+# Python, so Hermes needs none.
+#
+# transport.version must equal serverInfo.version from the installed
+# launcher, and every name in tools.default_enabled must be a read-only tool
+# in its tools/list. `python3 scripts/hermes_manifest_check.py` in the
+# NotesCTL repository checks both. Run it before moving the pin.
+transport:
+  type: stdio
+  command: "~/.local/bin/notesctl"
+  args:
+    - "mcp"
+    - "serve"
+    - "--client"
+    - "hermes"
+  version: "1.0.0"
+
+# Everything runs locally through the Capability Host; there are no credentials.
+auth:
+  type: none
+
+# Read-only by default: diagnostics, accounts, folders, tags, search, recent
+# and incremental change listings, one note as JSON, attachment metadata,
+# links, tables, stored transcripts, and deep links. Live transcription
+# (notesctl_transcribe_audio, which can take minutes), the preview tools, and
+# every write tool stay off until the user enables them at install time:
+# creating notes, reviewed edits and appends, attachments, moves, tags,
+# checklists, pins, trash, batch move and trash, and notesctl_run. A write to
+# an existing note takes a preview tool, then an apply tool with the
+# preview's revisionBefore, so enable the two together.
+tools:
+  default_enabled:
+    - notesctl_doctor
+    - notesctl_capabilities
+    - notesctl_accounts
+    - notesctl_folders
+    - notesctl_tags
+    - notesctl_search
+    - notesctl_recent
+    - notesctl_show
+    - notesctl_attachments
+    - notesctl_links
+    - notesctl_table
+    - notesctl_transcribe
+    - notesctl_open_link
+
+suggest:
+  keywords:
+    - "apple notes"
+    - "notesctl"
+  applications:
+    - "Notes"
+  examples:
+    - "Find my notes about the trip to Rome"
+    - "List the notes I changed this week"
+  requires_app: true
+
+post_install: |
+  Requires macOS 26 or later and an installed NotesCTL. On a Mac with Apple
+  silicon, download NotesCTL-arm64.dmg from
+  https://github.com/viticci/notesctl/releases and open Install NotesCTL. To
+  build it yourself instead:
+
+    git clone https://github.com/viticci/notesctl.git
+    cd notesctl && ./install.sh
+    ~/.local/bin/notesctl onboard
+
+  Building it yourself needs Apple's Command Line Tools. `notesctl onboard`
+  grants Full Disk Access and Notes Automation to the signed NotesCTL
+  Capability Host, not to Hermes, Python, or your terminal. Run `notesctl doctor` for
+  the setup summary or `notesctl doctor --verbose` for the full report.
+
+  The tools are read-only until you enable preview and write tools in the
+  install checklist or with `hermes mcp configure notesctl`. If your
+  launcher is not ~/.local/bin/notesctl, re-add the server with
+  `hermes mcp add notesctl --command /path/to/notesctl --args mcp serve --client hermes`.
+  Start a new Hermes session to load the Apple Notes tools.

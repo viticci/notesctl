@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="outline-spark" d="M0 -42 L12 -12 L42 0 L12 12 L0 42 L-12 12 L-42 0 L-12 -12 Z"/>
+    <path id="outline-slot" d="M0 0 L0 86" fill="none" stroke="#171717" stroke-width="11" stroke-linecap="round"/>
+    <g id="outline-screw" fill="none" stroke="#171717">
+      <circle cx="0" cy="0" r="17" stroke-width="6"/>
+      <path d="M-8 0 H8" fill="none" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <rect x="18" y="18" width="1164" height="1164" rx="34" fill="none" stroke="#171717" stroke-width="8"/>
+  <g id="decorative-border" fill="none" stroke="#171717" stroke-linejoin="round">
+    <use href="#outline-spark" x="1034" y="164" stroke-width="7"/>
+    <use href="#outline-spark" x="174" y="969" stroke-width="7" transform="rotate(18 174 969)"/>
+    <circle cx="158" cy="213" r="71" stroke-width="8"/>
+    <circle cx="1042" cy="945" r="78" stroke-width="8"/>
+    <path d="M82 508 L176 459 L207 548 L111 596 Z" stroke-width="7"/>
+    <path d="M1019 560 L1117 509 L1148 598 L1051 647 Z" stroke-width="7"/>
+    <path d="M62 751 C102 714 142 714 182 751 C192 760 202 768 212 773" fill="none" stroke-width="10" stroke-linecap="round"/>
+    <path d="M981 386 C1012 358 1043 358 1074 386 C1096 406 1118 411 1140 401" fill="none" stroke-width="10" stroke-linecap="round"/>
+  </g>
+
+  <g id="handheld-outline" transform="rotate(-5 600 600)" fill="none" stroke="#171717" stroke-linejoin="round">
+    <path d="M346 92 H829 C882 92 919 129 919 183 V992 C919 1043 882 1073 831 1073 H359 C306 1073 273 1038 273 986 V186 C273 129 304 92 346 92 Z" stroke-width="17"/>
+    <path d="M313 156 H880 V610 C880 643 855 664 822 664 H351 C318 664 294 641 294 608 V175 C294 164 302 156 313 156 Z" stroke-width="12"/>
+    <path d="M339 194 H836 V584 C836 603 821 617 803 617 H372 C353 617 339 603 339 584 Z" stroke-width="8"/>
+    <rect x="402" y="230" width="372" height="319" rx="17" stroke-width="12"/>
+    <rect x="427" y="255" width="322" height="269" rx="8" stroke-width="6"/>
+    <path d="M451 499 L451 278 L724 278" fill="none" stroke-width="5" stroke-linecap="round"/>
+
+    <g id="status-outline">
+      <circle cx="365" cy="416" r="18" stroke-width="7"/>
+      <path d="M345 456 H384" fill="none" stroke-width="7" stroke-linecap="round"/>
+    </g>
+
+    <g id="dpad-outline" transform="translate(407 793)">
+      <path d="M-47 -116 H47 V-47 H116 V47 H47 V116 H-47 V47 H-116 V-47 H-47 Z" stroke-width="12"/>
+      <circle cx="0" cy="0" r="34" stroke-width="7"/>
+      <path d="M-28 -76 H28 M-28 76 H28 M-76 -28 V28 M76 -28 V28" fill="none" stroke-width="7" stroke-linecap="round"/>
+    </g>
+
+    <g id="button-outlines" transform="rotate(-18 754 784)">
+      <ellipse cx="695" cy="792" rx="55" ry="59" stroke-width="11"/>
+      <ellipse cx="821" cy="792" rx="55" ry="59" stroke-width="11"/>
+      <ellipse cx="681" cy="774" rx="14" ry="11" stroke-width="5"/>
+      <ellipse cx="807" cy="774" rx="14" ry="11" stroke-width="5"/>
+    </g>
+
+    <g id="option-outlines" transform="rotate(-12 600 930)">
+      <rect x="505" y="908" width="83" height="25" rx="13" stroke-width="7"/>
+      <rect x="617" y="908" width="83" height="25" rx="13" stroke-width="7"/>
+    </g>
+
+    <g id="speaker-outline" transform="translate(761 908) rotate(-22)">
+      <use href="#outline-slot" x="0" y="0"/>
+      <use href="#outline-slot" x="30" y="0"/>
+      <use href="#outline-slot" x="60" y="0"/>
+      <use href="#outline-slot" x="90" y="0"/>
+      <use href="#outline-slot" x="120" y="0"/>
+      <use href="#outline-slot" x="150" y="0"/>
+    </g>
+
+    <use href="#outline-screw" x="329" y="705"/>
+    <use href="#outline-screw" x="862" y="705"/>
+    <path d="M398 113 H506 M692 113 H800" fill="none" stroke-width="6" stroke-linecap="round"/>
+    <path d="M311 1011 C423 1029 746 1031 880 1009" fill="none" stroke-width="7" stroke-linecap="round"/>
+    <path d="M302 697 V986 M891 697 V986" fill="none" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>
