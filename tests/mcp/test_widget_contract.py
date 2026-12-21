@@ -38,6 +38,9 @@ def _render_harness(**query: object) -> str:
             "--disable-background-networking",
             "--disable-default-apps",
             "--disable-gpu",
+            # On macOS Chrome copies its whole app into a temp folder at launch and deletes
+            # the copy on a normal exit. The SIGKILL below skips that, so don't make one.
+            "--disable-features=MacAppCodeSignClone",
             "--no-first-run",
             "--allow-file-access-from-files",
             "--run-all-compositor-stages-before-draw",
@@ -46,7 +49,7 @@ def _render_harness(**query: object) -> str:
             "--dump-dom",
             url,
         ]
-        # Chrome 152 on macOS writes the DOM dump and then idles instead of exiting,
+        # Some Chrome versions (152) write the DOM dump and then idle instead of exiting,
         # so poll the dump for the harness verdict and kill the whole process group.
         with dump.open("wb") as out, log.open("wb") as err:
             process = subprocess.Popen(command, stdout=out, stderr=err, start_new_session=True)
