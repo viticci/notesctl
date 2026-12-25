@@ -76,7 +76,7 @@ opens the setup window for permissions and AI apps.
 
 | Option | What it does |
 | --- | --- |
-| `--add-to-path` | Adds `~/.local/bin` to `PATH` in your login shell's profile (`~/.zprofile`, `~/.bash_profile`, `~/.profile`, or a fish `conf.d` file). |
+| `--add-to-path` | Adds `~/.local/bin` to `PATH` in your login shell's profile: `~/.zprofile` for zsh (or `.zprofile` in `$ZDOTDIR`, if you set that), the first of `~/.bash_profile`, `~/.bash_login`, and `~/.profile` that exists for bash, or a fish `conf.d` file. |
 | `--dry-run` | Builds, verifies, and stages everything, then stops before it installs. |
 | `--migrate-signing` | Accepts a Capability Host signed by a different identity. See [below](#switching-between-the-download-and-your-own-build). |
 | `--prebuilt APP` | Installs a downloaded `Install NotesCTL.app` instead of building. |
@@ -441,6 +441,9 @@ The uninstaller:
    nothing else is left in `~/.local/bin`. If other commands are still there,
    the line stays so that Terminal keeps finding them, and the uninstaller says
    which file it's in.
+
+If you added NotesCTL to the [Gemini app for Mac](mcp.md#gemini-app-for-mac),
+remove it there too. The uninstaller can't.
 
 It keeps your notes, saved Markdown templates, the paragraph-link registry, the
 ChatGPT workspace's saved searches, and the `NotesCTL Signing` folder. The

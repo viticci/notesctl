@@ -470,8 +470,14 @@ add_bin_dir_to_path() {
     path_entry=$BIN_DIR
   fi
   case "${login_shell##*/}" in
-    zsh) profile="$HOME/.zprofile"; path_line="export PATH=\"$path_entry:\$PATH\"" ;;
-    bash) profile="$HOME/.bash_profile"; path_line="export PATH=\"$path_entry:\$PATH\"" ;;
+    zsh) profile="${ZDOTDIR:-$HOME}/.zprofile"; path_line="export PATH=\"$path_entry:\$PATH\"" ;;
+    bash)
+      # Bash reads only the first of these that exists, so a new one could hide the user's.
+      for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do
+        [ ! -e "$profile" ] || break
+      done
+      path_line="export PATH=\"$path_entry:\$PATH\""
+      ;;
     fish) profile="$HOME/.config/fish/conf.d/notesctl.fish"; path_line="fish_add_path --global \"$path_entry\"" ;;
     # Any other POSIX login shell reads ~/.profile.
     *) profile="$HOME/.profile"; path_line="export PATH=\"$path_entry:\$PATH\"" ;;
@@ -1108,7 +1114,7 @@ esac
 printf '\nNext steps:\n'
 printf '  %s/notesctl --version\n' "$BIN_DIR"
 printf '  %s/notesctl onboard\n' "$BIN_DIR"
-printf '  %s/notesctl mcp install      connect Claude, Codex, Grok Build, and other AI apps\n' "$BIN_DIR"
+printf '  %s/notesctl mcp install      connect Claude, Codex, Grok Build, Antigravity, and other AI apps\n' "$BIN_DIR"
 printf '  %s/notesctl mcp status       see which apps are connected\n' "$BIN_DIR"
 printf '  %s/notesctl mcp install tailscale   optional: serve to your other devices over Tailscale\n' "$BIN_DIR"
 printf '  %s/notesctl doctor --json    check readiness and permissions (add --verbose for the full report)\n' "$BIN_DIR"

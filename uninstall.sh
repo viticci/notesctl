@@ -369,9 +369,13 @@ remove_path_block() {
   fi
   rm -f "$profile_copy"
 }
-remove_path_block "$HOME/.zprofile" "export PATH=\"$PATH_ENTRY:\$PATH\""
-remove_path_block "$HOME/.bash_profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
-remove_path_block "$HOME/.profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
+# All of them: the login shell and ZDOTDIR can change after an install.
+if [ -n "${ZDOTDIR:-}" ] && ! [ "$ZDOTDIR" -ef "$HOME" ]; then
+  remove_path_block "$ZDOTDIR/.zprofile" "export PATH=\"$PATH_ENTRY:\$PATH\""
+fi
+for profile_name in .zprofile .bash_profile .bash_login .profile; do
+  remove_path_block "$HOME/$profile_name" "export PATH=\"$PATH_ENTRY:\$PATH\""
+done
 FISH_PATH_FILE="$HOME/.config/fish/conf.d/notesctl.fish"
 if [ -f "$FISH_PATH_FILE" ] && [ ! -L "$FISH_PATH_FILE" ] && \
     [ "$(cat "$FISH_PATH_FILE")" = "$(printf '%s\nfish_add_path --global "%s"' "$PATH_MARKER" "$PATH_ENTRY")" ]; then

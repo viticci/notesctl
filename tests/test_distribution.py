@@ -461,6 +461,40 @@ def test_add_to_path_appends_one_block_that_uninstall_removes(tmp_path, local_in
     assert not (home / "Applications/NotesCTL Capability Host.app").exists()
 
 
+@pytest.mark.parametrize(
+    ("shell", "existing", "profile"),
+    [
+        # Bash reads only the first of its three files, so a new .bash_profile hid the user's.
+        ("/bin/bash", (".profile",), ".profile"),
+        ("/bin/bash", (".bash_login", ".profile"), ".bash_login"),
+        # zsh with ZDOTDIR set never reads ~/.zprofile.
+        ("/bin/zsh", (), "zsh config/.zprofile"),
+    ],
+)
+def test_add_to_path_writes_the_file_the_login_shell_reads(tmp_path, local_installer, shell, existing, profile):
+    env, home = _simulated_env(tmp_path)
+    env["NOTESCTL_TEST_LOGIN_SHELL"] = shell
+    login = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    if shell == "/bin/zsh":
+        env["ZDOTDIR"] = login["ZDOTDIR"] = str(home / "zsh config")
+    home.mkdir(parents=True, exist_ok=True)
+    for name in existing:
+        (home / name).write_text(f"export SETTINGS={name}\n", encoding="utf-8")
+
+    result = _install(local_installer, env, "--allow-local-build", "--add-to-path")
+
+    assert result.returncode == 0, result.stderr
+    assert not (home / ".bash_profile").exists() and not (home / ".zprofile").exists()
+    found = subprocess.run([shell, "-lc", 'command -v notesctl; echo "$SETTINGS"'], capture_output=True, text=True, env=login)
+    assert found.stdout == f"{home}/.local/bin/notesctl\n{existing[0] if existing else ''}\n"
+
+    uninstaller = home / ".local/share/notesctl/uninstall.sh"
+    removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
+
+    assert removed.returncode == 0, removed.stderr
+    assert (home / profile).read_text(encoding="utf-8") == (f"export SETTINGS={existing[0]}\n" if existing else "")
+
+
 @PATH_PROFILES
 def test_uninstall_keeps_the_path_line_while_another_command_needs_it(tmp_path, local_installer, shell, profile, line):
     env, home = _simulated_env(tmp_path)

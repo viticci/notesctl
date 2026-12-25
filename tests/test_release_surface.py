@@ -1891,6 +1891,7 @@ def _prebuilt_env(tmp_path: Path, labels: tuple[str, ...]) -> tuple[dict[str, st
     env, _bin_dir, _lib_dir = _fake_installer_env(tmp_path, "#!/bin/sh\nexit 1\n")
     home = tmp_path / "prefix"
     env.pop("PREFIX")
+    env.pop("ZDOTDIR", None)  # --add-to-path would write the real .zprofile
     env["HOME"] = str(home)
     env["NOTESCTL_PROGRESS"] = "1"
     state = _enable_fake_launch_services(tmp_path, env, labels)

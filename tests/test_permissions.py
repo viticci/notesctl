@@ -71,6 +71,8 @@ def test_installer_verifies_its_bundle_before_running_a_clean_environment():
     assert '/usr/bin/codesign --verify --deep --strict -R' in source
     assert '/usr/bin/env -i HOME=' in source
     assert 'PATH=/usr/bin:/bin:/usr/sbin:/sbin' in source
+    # zsh's settings folder, which --add-to-path has to write to.
+    assert '${ZDOTDIR:+"ZDOTDIR=$ZDOTDIR"}' in source
     assert '"$APP/Contents/Resources/install-from-dmg.sh" "$APP"' in source
     assert '.posixPermissions: 0o700' in source
 

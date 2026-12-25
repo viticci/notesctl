@@ -43,6 +43,7 @@ if ! /usr/bin/codesign --verify --deep --strict -R \(quoted(requirement)) "$APP"
 fi
 exec /usr/bin/env -i HOME=\(quoted(NSHomeDirectory())) USER=\(quoted(account)) LOGNAME=\(quoted(account)) \\
     TMPDIR=\(quoted(NSTemporaryDirectory())) LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin \\
+    ${ZDOTDIR:+"ZDOTDIR=$ZDOTDIR"} \\
     /bin/bash "$APP/Contents/Resources/install-from-dmg.sh" "$APP"
 
 """
