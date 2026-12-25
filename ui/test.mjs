@@ -78,7 +78,7 @@ test("markdown becomes native compose blocks", () => {
 
 test("markdown formatting becomes native formatting, not literal marks", () => {
   const runs = (markdown) => markdownToBlocks(markdown)[0].runs;
-  assert.deepEqual(runs("**bold** [*l*](https://e.com) ~~s~~ <u>u</u> ==h== x<sup>2</sup>"), [
+  assert.deepEqual(runs("**bold** [*l*](https://e.com) ~~s~~ <u>u</u> ==h== x<sup>2</sup><mark>& 3</mark>y"), [
     { text: "bold", bold: true },
     { text: " " },
     { text: "l", italic: true, link: "https://e.com" },
@@ -90,10 +90,13 @@ test("markdown formatting becomes native formatting, not literal marks", () => {
     { text: "h", highlight: "Purple" },
     { text: " x" },
     { text: "2", superscript: 1 },
+    { text: "& 3", highlight: "Purple" },
+    { text: "y" },
   ]);
   for (const [markdown, text] of [
     ["\\#tag and 2 * 3 * 4", "#tag and 2 * 3 * 4"],
     ["snake_case_name, a == b, YWI==, YWM==", "snake_case_name, a == b, YWI==, YWM=="],
+    ["a==1&&b==2, f(a==1,b=='x') \\=\\=c\\=\\=", "a==1&&b==2, f(a==1,b=='x') ==c=="],
     ["`**x**` [run](shortcuts://x)", "**x** run (shortcuts://x)"],
   ]) assert.deepEqual(markdownToBlocks(markdown), [{ type: "body", text }]);
 });
@@ -112,6 +115,8 @@ test("markdown lists, tables, quotes, and fences keep their structure", () => {
     { type: "table", rows: [["A", "B"], ["1 | 2", ""]] },
   ]);
   assert.equal(markdownToBlocks("| A |\n| - |", { tables: false }).length, 2);
+  // Two heading styles hold the two largest levels in use.
+  assert.deepEqual(markdownToBlocks("# A\n## B\n```\n# c\n```").map((block) => block.type), ["heading", "subheading", "code"]);
 });
 
 test("the word diff reconstructs both sides", () => {

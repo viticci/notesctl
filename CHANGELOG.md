@@ -20,9 +20,10 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 
 ### Markdown import
 
-- Private import, which the ChatGPT workspace uses for new notes, reads the marks export writes (`<u>`, `<sup>`, `<sub>`, and `==highlight==`), turns `---` into Notes' own divider, keeps a numbered list's first number, and keeps formatting inside links (`[**New** post](…)` lost its bold).
+- Private import, which the ChatGPT workspace uses for new notes, reads the marks export writes (`<u>`, `<sup>`, `<sub>`, `<mark>`, and `==highlight==`), turns `---` into Notes' own divider, keeps a numbered list's first number, and keeps formatting inside links (`[**New** post](…)` lost its bold).
+- Every blank line under a leading `# Title` stays. All but one were dropped.
 - Public import reads `<u>`, starts another list when the marker changes, and says in `warnings` what Notes.app can't keep.
-- Adding Markdown to a note in the ChatGPT workspace keeps bold, links, nested lists, and heading levels, and the preview shows them. They arrived as plain text with their marks. Tables work too, except in a note that holds files or images, where they stay text.
+- Adding Markdown to a note in the ChatGPT workspace keeps bold, links, nested lists, and headings, and the preview shows them. They arrived as plain text with their marks. Tables work too, except in a note that holds files or images, where they stay text.
 
 ### Also
 

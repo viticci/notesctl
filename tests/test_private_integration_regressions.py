@@ -4731,6 +4731,29 @@ def test_exported_markdown_imports_with_the_same_blank_lines(copy_store: CopySto
     assert second["body"] == first["body"]
 
 
+def test_private_markdown_keeps_literal_marks(copy_store: CopyStoreHarness):
+    markdown = r"""\=\=a\=\= \==b== un==believ==able [\<u>c\</u>](https://example.com/a_(b)?q\=\=) `\=\=` \\==d==
+
+a==1&&b==2, f(a==1,b=='x')
+
+| \=\=e\=\= |
+| --- |
+
+```
+\=\=f==
+```"""
+    created = copy_store.call({"action": "set_rich_body", "title": "Literal", "markdown": markdown})
+    with NotesStore(copy_store.path) as store:
+        note = store.get_note(created["identifier"])
+    first, code_like, _table, code = [block for block in note["blocks"][1:]]
+    assert first["text"] == r"==a== ==b== unbelievable <u>c</u> \=\= \d"
+    assert [run["text"] for run in first["runs"] if run.get("highlight")] == ["believ", "d"]
+    assert [run["link"] for run in first["runs"] if run.get("link")] == ["https://example.com/a_(b)?q=="]
+    assert code_like["text"] == "a==1&&b==2, f(a==1,b=='x')"
+    assert "==e==" in note["markdown"]
+    assert code["text"] == r"\=\=f=="
+
+
 def test_exported_markdown_imports_with_the_same_formatting(copy_store: CopyStoreHarness):
     markdown = """
 ==See== **==this==**, <u>under</u> x<sup>2</sup> H<sub>2</sub>O [**New** post](https://example.com/a)
@@ -4752,7 +4775,7 @@ def test_exported_markdown_imports_with_the_same_formatting(copy_store: CopyStor
 >
 > two
 
-un<u>**real**</u> a == b, x==1 or y==2"""
+un<u>**real**</u> a == b, x==1 or y==2, x<mark>1 & 2</mark>y"""
 
     def imported(source: str) -> dict:
         note = copy_store.call({"action": "set_rich_body", "title": "Marks", "markdown": source})

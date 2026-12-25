@@ -183,8 +183,8 @@ note or appends to an existing one:
 - Every blank line stays, except inside a list, where it would restart the
   numbering. Create also puts one under the title. Another marker (`*` after
   `-`, `1)` after `1.`) starts another list.
-- Private import reads `<u>`, `<sup>`, `<sub>`, and `==highlight==`, the marks
-  that export writes, and keeps a numbered list's first number. Notes.app can
+- Private import reads `<u>`, `<sup>`, `<sub>`, `<mark>`, and `==highlight==`, the
+  marks that export writes, and keeps a numbered list's first number. Notes.app can
   keep only the underline, so public import leaves the rest out and says so in
   `warnings`.
 - Fenced code blocks stay literal. Public import turns each one into a single

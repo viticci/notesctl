@@ -1105,7 +1105,7 @@ Title (0), `##` → Heading (1), `###`–`######` → Subheading (2), code block
 Monospaced (4), bulleted (100), numbered (102) with its first number, checklist
 (103), block quotes, tables, and `---` → a native divider, plus bold, italic,
 strikethrough, and links. It also reads the marks Markdown export writes: `<u>`,
-`<sup>`, `<sub>`, and `==highlight==` (purple, because the mark has no color).
+`<sup>`, `<sub>`, `<mark>`, and `==highlight==` (purple, because the mark has no color).
 This is the inverse of Markdown export. A body `#` keeps the Title style but still sits
 below the note's real title.
 

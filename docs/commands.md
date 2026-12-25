@@ -420,7 +420,7 @@ What the note holds and Markdown has no plain way to say is written like this:
 
 | In the note | In Markdown |
 | --- | --- |
-| Underline, superscript, subscript, highlight | `<u>`, `<sup>`, `<sub>`, and `==text==`. The highlight's color is lost |
+| Underline, superscript, subscript, highlight | `<u>`, `<sup>`, `<sub>`, and `==text==`, or `<mark>text</mark>` inside a word where `==` could be code. The highlight's color is lost |
 | A numbered list that starts at 4 | `4.`, `5.`, and so on |
 | Two lists of one kind with a blank line between them | The second list uses `*` or `1)`, because Markdown joins lists with the same marker |
 | A divider, or a line that holds only `⸻` | `---` |
@@ -982,11 +982,12 @@ again.
   returns `status: "updated"`, `created: false`. Heading levels mirror Markdown
   export: `#` in the body becomes Title style, `##` becomes Heading, and `###`
   through `######` become Subheading. `---` becomes a divider, and a numbered
-  list keeps its first number. `<u>`, `<sup>`, `<sub>`, and `==text==` become
+  list keeps its first number. `<u>`, `<sup>`, `<sub>`, `<mark>`, and `==text==` become
   formatting; a highlight is purple, because the marks have no color. `==`
-  opens before a word and closes after one, so `a == b` and `a==1 or b==2` stay
-  text. Appended content starts in its own
-  paragraph. `--append-title` is public-only and rejected with `--private`.
+  opens before a word and closes after one, so `a == b` stays text, and so does
+  code such as `a==1&&b==2`. To keep other marks as text, write `\=\=` or `\<u>`.
+  Appended content starts in its own paragraph. `--append-title` is public-only
+  and rejected with `--private`.
 - **What Notes can't hold.** `warnings` in the result names it: images (each
   becomes its description, as a link when the address allows it), table column
   alignment, and, on the public route, native checklists, highlights,

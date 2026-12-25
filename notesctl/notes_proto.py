@@ -848,6 +848,17 @@ def split_edge_punctuation(text: str, before: str, after: str) -> tuple[str, str
     return text[:start] + space, core, last_space + text[end:]
 
 
+def _reads_as_code(before: str, text: str, after: str) -> bool:
+    """Whether import would take ``before==text==after`` for code such as ``a==1&&b==2``.
+
+    The importers leave "==" alone inside words when a space or an operator is
+    between the marks, or a quote or bracket follows them ("a==1 and b=='x'").
+    """
+    in_word = before and not before.isspace() and not _is_punctuation(before)
+    in_word = in_word and after and not after.isspace() and (not _is_punctuation(after) or after in "\"'-([{$@“‘")
+    return bool(in_word and re.search(r"[\s&|,;?()]", text))
+
+
 class FormatLayer(NamedTuple):
     """One kind of inline formatting, for ``format_runs``."""
 
@@ -933,7 +944,10 @@ def _nest_formats(runs: list[tuple[dict, str]], layers: list[FormatLayer], befor
             trail = "" if len(group) == 1 and lead == group[0][1] else split_edge_punctuation(group[-1][1], "", right)[2]
             group = _without_edges(group, lead, trail)
         inner = _nest_formats(group, inner_layers, "", "")
-        parts.append(f"{lead}{layer.wrap(first, inner) if inner else ''}{trail}")
+        marked = layer.wrap(first, inner) if inner else ""
+        if marked == f"=={inner}==" and _reads_as_code(lead[-1:] or left, inner, trail[:1] or right):
+            marked = f"<mark>{inner}</mark>"
+        parts.append(f"{lead}{marked}{trail}")
     return "".join(parts)
 
 

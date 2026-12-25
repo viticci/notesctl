@@ -31,12 +31,15 @@ _STRIKE = re.compile(r"~~(.+?)~~")
 _FENCE_OPEN = re.compile(r"^( {0,3})(`{3,}(?=[^`]*$)|~{3,})")
 # The marks Markdown export writes for formats Markdown has no syntax for, as they
 # read after HTML escaping. The rule for "==" is CommonMark's for emphasis: it
-# opens before a word and closes after one, so "a == b" stays text. So does
-# "a==1 and b==2": two marks inside words pair only when no space is between them.
-_UNDERLINE = re.compile(r"&lt;u&gt;((?:(?!&lt;u&gt;).)+?)&lt;/u&gt;")
-_RAISED_OR_LOWERED = re.compile(r"&lt;(su[pb])&gt;((?:(?!&lt;su[pb]&gt;).)+?)&lt;/\1&gt;")
+# opens before a word and closes after one, so "a == b" stays text. So does code
+# such as "a==1&&b==2": two marks inside words pair only around part of a word, with
+# no space or operator, and a mark before a quote or bracket ("b=='x'") counts as
+# inside. Export writes <mark> for a highlight like that. After a backslash a mark is text.
+_UNDERLINE = re.compile(r"(?<!\\)&lt;u&gt;((?:(?!&lt;u&gt;).)+?)&lt;/u&gt;")
+_RAISED_LOWERED_OR_MARKED = re.compile(r"(?<!\\)&lt;(su[pb]|mark)&gt;((?:(?!&lt;(?:su[pb]|mark)&gt;).)+?)&lt;/\1&gt;")
 _HIGHLIGHT = re.compile(
-    r"(?:(?<![\w=])==(?=[^\s=])|(?<=\w)==(?=[\w*_~<])(?=\S+==|(?:(?!==).)+==(?!\w)))"
+    r"(?:(?<![\w=\\])==(?=[^\s=])|(?<=\w)==(?=[\w*_~<])"
+    r"(?=(?:&(?:lt|gt|quot|\#x27);|[^\s&|,;?()])+==|(?:(?!==).)+==(?!\w|&quot;|&\#x27;|[-(\[{$@“‘])))"
     r"((?:(?!==).)+)(?:(?<=[^\s=])==(?![\w=])|(?<=[\w*_~>])==(?=\w))"
 )
 _LIST_ITEM = re.compile(r"^(\s*)(?:([-*+])|(\d+)([.)]))\s+(.*)$")
@@ -55,13 +58,17 @@ def markdown_below_title(markdown: str, title: str) -> str:
     """The Markdown that goes under a new note's title, after one blank line.
 
     An exact leading ``# title`` is dropped, because Notes adds the title
-    separately. Matching is deliberately case-sensitive and whitespace-sensitive.
+    separately, and every blank line under it stays. Matching is deliberately
+    case-sensitive and whitespace-sensitive.
     """
     first_line = re.match(r"([^\r\n]*)(\r\n|\r|\n|$)", markdown)
-    if first_line is not None and first_line.group(1) == f"# {title}":
+    has_title = first_line is not None and first_line.group(1) == f"# {title}"
+    if has_title:
         markdown = markdown[first_line.end() :]
-    markdown = re.sub(r"\A(?:[ \t]*(?:\r\n|\r|\n))+", "", markdown)
-    return f"\n{markdown}" if markdown.strip() else ""
+    blank = re.match(r"(?:[ \t]*(?:\r\n|\r|\n))*", markdown).group()
+    body = markdown[len(blank) :]
+    lines = max(1, len(blank.splitlines())) if has_title else 1
+    return "\n" * lines + body if body.strip() else ""
 
 
 def _inline(text: str) -> str:
@@ -89,7 +96,7 @@ def _inline(text: str) -> str:
     text = _CODE_OR_LINK.sub(hold, text.replace("\x00", "\ufffd"))
     text = html.escape(text)
     text = _UNDERLINE.sub(r"<u>\1</u>", text)
-    text = _RAISED_OR_LOWERED.sub(r"\2", _HIGHLIGHT.sub(r"\1", text))
+    text = _RAISED_LOWERED_OR_MARKED.sub(r"\2", _HIGHLIGHT.sub(r"\1", text))
     text = _BOLD.sub(r"<b>\1</b>", text)
     text = _STRIKE.sub(r"<s>\1</s>", text)
     text = _ITALIC.sub(r"<i>\1</i>", text)
@@ -122,7 +129,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
         if "![" in text and any(match[0].startswith("!") for match in _CODE_OR_LINK.finditer(text)):
             warn(IMAGE_WARNING)
         prose = html.escape(_CODE_OR_LINK.sub(lambda match: match["label"] or "", text))
-        if _HIGHLIGHT.search(prose) or _RAISED_OR_LOWERED.search(prose):
+        if _HIGHLIGHT.search(prose) or _RAISED_LOWERED_OR_MARKED.search(prose):
             warn(FORMAT_WARNING)
         return _inline(text)
 

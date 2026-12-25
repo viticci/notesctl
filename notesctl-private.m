@@ -2700,9 +2700,62 @@ static BOOL markdownIsPunctuation(unichar character) {
         [@"$+<=>^`|~" rangeOfString:[NSString stringWithCharacters:&character length:1]].location != NSNotFound;
 }
 
+// The parser drops the backslash of an escaped character, so "\=\=" would read as a
+// mark. These two stand in for an escaped "=" and "<" until the marks are read. The
+// parser must see punctuation, so they are punctuation no note is written with.
+static NSString * const kMarkdownEscapedEquals = @"\u1CC6";
+static NSString * const kMarkdownEscapedLess = @"\u1CC7";
+
+// Put the stand-ins in for the escapes that touch an extra mark. An escaped
+// backslash is matched only to step over it.
+static NSString *markdownHoldEscapes(NSString *markdown) {
+    if ([markdown containsString:kMarkdownEscapedEquals] || [markdown containsString:kMarkdownEscapedLess]) {
+        return markdown;
+    }
+    NSRegularExpression *escapes = [NSRegularExpression regularExpressionWithPattern:
+        @"\\\\\\\\|(\\\\=(?==|\\\\=)|(?<==)\\\\=)|(\\\\<(?=/?(?:u|sup|sub|mark)>))" options:0 error:NULL];
+    NSMutableString *held = nil;
+    for (NSTextCheckingResult *match in
+         [escapes matchesInString:markdown options:0 range:NSMakeRange(0, markdown.length)].reverseObjectEnumerator) {
+        if (![match rangeAtIndex:1].length && ![match rangeAtIndex:2].length) {
+            continue;
+        }
+        held = held ?: [markdown mutableCopy];
+        [held replaceCharactersInRange:match.range
+                            withString:[match rangeAtIndex:1].length ? kMarkdownEscapedEquals : kMarkdownEscapedLess];
+    }
+    return held ?: markdown;
+}
+
+// Put back what the stand-ins hold. In code a backslash is text, so it returns too.
+// In an address the parser wrote them percent-encoded.
+static void markdownReleaseEscapes(NSMutableAttributedString *string, BOOL isCodeBlock) {
+    for (NSAttributedStringKey key in @[NSLinkAttributeName, NSImageURLAttributeName]) {
+        [string enumerateAttribute:key inRange:NSMakeRange(0, string.length) options:0
+                        usingBlock:^(id value, NSRange range, __unused BOOL *stop) {
+            NSString *address = [value isKindOfClass:[NSURL class]] ? [value absoluteString] : nil;
+            NSString *released = [[address stringByReplacingOccurrencesOfString:@"%E1%B3%86" withString:@"="]
+                stringByReplacingOccurrencesOfString:@"%E1%B3%87" withString:@"%3C"];
+            NSURL *url = [released isEqualToString:address] ? nil : [NSURL URLWithString:released];
+            if (url) {
+                [string addAttribute:key value:url range:range];
+            }
+        }];
+    }
+    NSRegularExpression *held = [NSRegularExpression regularExpressionWithPattern:
+        [NSString stringWithFormat:@"[%@%@]", kMarkdownEscapedEquals, kMarkdownEscapedLess] options:0 error:NULL];
+    for (NSTextCheckingResult *match in
+         [held matchesInString:string.string options:0 range:NSMakeRange(0, string.length)].reverseObjectEnumerator) {
+        NSNumber *intent = [string attribute:NSInlinePresentationIntentAttributeName atIndex:match.range.location effectiveRange:NULL];
+        BOOL isCode = isCodeBlock || (intent.unsignedIntegerValue & NSInlinePresentationIntentCode);
+        BOOL isEquals = [[string.string substringWithRange:match.range] isEqualToString:kMarkdownEscapedEquals];
+        [string replaceCharactersInRange:match.range withString:isEquals ? (isCode ? @"\\=" : @"=") : (isCode ? @"\\<" : @"<")];
+    }
+}
+
 // Read the marks Markdown export writes for what Markdown has no syntax for:
-// <u>, <sup>, <sub>, and ==highlight==. The mark has no color, so a highlight
-// gets Notes' first one, purple. Marks in code, and marks with no pair, stay text.
+// <u>, <sup>, <sub>, ==highlight==, and <mark>, its form where "==" could be code.
+// The mark has no color, so a highlight gets Notes' first one, purple. Marks in code, and marks with no pair, stay text.
 static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
     BOOL (^isCode)(NSUInteger) = ^BOOL(NSUInteger index) {
         NSNumber *intent = [string attribute:NSInlinePresentationIntentAttributeName atIndex:index effectiveRange:NULL];
@@ -2719,8 +2772,9 @@ static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
             @"u": @{ kTTUnderlineAttribute: @YES },
             @"sup": @{ kTTSuperscriptAttribute: @1 },
             @"sub": @{ kTTSuperscriptAttribute: @(-1) },
+            @"mark": @{ kTTEmphasisAttribute: @1 },
         };
-        NSRegularExpression *tags = [NSRegularExpression regularExpressionWithPattern:@"<(/?)(u|sup|sub)>" options:0 error:NULL];
+        NSRegularExpression *tags = [NSRegularExpression regularExpressionWithPattern:@"<(/?)(u|sup|sub|mark)>" options:0 error:NULL];
         NSMutableArray<NSValue *> *marks = [NSMutableArray array];
         NSMutableArray<NSArray *> *pairs = [NSMutableArray array];
         NSMutableDictionary<NSString *, NSNumber *> *open = [NSMutableDictionary dictionary];
@@ -2752,6 +2806,9 @@ static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
     }
     NSString *text = string.string;
     NSCharacterSet *spaces = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSMutableCharacterSet *spacesAndOperators = [spaces mutableCopy];
+    [spacesAndOperators addCharactersInString:@"&|,;?()"];
+    NSCharacterSet *valueStarts = [NSCharacterSet characterSetWithCharactersInString:@"\"'-([{$@\u201C\u2018"];
     NSRegularExpression *equals = [NSRegularExpression regularExpressionWithPattern:@"=+" options:0 error:NULL];
     NSMutableArray<NSValue *> *marks = [NSMutableArray array];
     NSMutableArray<NSArray *> *pairs = [NSMutableArray array];
@@ -2768,8 +2825,10 @@ static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
                 continue;
             }
             // CommonMark's rule for emphasis: a mark opens before a word and
-            // closes after one, so "a == b" and "YWI==, YWM==" stay text. So does
-            // "a==1 and b==2": two marks inside words pair only with no space between.
+            // closes after one, so "a == b" and "YWI==, YWM==" stay text. So does code
+            // such as "a==1&&b==2": two marks inside words pair only around part of a
+            // word, with no space or operator, and a mark before a quote or bracket
+            // ("b=='x'") counts as inside.
             unichar before = match.range.location ? [text characterAtIndex:match.range.location - 1] : ' ';
             unichar after = NSMaxRange(match.range) < text.length ? [text characterAtIndex:NSMaxRange(match.range)] : ' ';
             BOOL spaceBefore = [spaces characterIsMember:before], spaceAfter = [spaces characterIsMember:after];
@@ -2781,12 +2840,13 @@ static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
                 formatOf(NSMaxRange(match.range)) != formatOf(match.range.location);
             BOOL opens = !spaceAfter && (!markAfter || changesAfter || spaceBefore || markBefore || changesBefore);
             BOOL closes = !spaceBefore && (!markBefore || changesBefore || spaceAfter || markAfter || changesAfter);
-            BOOL inWord = !spaceBefore && !spaceAfter && !markBefore && !markAfter && !changesBefore && !changesAfter;
+            BOOL inWord = !spaceBefore && !spaceAfter && !markBefore && !changesBefore && !changesAfter &&
+                (!markAfter || [valueStarts characterIsMember:after]);
             [marks addObject:[NSValue valueWithRange:match.range]];
             if (open && closes && inWord && openInWord) {
                 NSUInteger start = NSMaxRange(marks[open.unsignedIntegerValue].rangeValue);
                 NSRange between = NSMakeRange(start, match.range.location - start);
-                closes = [text rangeOfCharacterFromSet:spaces options:0 range:between].location == NSNotFound;
+                closes = [text rangeOfCharacterFromSet:spacesAndOperators options:0 range:between].location == NSNotFound;
             }
             if (open && closes) {
                 [pairs addObject:@[open, @(marks.count - 1), @{ kTTEmphasisAttribute: @1 }]];
@@ -3036,6 +3096,9 @@ static NSAttributedString *attributedStringFromMarkdown(
     if (markdown.length == 0) {
         return [[NSAttributedString alloc] init];
     }
+    NSString *source = markdown;
+    markdown = markdownHoldEscapes(source);
+    BOOL holdsEscapes = markdown != source;
 
     NSError *error = nil;
     NSAttributedStringMarkdownParsingOptions *options = [[NSAttributedStringMarkdownParsingOptions alloc] init];
@@ -3143,6 +3206,9 @@ static NSAttributedString *attributedStringFromMarkdown(
                 NSMutableArray *row = [NSMutableArray array];
                 for (NSMutableAttributedString *cell in cells) {
                     markdownApplyExtraMarks(cell);
+                    if (holdsEscapes) {
+                        markdownReleaseEscapes(cell, NO);
+                    }
                     applyInlineTTAttributes(cell, NSMakeRange(0, cell.length));
                     [row addObject:markdownStoredText(cell)];
                 }
@@ -3178,6 +3244,9 @@ static NSAttributedString *attributedStringFromMarkdown(
             [content deleteCharactersInRange:NSMakeRange(0, taskMarkerLength)];
         }
         markdownApplyExtraMarks(content);
+        if (holdsEscapes) {
+            markdownReleaseEscapes(content, markdownIntentsContainKind(intents, NSPresentationIntentKindCodeBlock));
+        }
         applyInlineTTAttributes(content, NSMakeRange(0, content.length));
 
         NSUInteger blockStyle = markdownBlockStyleForIntents(intents, isTask);

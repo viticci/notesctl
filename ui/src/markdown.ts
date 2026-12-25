@@ -43,6 +43,7 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
   // The lists now open, outermost first. A list goes on after a blank line, until
   // other text or, as in CommonMark, another marker.
   let lists: { indent: number; marker: string }[] = [];
+  const headings: { block: ComposeBlock; level: number }[] = [];
   const addItem = (type: "bulleted" | "numbered" | "checklist", item: ComposeItem, indent: number, marker: string, number: number) => {
     while (lists.length > 1 && indent < lists[lists.length - 1].indent) lists.pop();
     const sibling = lists.length > 0 && indent < lists[lists.length - 1].indent + 2;
@@ -73,8 +74,11 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
     }
     if (!line.trim()) continue;
     let match: RegExpExecArray | null;
-    if ((match = /^\s*(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line))) add({ type: match[1].length > 2 ? "subheading" : "heading", ...inline(match[2]) });
-    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) add({ type: "divider" });
+    if ((match = /^\s*(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line))) {
+      const block: ComposeBlock = { type: "heading", ...inline(match[2]) };
+      headings.push({ block, level: match[1].length });
+      add(block);
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) add({ type: "divider" });
     else if ((match = ITEM.exec(line))) {
       const indent = match[1].replace(/\t/g, "    ").length;
       const task = match[2] ? /^\[([ xX])\]\s+(.*)$/.exec(match[5]) : null;
@@ -93,6 +97,10 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
       add({ type: "quote", ...inline(quoted.map((row) => row.replace(/^\s*>\s?/, "").trimEnd()).join("\n")) });
     } else add({ type: "body", ...inline(line.trimEnd()) });
   }
+  // Below its title a note has two heading styles. As in Markdown export, "##" is
+  // the larger one, unless the text also uses "#".
+  const largest = headings.some(({ level }) => level === 1) ? 1 : 2;
+  for (const { block, level } of headings) if (level > largest) block.type = "subheading";
   return blocks;
 }
 
@@ -121,10 +129,11 @@ type Piece = { text: string; format: Format; mark?: { kind: string; count: numbe
 // angle brackets, or a mark. The marks after "~~" are the ones Markdown export
 // writes for formats Markdown has no syntax for.
 const TOKEN =
-  /\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)([^]*?[^`])\2(?!`)|!?\[((?:\\.|[^[\]\\])+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|<(\w[\w+.-]*:[^\s<>]+)>|(\*+|_+|~+|=+)|<(\/?)(u|sup|sub)>/g;
+  /\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)([^]*?[^`])\2(?!`)|!?\[((?:\\.|[^[\]\\])+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|<(\w[\w+.-]*:[^\s<>]+)>|(\*+|_+|~+|=+)|<(\/?)(u|sup|sub|mark)>/g;
 const LINKABLE = /^(?:https?:\/\/[^/\s]|(?:mailto|tel|applenotes|notes|mobilenotes|notesctl|message|x-apple-reminderkit):)\S*$/i;
+const VALUE_START = /["'\-([{$@“‘]/; // in code, what "==" may stand before
 const PUNCTUATION = /[\p{P}$+<=>^`|~]/u;
-const TAGS: Record<string, Format> = { u: { underline: true }, sup: { superscript: 1 }, sub: { superscript: -1 } };
+const TAGS: Record<string, Format> = { u: { underline: true }, sup: { superscript: 1 }, sub: { superscript: -1 }, mark: { highlight: "Purple" } };
 
 function inline(markdown: string): Rich {
   const runs: ComposeRun[] = [];
@@ -170,7 +179,8 @@ function formatted(source: string): Piece[] {
       const word = marks[0] === "_"; // snake_case is not emphasis
       const opens = left && (!word || !right || PUNCTUATION.test(before));
       const closes = right && (!word || !left || PUNCTUATION.test(after));
-      const inWord = ![before, after].some((side) => /\s/.test(side) || PUNCTUATION.test(side));
+      const isLetter = (side: string) => !/\s/.test(side) && !PUNCTUATION.test(side);
+      const inWord = isLetter(before) && (isLetter(after) || VALUE_START.test(after));
       pieces.push({ text: marks, format: {}, mark: { kind: marks[0], count: marks.length, opens, closes, inWord } });
     }
   }
@@ -187,9 +197,11 @@ function pairMarks(pieces: Piece[]) {
       let start = end - 1;
       while (start >= 0 && !pairs(pieces[start].mark, closer)) start--;
       if (start < 0) return;
-      // "a==1 and b==2" is text: two "==" inside words pair only with no space between.
+      // Code such as "a==1&&b==2" is text: two "==" inside words pair only around
+      // part of a word, with no space or operator between them. Export writes <mark>
+      // for a highlight like that.
       const between = pieces.slice(start + 1, end).map((piece) => piece.text).join("");
-      if (closer.kind === "=" && closer.inWord && pieces[start].mark!.inWord && /\s/.test(between)) return;
+      if (closer.kind === "=" && closer.inWord && pieces[start].mark!.inWord && /[\s&|,;?()]/.test(between)) return;
       const opener = pieces[start].mark!;
       const emphasis = closer.kind === "*" || closer.kind === "_";
       const used = emphasis ? Math.min(2, opener.count, closer.count) : closer.count;
