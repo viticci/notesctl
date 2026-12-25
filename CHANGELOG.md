@@ -24,6 +24,7 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 - `compose` takes `indent` on list items, `start` on numbered lists, and `superscript` on runs.
 - HTML export keeps extra blank lines and a numbered list's first number.
 - The ChatGPT workspace shows lowered text as lowered. It showed it as raised.
+- Uninstalling keeps `~/.local/bin` on your PATH while other commands are still in that folder, and says so. It always took the folder off, so Terminal could stop finding them.
 
 ## 1.0.1
 

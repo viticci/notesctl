@@ -216,37 +216,6 @@ if [ "${NOTESCTL_SKIP_LAUNCHSERVICES:-0}" != "1" ] && [ "$LAUNCHER_PRESENT" -eq 
   remove_plugin_marketplace claude
 fi
 
-# install.sh --add-to-path appended the marker comment and one PATH line.
-# Remove exactly that pair, and only when the line names this installation.
-if [ "$PREFIX" = "$HOME" ] && [ "$BIN_DIR" = "$HOME/.local/bin" ]; then
-  PATH_ENTRY='$HOME/.local/bin'
-else
-  PATH_ENTRY=$BIN_DIR
-fi
-remove_path_block() {
-  profile=$1
-  path_line=$2
-  { [ -f "$profile" ] && [ ! -L "$profile" ] && grep -qxF "$PATH_MARKER" "$profile"; } || return 0
-  profile_copy=$(mktemp "$profile.notesctl.XXXXXX")
-  awk -v marker="$PATH_MARKER" -v expected="$path_line" '
-    held { held = 0; if ($0 == expected) next; print marker }
-    $0 == marker { held = 1; next }
-    { print }
-    END { if (held) print marker }
-  ' "$profile" > "$profile_copy"
-  # Rewrite in place so the profile keeps its owner, mode, and links.
-  cat "$profile_copy" > "$profile"
-  rm -f "$profile_copy"
-}
-remove_path_block "$HOME/.zprofile" "export PATH=\"$PATH_ENTRY:\$PATH\""
-remove_path_block "$HOME/.bash_profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
-remove_path_block "$HOME/.profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
-FISH_PATH_FILE="$HOME/.config/fish/conf.d/notesctl.fish"
-if [ -f "$FISH_PATH_FILE" ] && [ ! -L "$FISH_PATH_FILE" ] && \
-    [ "$(cat "$FISH_PATH_FILE")" = "$(printf '%s\nfish_add_path --global "%s"' "$PATH_MARKER" "$PATH_ENTRY")" ]; then
-  rm -f "$FISH_PATH_FILE"
-fi
-
 # Withdraw NotesCTL's tailnet routes while the package still exists. It finds
 # Tailscale the way publishing did (NOTESCTL_TAILSCALE_PATH, PATH, Homebrew, or
 # the Tailscale app) and removes only a "/" route that still points at the
@@ -364,9 +333,61 @@ rm -rf "$LIB_DIR/runtime"
 remove_transaction_backup "$LIB_DIR/runtime"
 rm -rf "$LINK_SETUP_APP"
 remove_transaction_backup "$LINK_SETUP_APP"
+
+# install.sh --add-to-path appended the marker comment and one PATH line.
+# Remove exactly that pair, and only when the line names this installation.
+# Other tools share the folder and rely on the same line, so it stays while
+# anything is left there. Check only now: NotesCTL's own files are gone, and the
+# commands its aliases replaced are back.
+if [ "$PREFIX" = "$HOME" ] && [ "$BIN_DIR" = "$HOME/.local/bin" ]; then
+  PATH_ENTRY='$HOME/.local/bin'
+else
+  PATH_ENTRY=$BIN_DIR
+fi
+# -H looks inside a folder that is itself a link, such as one into dotfiles.
+OTHER_COMMANDS=$(find -H "$BIN_DIR" -mindepth 1 -maxdepth 1 ! -name .DS_Store 2>/dev/null || true)
+PATH_KEPT_IN=''
+keep_path_line() {
+  PATH_KEPT_IN="${PATH_KEPT_IN:+$PATH_KEPT_IN and }$1"
+}
+remove_path_block() {
+  profile=$1
+  path_line=$2
+  { [ -f "$profile" ] && [ ! -L "$profile" ] && grep -qxF "$PATH_MARKER" "$profile"; } || return 0
+  profile_copy=$(mktemp "$profile.notesctl.XXXXXX")
+  awk -v marker="$PATH_MARKER" -v expected="$path_line" '
+    held { held = 0; if ($0 == expected) next; print marker }
+    $0 == marker { held = 1; next }
+    { print }
+    END { if (held) print marker }
+  ' "$profile" > "$profile_copy"
+  if [ -z "$OTHER_COMMANDS" ]; then
+    # Rewrite in place so the profile keeps its owner, mode, and links.
+    cat "$profile_copy" > "$profile"
+  elif ! cmp -s "$profile_copy" "$profile"; then
+    keep_path_line "$profile"
+  fi
+  rm -f "$profile_copy"
+}
+remove_path_block "$HOME/.zprofile" "export PATH=\"$PATH_ENTRY:\$PATH\""
+remove_path_block "$HOME/.bash_profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
+remove_path_block "$HOME/.profile" "export PATH=\"$PATH_ENTRY:\$PATH\""
+FISH_PATH_FILE="$HOME/.config/fish/conf.d/notesctl.fish"
+if [ -f "$FISH_PATH_FILE" ] && [ ! -L "$FISH_PATH_FILE" ] && \
+    [ "$(cat "$FISH_PATH_FILE")" = "$(printf '%s\nfish_add_path --global "%s"' "$PATH_MARKER" "$PATH_ENTRY")" ]; then
+  if [ -z "$OTHER_COMMANDS" ]; then
+    rm -f "$FISH_PATH_FILE"
+  else
+    keep_path_line "$FISH_PATH_FILE"
+  fi
+fi
+
 # This may be the published copy of this script; sh keeps reading it after
 # the path is removed.
 rm -f "$LIB_DIR/uninstall.sh"
 remove_transaction_backup "$LIB_DIR/uninstall.sh"
 printf 'Removed notesctl files from %s, %s, %s, and %s\n' "$BIN_DIR" "$LIB_DIR" "$APP_DIR" "$LAUNCH_AGENT_DIR"
 printf 'Removed preferences, the editor token, and resilient-link configuration; preserved saved Markdown templates, saved searches, and the paragraph-link registry.\n'
+if [ -n "$PATH_KEPT_IN" ]; then
+  printf 'Kept %s on your PATH (the line in %s), because other commands are still in that folder.\n' "$BIN_DIR" "$PATH_KEPT_IN"
+fi

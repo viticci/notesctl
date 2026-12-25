@@ -416,14 +416,18 @@ def test_dry_run_builds_and_verifies_without_installing(tmp_path):
 # --- --add-to-path and uninstall -------------------------------------------------
 
 
-@pytest.mark.parametrize(
+PATH_PROFILES = pytest.mark.parametrize(
     ("shell", "profile", "line"),
     [
         ("/bin/zsh", ".zprofile", 'export PATH="$HOME/.local/bin:$PATH"'),
         ("/bin/bash", ".bash_profile", 'export PATH="$HOME/.local/bin:$PATH"'),
+        ("/bin/sh", ".profile", 'export PATH="$HOME/.local/bin:$PATH"'),
         ("/opt/homebrew/bin/fish", ".config/fish/conf.d/notesctl.fish", 'fish_add_path --global "$HOME/.local/bin"'),
     ],
 )
+
+
+@PATH_PROFILES
 def test_add_to_path_appends_one_block_that_uninstall_removes(tmp_path, local_installer, shell, profile, line):
     env, home = _simulated_env(tmp_path)
     env["NOTESCTL_TEST_LOGIN_SHELL"] = shell
@@ -442,16 +446,47 @@ def test_add_to_path_appends_one_block_that_uninstall_removes(tmp_path, local_in
     if not profile.endswith(".fish"):
         assert content.startswith("export EDITOR=vi\n")
 
+    # Finder's own file is not a command, so it doesn't keep the line.
+    (home / ".local/bin/.DS_Store").touch()
     uninstaller = home / ".local/share/notesctl/uninstall.sh"
     removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
 
     assert removed.returncode == 0, removed.stderr
+    assert "on your PATH" not in removed.stdout
     if profile.endswith(".fish"):
         assert not profile_path.exists()
     else:
         assert profile_path.read_text(encoding="utf-8") == "export EDITOR=vi\n"
     assert not uninstaller.exists()
     assert not (home / "Applications/NotesCTL Capability Host.app").exists()
+
+
+@PATH_PROFILES
+def test_uninstall_keeps_the_path_line_while_another_command_needs_it(tmp_path, local_installer, shell, profile, line):
+    env, home = _simulated_env(tmp_path)
+    env["NOTESCTL_TEST_LOGIN_SHELL"] = shell
+    bin_dir = home / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    # `notes` is one of NotesCTL's aliases: the installer sets this one aside
+    # and the uninstaller puts it back.
+    (bin_dir / "notes").write_text("#!/bin/sh\necho still here\n", encoding="utf-8")
+    (bin_dir / "notes").chmod(0o755)
+    result = _install(local_installer, env, "--allow-local-build", "--add-to-path")
+    assert result.returncode == 0, result.stderr
+    assert (bin_dir / "notes").is_symlink()
+
+    uninstaller = home / ".local/share/notesctl/uninstall.sh"
+    removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
+
+    assert removed.returncode == 0, removed.stderr
+    assert [path.name for path in bin_dir.iterdir()] == ["notes"]
+    assert (home / profile).read_text(encoding="utf-8").endswith(f"{PATH_MARKER}\n{line}\n")
+    assert removed.stdout.count("on your PATH") == 1
+    assert f"{home / profile}), because other commands are still in that folder" in removed.stdout
+    if not profile.endswith(".fish"):
+        login = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+        found = subprocess.run([shell, "-lc", "notes"], capture_output=True, text=True, env=login)
+        assert found.stdout == "still here\n", found.stderr
 
 
 def test_add_to_path_leaves_a_profile_that_already_has_the_folder(tmp_path, local_installer):

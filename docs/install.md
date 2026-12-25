@@ -430,14 +430,17 @@ The uninstaller:
 2. Disconnects the AI apps whose configuration points at this install,
    including the ChatGPT and Claude Code plugins when they're served from the
    Capability Host being removed.
-3. Removes the line that `--add-to-path` added to your shell profile.
-4. Withdraws the Tailscale Serve routes that still point at NotesCTL's resolver
+3. Withdraws the Tailscale Serve routes that still point at NotesCTL's resolver
    or template editor, and no others.
-5. Removes the apps, the command and its helpers, the private Python, the
+4. Removes the apps, the command and its helpers, the private Python, the
    LaunchAgents, your preferences, the template editor token, the Tailscale
    endpoint's settings and token, the resilient-link settings, and the ChatGPT
    workspace's settings and its log of recent changes. It restores any command
    that an alias replaced.
+5. Removes the line that `--add-to-path` added to your shell profile, if
+   nothing else is left in `~/.local/bin`. If other commands are still there,
+   the line stays so that Terminal keeps finding them, and the uninstaller says
+   which file it's in.
 
 It keeps your notes, saved Markdown templates, the paragraph-link registry, the
 ChatGPT workspace's saved searches, and the `NotesCTL Signing` folder. The
