@@ -11,7 +11,7 @@ from typing import Callable
 
 from . import SERVER_NAME
 
-# Official install strategies for the four first-class apps. Other clients use
+# Official install strategies for the first-class apps. Other clients use
 # a snippet plus an atomic merge into a known config file.
 STRATEGY_CLAUDE_CLI = "claude-cli"
 STRATEGY_PRINT_COMMAND = "print-command"
@@ -31,7 +31,7 @@ CODEX_PLUGIN_SELECTOR = "notesctl@notesctl-local"
 CLAUDE_PLUGIN_SELECTOR = "notesctl@notesctl-local"
 STRATEGY_CLAUDE_PLUGIN = "claude-plugin"
 
-PRIMARY_CLIENTS = ("claude-code", "claude-desktop", "codex", "grok-build")
+PRIMARY_CLIENTS = ("claude-code", "claude-desktop", "codex", "grok-build", "antigravity")
 CONFIG_FOR_CLIENTS = (
     "vscode",
     "zed",
@@ -99,12 +99,7 @@ CONFIG_LOCATIONS: tuple[ConfigLocation, ...] = (
     ConfigLocation(".codeium/windsurf/mcp_config.json", "windsurf", "json", "mcpServers"),
     ConfigLocation(".config/zed/settings.json", "zed", "json", "context_servers"),
     ConfigLocation(".gemini/settings.json", "gemini", "json", "mcpServers"),
-    ConfigLocation(
-        ".gemini/antigravity/mcp_config.json",
-        "antigravity",
-        "json",
-        "mcpServers",
-    ),
+    ConfigLocation(".gemini/config/mcp_config.json", "antigravity", "json", "mcpServers"),
     ConfigLocation(".copilot/mcp-config.json", "copilot", "json", "mcpServers"),
     ConfigLocation(
         ".cline/data/settings/cline_mcp_settings.json",
@@ -134,6 +129,7 @@ class ClientSpec:
     config_relatives: tuple[str, ...]
     extra_json_fields: tuple[tuple[str, object], ...] = ()
     command_array: bool = False  # OpenCode: one "command" array holds the arguments too
+    remote_keys: tuple[str, ...] = ()  # what a remote server's entry holds; dropped when NotesCTL writes a local one
 
     def json_entry(self, command: str, args: list[str]) -> dict[str, object]:
         """The server object this client's JSON config expects."""
@@ -181,6 +177,18 @@ CLIENT_SPECS: tuple[ClientSpec, ...] = (
         "mcpServers",
         "json",
         (".cursor/mcp.json",),
+    ),
+    # The Antigravity app, its IDE, and the `agy` command read this one file. It does not
+    # connect the Gemini app for Mac, which has its own steps (docs/mcp.md).
+    ClientSpec(
+        "antigravity",
+        "Antigravity",
+        STRATEGY_JSON_MERGE,
+        "antigravity",
+        "mcpServers",
+        "json",
+        (".gemini/config/mcp_config.json",),
+        remote_keys=("serverUrl", "url", "headers"),
     ),
     ClientSpec(
         "vscode",
@@ -460,6 +468,22 @@ def detect_grok_build() -> dict[str, object]:
     }
 
 
+def detect_antigravity() -> dict[str, object]:
+    """Antigravity by its command or its own folders. Gemini CLI has a ~/.gemini too, so that alone is not enough."""
+
+    gemini = home_dir() / ".gemini"
+    folders = (path for path in (gemini / "antigravity", gemini / "antigravity-cli") if path.is_dir())
+    found = which("agy") or next((str(path) for path in folders), None)
+    return {
+        "id": "antigravity",
+        "name": "Antigravity",
+        "detected": found is not None,
+        "detail": found or "agy command not on PATH",
+        "strategy": STRATEGY_JSON_MERGE,
+        "configPath": str(gemini / "config/mcp_config.json"),
+    }
+
+
 def codex_binary() -> str | None:
     """The codex command: PATH first, then the copy inside ChatGPT for Mac."""
 
@@ -573,6 +597,7 @@ _DETECTORS: dict[str, Callable[[], dict[str, object]]] = {
     "claude-desktop": detect_claude_desktop,
     "codex": detect_codex,
     "grok-build": detect_grok_build,
+    "antigravity": detect_antigravity,
     CODEX_PLUGIN_CLIENT: detect_codex_plugin,
 }
 

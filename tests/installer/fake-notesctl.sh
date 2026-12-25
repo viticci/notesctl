@@ -69,9 +69,10 @@ case "${1:-} ${2:-}" in
     permissions ""
     ;;
   "mcp status")
-    printf '{"status":"ok","server":"notesctl","launcher":"%s","clients":[%s,%s,%s,%s],' "$0" \
+    printf '{"status":"ok","server":"notesctl","launcher":"%s","clients":[%s,%s,%s,%s,%s],' "$0" \
       "$(client claude-code 'Claude Code')" "$(client claude-desktop 'Claude Desktop and Cowork')" \
-      "$(client codex Codex)" "$(client grok-build 'Grok Build')"
+      "$(client codex Codex)" "$(client grok-build 'Grok Build')" \
+      "$(client antigravity Antigravity)"
     printf '"codexPlugin":{"client":"codex-plugin","name":"NotesCTL in ChatGPT","available":true,"configured":%s},' "$(flag mcp-codex-plugin)"
     printf '"tailscale":{"installed":false,"configured":false}}\n'
     ;;

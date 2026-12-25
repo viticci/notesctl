@@ -388,3 +388,53 @@ def test_the_name_cursor_still_works_after_the_rename(tmp_path, monkeypatch, cap
     assert json.loads(capsys.readouterr().out)["clients"][0]["client"] == "grok-build"
     assert json.loads(config.read_text(encoding="utf-8"))["mcpServers"] == {}
     assert preferences.mcp_installed_clients() == []
+
+
+def test_antigravity_keeps_its_own_settings_and_says_when_notesctl_is_off(tmp_path, monkeypatch, capsys):
+    """Antigravity saves its switches inside the server's entry. Dropping them would turn tools back on."""
+
+    env = _install_env(tmp_path, monkeypatch)
+    config = env["home"] / ".gemini/config/mcp_config.json"
+    server = {"command": str(env["launcher"]), "args": ["mcp", "serve", "--client", "antigravity"]}
+    other = {"command": "/bin/other"}
+
+    def run(*argv):
+        assert notesctl_main(["mcp", *argv]) == 0
+        return capsys.readouterr().out
+
+    def entry():
+        return json.loads(config.read_text(encoding="utf-8"))["mcpServers"]
+
+    # Antigravity leaves an empty file there until a server is added.
+    config.parent.mkdir(parents=True)
+    config.touch()
+    assert "Antigravity: not installed" in run("status")
+    assert "start a new `agy` session" in run("install", "antigravity", "--yes")
+    assert entry() == {"notesctl": server}
+
+    settings = {
+        "disabled": True, "enabledTools": ["notesctl_search"], "disabledTools": ["notesctl_trash"],
+        "tools": {"notesctl_search": {"eager": True}}, "timeoutSeconds": 600,
+    }
+    remote = {"serverUrl": "https://mac.example.ts.net/notesctl", "headers": {"Authorization": "Bearer x"}}
+    config.write_text(json.dumps({"mcpServers": {"other": other, "notesctl": {**remote, **settings}}}), encoding="utf-8")
+    assert "agy mcp enable notesctl" in run("install", "antigravity", "--yes")
+    assert entry() == {"other": other, "notesctl": {**server, **settings}}
+    (again,) = json.loads(run("install", "antigravity", "--yes", "--json"))["clients"]
+    assert (again["changed"], again["disabled"]) == (False, True)
+
+    shown = run("status")
+    assert "Antigravity: connected, but turned off" in shown and "agy mcp enable notesctl" in shown
+    row = next(item for item in json.loads(run("status", "--json"))["clients"] if item["client"] == "antigravity")
+    assert (row["configured"], row["stale"], row["disabled"]) == (True, False, True)
+
+    run("uninstall", "antigravity", "--yes")
+    assert entry() == {"other": other}
+
+
+def test_gemini_cli_is_not_the_gemini_app(tmp_path, monkeypatch, capsys):
+    env = _install_env(tmp_path, monkeypatch)
+    assert notesctl_main(["mcp", "install", "gemini", "--yes"]) == 0
+    assert "This is Gemini CLI. The Gemini app for Mac is separate" in capsys.readouterr().out
+    assert (env["home"] / ".gemini/settings.json").is_file()
+    assert not (env["home"] / ".gemini/config").exists()

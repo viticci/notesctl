@@ -1,6 +1,6 @@
 # Local MCP server
 
-MCP (Model Context Protocol) is the open standard AI apps use to find and call tools. NotesCTL includes an MCP server, `notesctl mcp serve`. Connect Claude Code, Claude Desktop, Codex, Grok Build, or another AI app to it, and the app gets 36 Apple Notes tools with typed arguments instead of a command line to learn.
+MCP (Model Context Protocol) is the open standard AI apps use to find and call tools. NotesCTL includes an MCP server, `notesctl mcp serve`. Connect Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another AI app to it, and the app gets 36 Apple Notes tools with typed arguments instead of a command line to learn.
 
 `notesctl mcp install` connects the AI apps on this Mac, `notesctl mcp status` (or just `notesctl mcp`) shows which are connected, and `notesctl mcp probe` tests the server without any app.
 
@@ -28,7 +28,7 @@ notesctl mcp install codex-plugin               # the NotesCTL workspace in Chat
 notesctl mcp uninstall codex                    # disconnect one app
 ```
 
-With no names (or `--detected`), `install` connects whichever of Claude Code, Claude Desktop, Codex, and Grok Build it detects. `--all` also reconnects apps connected before, `--yes` skips the confirmation, and `--dry-run` only prints the plan. `--client NAME` also names an app, and `mcp remove` is the same as `mcp uninstall`.
+With no names (or `--detected`), `install` connects whichever of Claude Code, Claude Desktop, Codex, Grok Build, and Antigravity it detects. `--all` also reconnects apps connected before, `--yes` skips the confirmation, and `--dry-run` only prints the plan. `--client NAME` also names an app, and `mcp remove` is the same as `mcp uninstall`.
 
 | App (name for `install`) | What `install` does | Afterwards |
 | --- | --- | --- |
@@ -36,9 +36,11 @@ With no names (or `--detected`), `install` connects whichever of Claude Code, Cl
 | Claude Desktop and Cowork (`claude-desktop`) | Adds `mcpServers.notesctl` to `~/Library/Application Support/Claude/claude_desktop_config.json` and saves a `.bak` copy. | Quit and reopen Claude Desktop, or pass `--restart-claude`. Cowork uses Desktop's servers. |
 | Codex (`codex`) | Runs `codex mcp add notesctl -- <launcher> mcp serve --client codex`. Without the `codex` command, or if it fails, it writes `[mcp_servers.notesctl]` in `~/.codex/config.toml`. If the ChatGPT plugin is already installed, it refreshes the plugin instead of adding a second connection. | The Codex CLI, app, and IDE extension share that entry. |
 | Grok Build, previously Cursor (`grok-build`) | Opens the app's install link and waits a few seconds for `~/.cursor/mcp.json` to list the server. Grok Build still keeps its settings there. `--write-config` edits that file directly. The old name `cursor` still works. | Click Install in Grok Build. **Customize > MCPs** lists the server. The widget needs this global entry. `grok` in Terminal reads the same file. |
+| Antigravity (`antigravity`) | Adds `mcpServers.notesctl` to `~/.gemini/config/mcp_config.json` and saves a `.bak` copy. See [Antigravity](#antigravity). | Restart Antigravity, or start a new `agy` session. |
 | ChatGPT app for Mac (`codex-plugin`) | Installs the NotesCTL plugin. A bare `install` skips it. See [The ChatGPT plugin](#the-chatgpt-plugin). | Start a new chat and choose Notes in the sidebar. |
-| `vscode`, `zed`, `windsurf`, `gemini`, `lmstudio`, `xcode`, `opencode`, `cline`, `grok` | Merges the entry into that app's config file, in the shape it reads, and saves a `.bak` copy. | |
+| `vscode`, `zed`, `windsurf`, `gemini`, `lmstudio`, `xcode`, `opencode`, `cline`, `grok` | Merges the entry into that app's config file, in the shape it reads, and saves a `.bak` copy. `gemini` is Gemini CLI. | |
 | Hermes | Not handled by `install`. Run `hermes mcp add notesctl --command ~/.local/bin/notesctl --args mcp serve --client hermes`. | See [NotesCTL in Hermes](hermes/README.md). |
+| Gemini app for Mac | Not handled by `install`. You [add NotesCTL in the app](#gemini-app-for-mac). | |
 
 `<launcher>` is the full path of the installed `notesctl` command, usually `~/.local/bin/notesctl`. Apps opened from the Dock start servers with a minimal `PATH`, where a bare `notesctl` or `python3` isn't found. The launcher brings its own Python.
 
@@ -65,6 +67,36 @@ notesctl mcp install --path ~/app/mcp.json --root-key mcpServers
 Every write keeps the file's other settings, and the `env` and other keys you added to the `notesctl` entry. Before it changes a file, NotesCTL saves the old copy as `<file>.bak`, or `.bak.1`, `.bak.2`, and so on, so an earlier backup is never overwritten. A file with comments or trailing commas, such as Zed's `settings.json` or many VS Code files, is never rewritten, because writing it back as plain JSON would drop the comments: `install`, `uninstall`, and `doctor --fix` stop and print the exact entry to paste or remove by hand. If the entry is already there and unchanged, they leave the file alone and succeed.
 
 `uninstall` removes only entries that run this `notesctl`. An entry that points at another copy, such as an older install location, stays with a note; `notesctl mcp doctor --fix` repoints it. With no names, or `--all`, `uninstall` also removes the ChatGPT plugin installed from this copy and stops the Tailscale endpoint. Naming apps, or `--detected`, leaves both alone. The NotesCTL uninstaller runs `notesctl mcp uninstall --all --yes` first.
+
+### Antigravity
+
+The Antigravity app, its IDE, and its `agy` command read the same file, `~/.gemini/config/mcp_config.json`, so one entry covers them all. The app and the IDE load the tools the next time they start, and `agy` in a new session. In a session that's already open, type `/mcp`. `agy mcp list` shows whether `notesctl` is enabled.
+
+Antigravity saves its own settings for a server in the same entry: `disabled`, `enabledTools`, `disabledTools`, `tools`, and `timeoutSeconds`. Installing again keeps them. If you turned NotesCTL off in Antigravity, it stays off, and `install` and `notesctl mcp status` say how to turn it on. If the entry pointed at a remote server, its address and headers go, because an entry has one connection.
+
+### Gemini app for Mac
+
+`notesctl mcp install` doesn't connect the Gemini app: you add NotesCTL in the app's own settings. (`gemini`, in the table above, is Gemini CLI, a different program.)
+
+Gemini doesn't offer local servers in every account. If the form asks only for a **Server URL**, yours doesn't have them yet, and you can't connect NotesCTL there.
+
+1. In Gemini, open **Settings → Personal Intelligence** and click **Manage** next to **Connected Apps**, or open **Customize → Connectors** in the sidebar. Then click **+ Custom** and choose **Local MCP**.
+2. For **Name**, type `NotesCTL`, and add a short **Description**.
+3. For **Command**, paste what this prints in Terminal:
+
+   ```bash
+   echo "$HOME/.local/bin/notesctl mcp serve --client gemini-app"
+   ```
+
+   If you installed NotesCTL somewhere else, the first line of `notesctl mcp status` has the path.
+
+4. Click **Next**, read what Gemini asks you to approve, and connect. If the form says **Couldn't start server**, turn on **Allow full file access**. That lifts Gemini's own file limits for NotesCTL's server. It isn't a macOS permission: the Capability Host still holds the access to Notes' data.
+
+To use it, start a new chat, type `@`, and choose **NotesCTL**. If you don't choose it, Gemini may answer that it can't reach your notes without ever calling NotesCTL.
+
+Gemini also reads Antigravity's `~/.gemini/config/mcp_config.json`, so you may see a second `notesctl` there if Antigravity is connected. Leave that entry in place, because Antigravity uses it.
+
+To disconnect, remove NotesCTL on the same page. `notesctl mcp uninstall` and `notesctl mcp status` don't cover the connection you added in Gemini.
 
 ### The Claude Code plugin
 

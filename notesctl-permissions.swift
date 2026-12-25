@@ -4,7 +4,7 @@
 import AppKit
 import SwiftUI
 
-let notesCTLVersion = "1.0.1"
+let notesCTLVersion = "1.1.0"
 let guideURL = URL(string: "https://github.com/viticci/notesctl")!
 let chatGPTBundleID = "com.openai.codex"
 
@@ -506,10 +506,12 @@ struct AIApp: Identifiable, Equatable {
     var recommended = false
     var configured: Bool
     var stale: Bool
+    /// Connected, but switched off in the app itself. Only Antigravity reports it.
+    var turnedOff = false
     var isOn: Bool
     var outcome: Outcome = .none
 
-    static let order = ["codex-plugin", "claude-desktop", "claude-code", "codex", "grok-build"]
+    static let order = ["codex-plugin", "claude-desktop", "claude-code", "codex", "grok-build", "antigravity"]
 }
 
 @MainActor @Observable final class AIAppsModel {
@@ -605,6 +607,10 @@ struct AIApp: Identifiable, Equatable {
                 case "grok-build":
                     app.detail = "Previously Cursor. Also covers grok in Terminal."
                     app.bundleID = "com.todesktop.230313mzl4w4u92"
+                case "antigravity":
+                    app.detail = "The app and the agy command in Terminal."
+                    app.bundleID = "com.google.antigravity"
+                    app.turnedOff = client["disabled"] as? Bool == true
                 default:
                     break
                 }
@@ -648,6 +654,14 @@ struct AIApp: Identifiable, Equatable {
         }
     }
 
+    private func connectedNote(_ id: String, turnedOff: Bool) -> String? {
+        switch id {
+        case "claude-desktop": "Quit and reopen Claude to use it."
+        case "antigravity": turnedOff ? "Turn it on in Antigravity's MCP settings." : "Restart Antigravity to use it."
+        default: nil
+        }
+    }
+
     /// Updates rows from `mcp install|uninstall --json`; true when any failed.
     private func record(_ result: CommandResult, ids: [String], installing: Bool) -> Bool {
         let entries = (result.json?["clients"] as? [[String: Any]]) ?? []
@@ -664,7 +678,7 @@ struct AIApp: Identifiable, Equatable {
             if installing {
                 apps[index].configured = true
                 apps[index].stale = false
-                apps[index].outcome = .connected(id == "claude-desktop" ? "Quit and reopen Claude to use it." : nil)
+                apps[index].outcome = .connected(connectedNote(id, turnedOff: entry["disabled"] as? Bool == true))
                 if entry["removedCodexServer"] as? Bool == true, let codex = apps.firstIndex(where: { $0.id == "codex" }) {
                     apps[codex].configured = false
                 }
@@ -1368,6 +1382,8 @@ struct AIAppRow: View {
                 Text("Included with NotesCTL in ChatGPT.").foregroundStyle(.secondary)
             } else if app.stale {
                 Text("Connected to an older NotesCTL. Turn on to update it.").foregroundStyle(.secondary)
+            } else if app.turnedOff {
+                Text("Connected, but turned off in \(app.name)'s MCP settings.").foregroundStyle(.secondary)
             } else if app.configured {
                 Text("Connected.").foregroundStyle(.secondary)
             } else {

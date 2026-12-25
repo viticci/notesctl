@@ -76,6 +76,34 @@ def test_detect_primary_clients_uses_path_and_fake_apps(tmp_path, monkeypatch, a
     assert detected["grok-build"]["strategy"] == clients.STRATEGY_DEEPLINK
 
 
+@pytest.mark.parametrize(
+    ("made", "detected"),
+    [
+        ("bin/agy", True),
+        # `agy` installs into ~/.local/bin, which is not always on PATH.
+        ("home/.gemini/antigravity/", True),
+        ("home/.gemini/antigravity-cli/", True),
+        # Gemini CLI keeps its settings in ~/.gemini too.
+        ("home/.gemini/settings.json", False),
+    ],
+)
+def test_antigravity_is_found_by_its_command_or_its_own_folders(tmp_path, monkeypatch, made, detected):
+    path = tmp_path / made
+    if made.endswith("/"):
+        path.mkdir(parents=True)
+    else:
+        path.parent.mkdir(parents=True)
+        path.write_text("#!/bin/sh\n", encoding="utf-8")
+        path.chmod(0o755)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(clients, "application_roots", lambda: ())
+
+    row = next(item for item in clients.detect_clients() if item["id"] == "antigravity")
+    assert row["detected"] is detected
+    assert row["configPath"] == str(tmp_path / "home/.gemini/config/mcp_config.json")
+
+
 def test_plan_entry_prints_command_when_claude_is_missing(tmp_path, monkeypatch):
     launcher = tmp_path / "notesctl"
     launcher.write_text("#!/bin/sh\nexit 0\n")

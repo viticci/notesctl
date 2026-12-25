@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from .. import VERSION, preferences
 from ..colors import C
+from . import SERVER_NAME
 from . import clients as clients_mod
 from .clients import (
     PRIMARY_CLIENTS,
@@ -37,6 +38,10 @@ OpenUrl = Callable[[str], bool]
 
 _DEFAULT_TIMEOUT = 30.0
 _GROK_BUILD_POLL_ENV = "NOTESCTL_MCP_POLL_TIMEOUT"
+TURNED_OFF_NOTE = (
+    "NotesCTL is turned off in Antigravity. Turn it on in Antigravity's MCP settings, "
+    f"or run `agy mcp enable {SERVER_NAME}`."
+)
 MCP_ONBOARD_GUIDANCE = (
     "Prefer dedicated notesctl_* tools once connected. Tool JSON matches "
     "notesctl ... --json. Guarded writes use preview_* then a non-empty "
@@ -373,6 +378,7 @@ def install_json_client(
         root_key=spec.root_key or "mcpServers",
         entry=server,
         dry_run=dry_run,
+        drop_keys=spec.remote_keys,
     )
     entry["ok"] = True
     entry["verified"] = not dry_run
@@ -388,6 +394,18 @@ def install_json_client(
         )
         if restart_claude and not dry_run:
             entry["restarted"] = restart_claude_desktop()
+    elif spec.id == "antigravity":
+        # Antigravity's own switch lives in the entry, and installing leaves it as it is.
+        entry["disabled"] = merged["server"].get("disabled") is True
+        entry["note"] = (
+            TURNED_OFF_NOTE if entry["disabled"]
+            else "Restart Antigravity, or start a new `agy` session, to load the tools."
+        )
+    elif spec.id == "gemini":
+        entry["note"] = (
+            "This is Gemini CLI. The Gemini app for Mac is separate: add NotesCTL in its settings, "
+            "as docs/mcp.md describes."
+        )
     if not dry_run:
         preferences.add_mcp_client(str(entry["client"]))
     return entry
@@ -607,7 +625,7 @@ def install_path_file(
     spec = named if named is not None and client_id != "generic" else clients_mod.spec_for_location(location) or named
     entry = spec.json_entry(command, args) if spec is not None else {"command": command, "args": args}
     return config_writers.merge_json_server(
-        path, root_key=key or "mcpServers", entry=entry, dry_run=dry_run
+        path, root_key=key or "mcpServers", entry=entry, dry_run=dry_run, drop_keys=spec.remote_keys if spec else ()
     )
 
 
@@ -1001,7 +1019,7 @@ def attach_onboard_mcp_step(
         mcp["status"] = "none"
         mcp["message"] = (
             "No supported AI app was detected (Claude Code, Claude Desktop, "
-            "Codex, Grok Build). Run notesctl mcp install later."
+            "Codex, Grok Build, Antigravity). Run notesctl mcp install later."
         )
         data["mcp"] = mcp
         if not json_mode:

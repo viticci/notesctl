@@ -82,6 +82,8 @@ def client_status(
     }
     if error is not None:
         row["error"] = error
+    if client_id == "antigravity" and server is not None and server.get("disabled") is True:
+        row.update(disabled=True, note=installers.TURNED_OFF_NOTE)
     if client_id == "claude-code":
         plugin = clients_mod.claude_plugin_info()
         if plugin["configured"] and plugin["available"]:
@@ -226,6 +228,7 @@ def _repoint_in_place(row: dict[str, Any], *, dry_run: bool) -> dict[str, Any]:
                 entry={"command": command, "args": args},
                 dry_run=dry_run,
                 keep_other_keys=True,
+                drop_keys=spec.remote_keys,
             )
     except (OSError, ValueError) as exc:
         return {**result, "ok": False, "error": str(exc)}

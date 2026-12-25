@@ -100,10 +100,10 @@ def _add_actions(sub: argparse._SubParsersAction) -> None:
         help="Connect NotesCTL to AI apps",
         description=(
             "Register the server with Claude Code, Claude Desktop (Cowork uses Desktop's servers), Codex, "
-            "Grok Build (previously Cursor), or another known client. With no client names, every detected primary app is connected."
+            "Grok Build (previously Cursor), Antigravity, or another known client. With no client names, every detected primary app is connected."
         ),
     )
-    install.add_argument("clients", nargs="*", metavar="CLIENT", help="Client ids (claude-code, claude-desktop, codex, grok-build, vscode, ..., codex-plugin for the NotesCTL plugin in ChatGPT, or tailscale for your other devices)")
+    install.add_argument("clients", nargs="*", metavar="CLIENT", help="Client ids (claude-code, claude-desktop, codex, grok-build, antigravity, vscode, ..., codex-plugin for the NotesCTL plugin in ChatGPT, or tailscale for your other devices)")
     _client_flag(install)
     select = install.add_mutually_exclusive_group()
     _flag(select, "--all", dest="all_clients", help="Every detected primary app plus apps connected before")
@@ -365,6 +365,8 @@ def run_status(json_mode: bool) -> int:
                 state = f"unreadable config: {entry['error']}"
             elif entry.get("stale"):
                 state = "stale launcher"
+            elif entry.get("disabled"):
+                state = "connected, but turned off"
             elif entry["configured"]:
                 state = "connected"
             elif entry["detected"]:
@@ -372,6 +374,8 @@ def run_status(json_mode: bool) -> int:
             else:
                 state = "not installed"
             print(f"  {entry['name']}: {state}")
+            if entry.get("disabled"):
+                print(f"    {entry['note']}")
         plugin = payload["codexPlugin"]
         plugin_state = "connected" if plugin["configured"] else "not connected" if plugin["available"] else "not available"
         print(f"  {plugin['name']}: {plugin_state}")
@@ -392,6 +396,7 @@ def run_doctor(args: argparse.Namespace, json_mode: bool) -> int:
         print(f"Launcher: {payload['launcher']}")
         for entry in payload["clients"]:
             stale = " stale" if entry.get("stale") else ""
+            stale += " turned off" if entry.get("disabled") else ""
             unreadable = f" unreadable config: {entry['error']}" if entry.get("error") else ""
             print(f"  {entry['name']}: configured={entry['configured']}{stale}{unreadable}")
         for item in payload["handshake"]:

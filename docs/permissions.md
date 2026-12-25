@@ -61,8 +61,8 @@ All three belong to NotesCTL Capability Host. The only exception is direct
 mode (see [Routing](#routing)), where the process running `notesctl` needs
 them itself.
 
-Don't add Terminal, Python, Claude, Codex, Grok Build, Hermes, or any other
-agent app to Full Disk Access. They don't need it: the Capability Host accepts
+Don't add Terminal, Python, Claude, Codex, Grok Build, Antigravity, Hermes, or
+any other agent app to Full Disk Access. They don't need it: the Capability Host accepts
 requests from any process running as your macOS user, and changing your agent
 or your Python doesn't change the host's signed identity.
 

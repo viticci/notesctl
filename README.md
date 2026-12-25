@@ -2,7 +2,7 @@
 
 ![NotesCTL splash screen showing notesctl doctor for a setup summary, notesctl doctor --verbose for the full report, and five recently edited notes](assets/readme/hero.png)
 
-NotesCTL gives you – and your AI agents – full control of Apple Notes. You can read, search, and write notes from Terminal, connect them to Claude, Codex, Grok Build, and other AI apps, and browse your whole library in a Notes workspace inside ChatGPT.
+NotesCTL gives you – and your AI agents – full control of Apple Notes. You can read, search, and write notes from Terminal, connect them to Claude, Codex, Grok Build, Antigravity, and other AI apps, and browse your whole library in a Notes workspace inside ChatGPT.
 
 I keep a lot of my work in Apple Notes, and I wanted my agents to work with it the way I do: search across thousands of notes, read them with their checklists, tables, and attachments intact, and make careful edits that I can review before anything is saved. Notes doesn't offer any of this to other apps, so NotesCTL reads the Notes database directly (without ever changing it) and writes through the same frameworks Notes itself uses.
 
@@ -96,11 +96,11 @@ Every read command has `--json`, and every note has a numeric `id`, specific to 
 
 ## Use it in Claude and other AI apps
 
-NotesCTL includes an MCP server (MCP, or Model Context Protocol, is the standard AI apps use to call tools), so Claude, Codex, Grok Build, and other AI apps can work with your notes directly. Ask a question in plain language and the answer comes from your library.
+NotesCTL includes an MCP server (MCP, or Model Context Protocol, is the standard AI apps use to call tools), so Claude, Codex, Grok Build, Antigravity, and other AI apps can work with your notes directly. Ask a question in plain language and the answer comes from your library.
 
 ![Claude listing recent notes from Apple Notes in a table](assets/readme/claude-recent.jpg)
 
-The installer offers to connect the AI apps it finds on your Mac. To do it yourself, `notesctl mcp install` connects Claude Code, Claude Desktop, Codex, and Grok Build (previously Cursor), if you have them, and `notesctl mcp status` shows which apps are connected.
+The installer offers to connect the AI apps it finds on your Mac. To do it yourself, `notesctl mcp install` connects Claude Code, Claude Desktop, Codex, Grok Build (previously Cursor), and Antigravity, if you have them, and `notesctl mcp status` shows which apps are connected.
 
 Results show up in the conversation the way they look in Notes: a table of matching notes, or a note with its headings and a checklist you can check off right there.
 

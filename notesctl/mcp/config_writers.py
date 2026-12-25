@@ -43,6 +43,8 @@ def _read_json_object(path: Path) -> tuple[dict[str, Any], bool]:
     if not path.exists():
         return {}, False
     text = _read_text(path)
+    if not text.strip():  # Antigravity leaves its config as an empty file until a server is added.
+        return {}, False
     relaxed = False
     try:
         payload = json.loads(text)
@@ -194,9 +196,11 @@ def merge_json_server(
     backup_suffix: str | None = ".bak",
     dry_run: bool = False,
     keep_other_keys: bool = True,
+    drop_keys: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Write ``entry`` as the server, updating an existing entry in place so keys ``entry`` does
-    not name (``env``, for example) stay as the user set them. ``keep_other_keys=False`` replaces it.
+    not name (``env``, for example) stay as the user set them, except ``drop_keys``.
+    ``keep_other_keys=False`` replaces it.
 
     Raises ValueError, changing nothing, when ``root_key`` holds something other than an object,
     or when the file has JSONC comments or trailing commas and the entry is not already there.
@@ -210,7 +214,8 @@ def merge_json_server(
     if not isinstance(servers, dict):
         raise ValueError(f'{path}: "{root_key}" is not a JSON object. Fix it by hand, then try again.')
     previous = servers.get(server_name)
-    server = {**previous, **entry} if keep_other_keys and isinstance(previous, dict) else dict(entry)
+    kept = previous if keep_other_keys and isinstance(previous, dict) else {}
+    server = {**{key: value for key, value in kept.items() if key not in drop_keys}, **entry}
     if relaxed and previous != server:
         snippet = json.dumps({server_name: server}, indent=2, ensure_ascii=False)
         raise ValueError(

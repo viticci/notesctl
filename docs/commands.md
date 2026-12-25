@@ -795,7 +795,7 @@ non-zero when deep writes are unavailable on the route the caller will use.
 ### Local MCP server
 
 MCP (Model Context Protocol) is the standard that AI apps such as Claude Code,
-Claude Desktop, Codex, and Grok Build use to call local tools. `notesctl mcp`
+Claude Desktop, Codex, Grok Build, and Antigravity use to call local tools. `notesctl mcp`
 connects NotesCTL to those apps and runs the server they talk to. It runs in
 the caller's own process, never through the Capability Host. With no action,
 `notesctl mcp` shows `status`. Its nine actions:
@@ -805,12 +805,12 @@ the caller's own process, never through the Capability Host. With no action,
 | `serve [--client ID] [--verbose] [--isolate] [--http]` | Runs the MCP server on stdin and stdout. Apps launch it themselves. |
 | `probe [--json] [--isolate]` | Runs `initialize`, `tools/list`, and one `notesctl_folders` call in-process and reports timing. |
 | `tools [--json]` | Prints the tool catalog. |
-| `install [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json] [--path FILE --root-key KEY] [--write-config] [--restart-claude] [--port N]` | Connects Claude Code, Claude Desktop, Codex, Grok Build, or another known client. |
+| `install [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json] [--path FILE --root-key KEY] [--write-config] [--restart-claude] [--port N]` | Connects Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another known client. |
 | `uninstall [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json]` | Removes the server from client configs. `remove` does the same. |
 | `token [--rotate] [--json]` | Prints the Tailscale endpoint's token, or replaces it and restarts the endpoint. |
-| `status [--json]` | Shows which apps have NotesCTL configured and flags a launcher path that no longer matches the installed `notesctl`. |
+| `status [--json]` | Shows which apps have NotesCTL configured, flags a launcher path that no longer matches the installed `notesctl`, and says when NotesCTL is turned off in Antigravity. |
 | `doctor [--fix] [--dry-run] [--json]` | Handshakes every configured server; `--fix` rewrites stale launcher paths. |
-| `config [--for CLIENT] [--format json\|toml] [--copy] [--json]` | Prints a config snippet for `vscode`, `zed`, `windsurf`, `gemini`, `lmstudio`, `xcode`, `opencode`, `cline`, `grok`, or a `generic` stdio client. `--for tailscale` prints the commands and token for your other devices. |
+| `config [--for CLIENT] [--format json\|toml] [--copy] [--json]` | Prints a config snippet for `vscode`, `zed`, `windsurf`, `gemini`, `lmstudio`, `xcode`, `opencode`, `cline`, `grok`, or a `generic` stdio client. `gemini` is Gemini CLI, not the [Gemini app for Mac](mcp.md#gemini-app-for-mac). `--for tailscale` prints the commands and token for your other devices. |
 
 - `serve`, run by hand in a terminal, prints a banner on stderr (that it is
   waiting, how to connect an app, how to paste a request), then traces each
