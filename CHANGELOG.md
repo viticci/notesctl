@@ -2,7 +2,12 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
-## Unreleased
+## 1.1.0
+
+### AI apps
+
+- Antigravity is one of the apps NotesCTL connects. Setup and `notesctl mcp install` find it, and one entry covers the Antigravity app and its `agy` command. Installing again keeps what you set for NotesCTL in Antigravity, such as tools you turned off, and `notesctl mcp status` says when NotesCTL is turned off there.
+- The MCP guide has steps for the Gemini app for Mac. You add NotesCTL in the app itself, and only accounts that offer local servers can. `notesctl mcp install gemini` is for Gemini CLI, and now says so.
 
 ### Markdown export
 
@@ -24,6 +29,7 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 - `compose` takes `indent` on list items, `start` on numbered lists, and `superscript` on runs.
 - HTML export keeps extra blank lines and a numbered list's first number.
 - The ChatGPT workspace shows lowered text as lowered. It showed it as raised.
+- Adding `notesctl` to Terminal's PATH writes the file your shell reads. In bash it goes in the first of `.bash_profile`, `.bash_login`, and `.profile` that exists: a new `.bash_profile` made bash skip the settings in the other two. In zsh it follows `ZDOTDIR`.
 - Uninstalling keeps `~/.local/bin` on your PATH while other commands are still in that folder, and says so. It always took the folder off, so Terminal could stop finding them.
 
 ## 1.0.1
