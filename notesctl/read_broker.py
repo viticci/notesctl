@@ -1551,7 +1551,8 @@ def run_ready_command(_arguments: list[str]) -> int:
         return 0  # the host is gone
     command = json.loads(sys.stdin.buffer.read(*struct.unpack("!I", header)))
     os.environ["TMPDIR"] = command["scratch"]
-    time.tzset()  # the Mac may have changed time zone since this process started
+    if hasattr(time, "tzset"):
+        time.tzset()  # the Mac may have changed time zone since this process started
     sys.argv = ["notesctl", *command["argv"]]
     cli.run_and_exit()
 
