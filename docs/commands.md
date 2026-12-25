@@ -981,7 +981,8 @@ again.
   Append requires `--private --append-to <note-uuid>` (no title lookup) and
   returns `status: "updated"`, `created: false`. Heading levels mirror Markdown
   export: `#` in the body becomes Title style, `##` becomes Heading, and `###`
-  through `######` become Subheading. `---` becomes a divider, and a numbered
+  through `######` become Subheading. On macOS 27 `---` becomes a
+  divider; on macOS 26, whose Notes has none, it is a line of `⸻`. A numbered
   list keeps its first number. `<u>`, `<sup>`, `<sub>`, `<mark>`, and `==text==` become
   formatting; a highlight is purple, because the marks have no color. `==`
   opens before a word and closes after one, so `a == b` stays text, and so does

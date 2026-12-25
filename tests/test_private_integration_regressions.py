@@ -4699,12 +4699,13 @@ After code
     created = copy_store.call({"action": "set_rich_body", "title": "Spacing", "markdown": markdown})
     with NotesStore(copy_store.path) as store:
         note = store.get_note(created["identifier"])
+    divider = "[attachment]" if GOLDEN_GATE else "\u2e3b"  # Notes on macOS 26 has no divider line
     assert note["body"].split("\n") == [
         "Spacing", "", "Intro", "", "First", "", "One bold tail", "", "", "Two", "Tight",
         "a", "b", "", "c", "", "q1", "", "q2", "", "[attachment]", "", "End:", "d",
-        "", "[attachment]", "Tight divider", "", "", "", "[attachment]", "", "Last", "", "code", ">", "", "fence", "", "[attachment]", "After code",
+        "", divider, "Tight divider", "", "", "", divider, "", "Last", "", "code", ">", "", "fence", "", divider, "After code",
     ]
-    assert note["markdown"].count("\n---\n") == 3  # each "[attachment]" beside the table's is a divider
+    assert note["markdown"].count("\n---\n") == 3
     assert "1. a\n2. b" in note["markdown"]
     # The blank line inside a quote belongs to it, so the quote stays in one piece.
     with sqlite3.connect(copy_store.path) as conn:

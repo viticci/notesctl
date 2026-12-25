@@ -1103,7 +1103,7 @@ result; `done` is what was requested.
 The helper parses Markdown with Foundation and maps it to Notes styles: `#` →
 Title (0), `##` → Heading (1), `###`–`######` → Subheading (2), code blocks →
 Monospaced (4), bulleted (100), numbered (102) with its first number, checklist
-(103), block quotes, tables, and `---` → a native divider, plus bold, italic,
+(103), block quotes, tables, and `---` → a native divider (macOS 27), plus bold, italic,
 strikethrough, and links. It also reads the marks Markdown export writes: `<u>`,
 `<sup>`, `<sub>`, `<mark>`, and `==highlight==` (purple, because the mark has no color).
 This is the inverse of Markdown export. A body `#` keeps the Title style but still sits
