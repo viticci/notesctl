@@ -825,6 +825,24 @@ def test_compose_note_link_run_places_chips_inside_paragraphs(copy_store: CopySt
     assert len(_inline_link_rows(copy_store.path, created["identifier"])) == 5
 
 
+def test_compose_writes_list_starts_levels_and_raised_text(copy_store: CopyStoreHarness):
+    created = copy_store.call({
+        "action": "compose_note",
+        "mode": "create",
+        "title": "Lists",
+        "blocks": [
+            {"type": "numbered", "start": 4, "items": [
+                {"text": "four"},
+                {"text": "nested", "indent": 1},
+                {"text": "", "runs": [{"text": "x"}, {"text": "2", "superscript": 1}, {"text": "i", "superscript": -1}]},
+            ]},
+        ],
+    })
+    with NotesStore(copy_store.path) as store:
+        note = store.get_note(created["identifier"])
+    assert note["markdown"] == "# Lists\n4. four\n   1. nested\n5. x<sup>2</sup><sub>i</sub>"
+
+
 def test_compose_note_link_run_checks_the_target_before_creating_a_note(
     copy_store: CopyStoreHarness,
 ):
@@ -4684,8 +4702,9 @@ After code
     assert note["body"].split("\n") == [
         "Spacing", "", "Intro", "", "First", "", "One bold tail", "", "", "Two", "Tight",
         "a", "b", "", "c", "", "q1", "", "q2", "", "[attachment]", "", "End:", "d",
-        "", "\u2e3b", "Tight divider", "", "", "", "\u2e3b", "", "Last", "", "code", ">", "", "fence", "", "\u2e3b", "After code",
+        "", "[attachment]", "Tight divider", "", "", "", "[attachment]", "", "Last", "", "code", ">", "", "fence", "", "[attachment]", "After code",
     ]
+    assert note["markdown"].count("\n---\n") == 3  # each "[attachment]" beside the table's is a divider
     assert "1. a\n2. b" in note["markdown"]
     # The blank line inside a quote belongs to it, so the quote stays in one piece.
     with sqlite3.connect(copy_store.path) as conn:
@@ -4696,6 +4715,64 @@ After code
     text, runs = _extract_note_text_and_runs(_note_blob_from_payload(payload))
     quoted = "".join(part for part, run in _runs_covering_text(text, runs) if run and run.block_quote)
     assert quoted == "q1\n\nq2\n"
+
+
+def test_exported_markdown_imports_with_the_same_blank_lines(copy_store: CopyStoreHarness):
+    markdown = "\nOne\n\n\nTwo\n\n- a\n- b\n\n\n\n## Head\n\n1. c\n\n```\nd\n\n\ne\n```\n\n\n- [x] f\n\nEnd"
+
+    def imported(source: str) -> dict:
+        note = copy_store.call({"action": "set_rich_body", "title": "Round trip", "markdown": source})
+        with NotesStore(copy_store.path) as store:
+            return store.get_note(note["identifier"])
+
+    first = imported(markdown)
+    assert first["markdown"] == f"# Round trip\n{markdown}"
+    second = imported(first["markdown"].removeprefix("# Round trip\n"))
+    assert second["body"] == first["body"]
+
+
+def test_exported_markdown_imports_with_the_same_formatting(copy_store: CopyStoreHarness):
+    markdown = """
+==See== **==this==**, <u>under</u> x<sup>2</sup> H<sub>2</sub>O [**New** post](https://example.com/a)
+
+---
+
+4. four
+5. five
+
+1) other
+
+   7. deep
+
+- a
+
+* b
+
+> one
+>
+> two
+
+un<u>**real**</u> a == b, x==1 or y==2"""
+
+    def imported(source: str) -> dict:
+        note = copy_store.call({"action": "set_rich_body", "title": "Marks", "markdown": source})
+        with NotesStore(copy_store.path) as store:
+            return store.get_note(note["identifier"])
+
+    first = imported(markdown)
+    assert first["markdown"] == f"# Marks\n{markdown}"
+    runs = [run for block in first["blocks"] for run in block["runs"]]
+    assert {"text": "New", "bold": True, "link": "https://example.com/a"} in runs
+    assert {"text": "See", "highlight": "Purple"} in runs
+    assert [block["listStart"] for block in first["blocks"] if "listStart" in block] == [4, 7]
+    second = imported(first["markdown"].removeprefix("# Marks\n"))
+
+    def content(note: dict) -> list:  # each note has its own divider, so leave out its ID
+        return [[block["style"], block["lineBreaksBefore"], block["indent"], block["blockQuote"], block.get("listStart"),
+                 [{key: run[key] for key in run if key != "attachmentIdentifier"} for run in block["runs"]]]
+                for block in note["blocks"]]
+
+    assert content(second) == content(first)
 
 
 @pytest.mark.parametrize("route", ["create", "append"])

@@ -17,11 +17,15 @@ from . import paper, pencilkit, table_decode
 from .drawing_svg import drawing_to_svg
 from .notes_proto import (
     GALLERY_UTI,
+    HEADING_STYLES,
+    FormatLayer,
+    ListLayout,
     _is_divider_block,
-    bounded_paragraph_indent,
+    blocks_with_breaks,
     code_fence,
+    format_runs,
+    indent_paragraph,
     merge_code_blocks,
-    split_edge_whitespace,
 )
 from .output_capabilities import (
     MAX_OUTPUT_NAME_BYTES,
@@ -41,6 +45,8 @@ MAX_TEMPLATE_GROWTH_CHARS = 64 * 1024 * 1024
 _RAW_ATTACHMENT_MARKER_RE = re.compile(r"\ufffc")
 _DECODED_ATTACHMENT_MARKER_RE = re.compile(r"\[attachment\]|\ufffc")
 _INLINE_TOKEN_PREFIX = "com.apple.notes.inlinetextattachment."
+# The formats whose Markdown marks follow the rules for emphasis.
+_EMPHASIS_FORMATTERS = frozenset({"bold", "italic", "strikethrough", "highlight"})
 _LIST_KINDS = frozenset({"bulleted", "dashed", "numbered", "checklist"})
 # A CommonMark list marker and the spaces after it: the width a nested item
 # must be indented by to sit under its parent item's text.
@@ -399,79 +405,86 @@ class _TemplateRenderer:
         return f"{header}{body}{footer}"
 
     def _render_blocks(self, blocks: list[dict]) -> str:
-        rendered: list[tuple[str, str, str]] = []
+        out = ""
+        previous: tuple[str, str, bool] | None = None  # join, group, and whether it is a list item
+        skipped = 0  # line breaks around paragraphs that rendered to nothing
         # Notes keeps each code line as its own monospaced paragraph.
         blocks = merge_code_blocks(blocks)
         self._rich_link_image_captions, consumed_blocks = self._pair_rich_link_image_captions(blocks)
-        # Per list indent level: the latest item's number and the width of its
-        # rendered list marker. A nested item numbers within its own level and
-        # is indented to its parent's text column, where CommonMark nests it.
-        numbers: list[int] = []
-        widths: list[int] = []
-        for block_index, block in enumerate(blocks):
-            if block_index in consumed_blocks:
+        consumed = {id(blocks[index]) for index in consumed_blocks}
+        positions = {id(block): index + 1 for index, block in enumerate(blocks)}
+        layout = ListLayout()
+        for block, breaks, quote_continues in blocks_with_breaks(blocks):
+            if id(block) in consumed:
                 continue
-            position = block_index + 1
             kind = self._block_kind(block)
-            if _is_divider_block(block):
-                # A native divider line is a thematic break, as in the
-                # decoder's Markdown. It has no template rule of its own.
-                numbers.clear()
-                widths.clear()
-                rendered.append(("---", "paragraph", "divider"))
-                continue
-            indent = bounded_paragraph_indent(block.get("indent"))
-            if kind in _LIST_KINDS:
-                del numbers[indent + 1 :], widths[indent + 1 :]
-                while len(numbers) <= indent:
-                    numbers.append(0)
-                    widths.append(2)
-                numbers[indent] = numbers[indent] + 1 if kind == "numbered" else 0
-            else:
-                numbers.clear()
-                widths.clear()
-            index = numbers[indent] if kind == "numbered" else position
+            after_list = previous is not None and previous[2]
+            index = positions[id(block)]
+            is_list = kind in _LIST_KINDS and not _is_divider_block(block)
+            place = layout.place(block, breaks) if is_list else None
+            if place is None:
+                layout.close()
+            elif kind == "numbered":
+                index = place.number
 
             rule_id = self._block_rule_id(kind, block)
-            inline = self._code_text(block) if kind == "code" else self._render_block_content(block)
-            # A soft line break is a Markdown hard break, or a space in a heading, which is one line.
-            # A paragraph that also holds an image or table keeps the plain line feed around it.
-            soft_break = kind != "code" and "\n" in self._block_plain_text(block) and self._is_text_only(block)
-            if soft_break:
-                is_heading = kind in {"title", "heading", "subheading"}
-                inline = inline.strip("\n").replace("\n", " " if is_heading else "  \n")
-            context = self._context(block, content=inline, index=index, checked=bool(block.get("checked")))
-            output = self._apply_rule(rule_id, inline, context)
-            join = str(self.template["rules"][rule_id].get("join") or "paragraph")
-            group = kind if kind in _LIST_KINDS else rule_id
-            if kind in _LIST_KINDS:
-                marker = _LIST_MARKER_RE.match(output)
-                widths[indent] = len(marker.group()) if marker else 2
-                if soft_break:
-                    output = output.replace("\n", "\n" + " " * widths[indent])
-
+            if _is_divider_block(block):
+                # A divider line is a thematic break, as in the decoder's
+                # Markdown. It has no template rule of its own.
+                output, join, group = "---", "paragraph", "divider"
+            else:
+                output, join, group = self._render_block(block, kind, rule_id, index, layout)
             if block.get("blockQuote") or kind == "quote":
+                if not is_list:
+                    output = indent_paragraph(output, 0)
                 quote_context = self._context(block, content=output, index=index)
                 output = self._apply_rule("paragraph.quote", output, quote_context)
                 join = str(self.template["rules"]["paragraph.quote"].get("join") or "paragraph")
                 group = "quote"
+            if not output:
+                # Its line goes, and the wider of the gaps around it stays.
+                skipped = max(skipped, breaks)
+                continue
+            if place is not None:
+                output = "\n".join(" " * place.column + line if line else line for line in output.split("\n"))
+            else:
+                output = indent_paragraph(output, block.get("indent"), after_list=after_list)
 
-            if output and indent > 0:
-                # Outside a list, Markdown has no paragraph indentation, and
-                # four leading spaces start an indented code block, so every
-                # indent level renders as one.
-                prefix = " " * sum(widths[:indent]) if kind in _LIST_KINDS else "  "
-                output = "\n".join(prefix + line if line else line for line in output.split("\n"))
-            if output:
-                rendered.append((output, join, group))
-
-        if not rendered:
-            return ""
-        out = rendered[0][0]
-        for previous, current in zip(rendered, rendered[1:]):
-            same_line_group = previous[1] == current[1] == "line" and previous[2] == current[2]
-            out += ("\n" if same_line_group else "\n\n") + current[0]
+            if previous is not None:
+                same_line_group = previous[0] == join == "line" and previous[1] == group
+                same_line_group = same_line_group and not (place and place.needs_blank)
+                blank = max(breaks - 1, skipped - 1, 0 if same_line_group else 1)
+                gap = self._quote_gap(block) if quote_continues and not skipped else ""
+                out += "\n" + f"{gap}\n" * blank
+            out += output
+            previous, skipped = (join, group, is_list), 0
         return out
+
+    def _render_block(self, block: dict, kind: str, rule_id: str, index: int, layout: ListLayout) -> tuple[str, str, str]:
+        """Apply a block's own rule; returns the output, its join, and its line group."""
+        inline = self._code_text(block) if kind == "code" else self._render_block_content(block)
+        # A soft line break is a Markdown hard break, or a space in a heading, which is one line.
+        # A paragraph that also holds an image or table keeps the plain line feed around it.
+        soft_break = kind != "code" and "\n" in self._block_plain_text(block) and self._is_text_only(block)
+        if soft_break:
+            inline = inline.strip("\n").replace("\n", " " if kind in HEADING_STYLES else "  \n")
+        if kind in _LIST_KINDS:
+            inline = inline.lstrip(" \t")  # spaces would move the column nested items line up with
+        context = self._context(block, content=inline, index=index, checked=bool(block.get("checked")))
+        output = self._apply_rule(rule_id, inline, context)
+        join = str(self.template["rules"][rule_id].get("join") or "paragraph")
+        if kind not in _LIST_KINDS:
+            return output, join, rule_id
+        marker = _LIST_MARKER_RE.match(output)
+        width = len(marker.group()) if marker else 2
+        layout.set_width(block, width)
+        return output.replace("\n", "\n" + " " * width) if soft_break else output, join, kind
+
+    def _quote_gap(self, block: dict) -> str:
+        """A blank line inside a quote. Only a prefix rule can mark one."""
+        if self.template["rules"]["paragraph.quote"]["mode"] != "linePrefix":
+            return ""
+        return self._apply_rule("paragraph.quote", "", self._context(block, content="")).rstrip()
 
     def _pair_rich_link_image_captions(
         self,
@@ -749,26 +762,42 @@ class _TemplateRenderer:
     def _render_text_runs(self, runs: list[tuple[dict, str]]) -> str:
         order = list(self.template["inlineOrder"])
         if len(runs) < 2 or self._link_group_key(runs[0][0]) is None:
-            return "".join(self._format_inline(run, text, order) for run, text in runs)
+            return self._format_runs(runs, order)
         # One link split across formatting runs stays one link: each run takes
         # the rules inside the link, then the link and later rules wrap them all.
         split = order.index("link")
-        inner = "".join(self._format_inline(run, text, order[:split]) for run, text in runs)
-        return self._format_inline(runs[0][0], inner, order[split:])
+        return self._format_runs([(runs[0][0], self._format_runs(runs, order[:split]))], order[split:])
 
-    def _format_inline(self, run: dict, text: str, formatters: list[str]) -> str:
-        rule_ids = [rule_id for formatter in formatters if (rule_id := self._inline_rule_id(formatter, run))]
-        if any(self.template["rules"][rule_id].get("mode") == "omit" for rule_id in rule_ids):
-            return ""
-        # Rules wrap only the core, so edge whitespace stays outside markers:
-        # CommonMark reads "**Deadline: **" literally.
-        lead, core, trail = split_edge_whitespace(text)
-        if not core:
-            return text
-        context = self._context(run, content=core)
-        for rule_id in rule_ids:
-            core = self._apply_rule(rule_id, core, context | {"content": core})
-        return f"{lead}{core}{trail}"
+    def _format_runs(self, runs: list[tuple[dict, str]], formatters: list[str]) -> str:
+        """Apply this template's inline rules, innermost first in ``formatters``."""
+        shown = [
+            (run, text)
+            for run, text in runs
+            if not any(self._inline_rule(formatter, run).get("mode") == "omit" for formatter in formatters)
+        ]
+        return format_runs(shown, [self._format_layer(formatter) for formatter in reversed(formatters)])
+
+    def _format_layer(self, formatter: str) -> FormatLayer:
+        def key(run: dict) -> tuple | None:
+            rule = self._inline_rule(formatter, run)
+            if rule.get("mode", "plain") == "plain":
+                return None
+            look = str(rule)
+            return look, run.get("link"), *(str(run.get(name)) for name in ("color", "highlight") if name in look)
+
+        def wrap(run: dict, text: str) -> str:
+            return self._apply_rule(str(self._inline_rule_id(formatter, run)), text, self._context(run, content=text))
+
+        def mark(run: dict) -> str:
+            rule = self._inline_rule(formatter, run)
+            opening = str(rule.get("before") or rule.get("value") or "")[:1]
+            return opening if formatter in _EMPHASIS_FORMATTERS and opening in {"*", "_", "~", "="} else ""
+
+        return FormatLayer(key, wrap, mark)
+
+    def _inline_rule(self, formatter: str, run: dict) -> dict:
+        rule_id = self._inline_rule_id(formatter, run)
+        return self.template["rules"][rule_id] if rule_id else {}
 
     def _render_inline_token(self, run: dict) -> str:
         identifier = str(run.get("attachmentIdentifier") or "")

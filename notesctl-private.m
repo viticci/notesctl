@@ -347,6 +347,7 @@ static void NCInstanceVoidSetAttributesRange(id obj, SEL sel, NSDictionary *attr
 static NSString * const kTTStyleAttribute = @"TTStyle";
 static NSString * const kTTHintsAttribute = @"TTHints";
 static NSString * const kTTEmphasisAttribute = @"TTEmphasis";
+static NSString * const kTTSuperscriptAttribute = @"NSSuperScript";  // 1 raised, -1 lowered
 static NSString * const kTTUnderlineAttribute = @"TTUnderline";
 static NSString * const kTTStrikethroughAttribute = @"TTStrikethrough";
 // Custom text color: real notes store an NSColor/CGColor under the "TTColor"
@@ -1154,6 +1155,7 @@ static void mutateNoteBody(id note, NSAttributedString *attributed, BOOL append,
 
 static id newParagraphStyle(NSUInteger styleValue, id todo);
 static id composeCreateTableAttachment(id note, NSDictionary *block, NSMutableArray<NSString *> *warnings);
+static id newDividerInlineAttachment(id note);
 static NSAttributedString *attachmentGlyphAttributedString(id attachment);
 static void applyAttributesToMergeableString(id mergeable, NSDictionary *attributes, NSRange range);
 static void insertAttributedStringAtEndOfNote(id note, NSAttributedString *insertion);
@@ -2668,6 +2670,136 @@ static BOOL markdownTaskMarker(
     return YES;
 }
 
+// Give the text between each pair of marks its attribute, and remove the marks.
+// Marks are ranges of `string`, in order. A pair is two indexes into them.
+static void markdownReplaceMarks(NSMutableAttributedString *string, NSArray<NSValue *> *marks,
+                                 NSArray<NSArray *> *pairs) {
+    NSMutableIndexSet *used = [NSMutableIndexSet indexSet];
+    for (NSArray *pair in pairs) {
+        NSUInteger start = NSMaxRange(marks[[pair[0] unsignedIntegerValue]].rangeValue);
+        NSUInteger end = marks[[pair[1] unsignedIntegerValue]].rangeValue.location;
+        [string addAttributes:pair[2] range:NSMakeRange(start, end - start)];
+        [used addIndex:[pair[0] unsignedIntegerValue]];
+        [used addIndex:[pair[1] unsignedIntegerValue]];
+    }
+    NSMutableAttributedString *kept = [[NSMutableAttributedString alloc] init];
+    __block NSUInteger position = 0;
+    [used enumerateIndexesUsingBlock:^(NSUInteger index, __unused BOOL *stop) {
+        NSRange mark = marks[index].rangeValue;
+        [kept appendAttributedString:[string attributedSubstringFromRange:NSMakeRange(position, mark.location - position)]];
+        position = NSMaxRange(mark);
+    }];
+    if (used.count) {
+        [kept appendAttributedString:[string attributedSubstringFromRange:NSMakeRange(position, string.length - position)]];
+        [string setAttributedString:kept];
+    }
+}
+
+static BOOL markdownIsPunctuation(unichar character) {
+    return [[NSCharacterSet punctuationCharacterSet] characterIsMember:character] ||
+        [@"$+<=>^`|~" rangeOfString:[NSString stringWithCharacters:&character length:1]].location != NSNotFound;
+}
+
+// Read the marks Markdown export writes for what Markdown has no syntax for:
+// <u>, <sup>, <sub>, and ==highlight==. The mark has no color, so a highlight
+// gets Notes' first one, purple. Marks in code, and marks with no pair, stay text.
+static void markdownApplyExtraMarks(NSMutableAttributedString *string) {
+    BOOL (^isCode)(NSUInteger) = ^BOOL(NSUInteger index) {
+        NSNumber *intent = [string attribute:NSInlinePresentationIntentAttributeName atIndex:index effectiveRange:NULL];
+        return (intent.unsignedIntegerValue & NSInlinePresentationIntentCode) != 0;
+    };
+    NSUInteger (^formatOf)(NSUInteger) = ^NSUInteger(NSUInteger index) {
+        NSDictionary *attributes = [string attributesAtIndex:index effectiveRange:NULL];
+        return [attributes[NSInlinePresentationIntentAttributeName] unsignedIntegerValue] << 4 |
+            ([attributes[kTTSuperscriptAttribute] unsignedIntegerValue] & 3) << 2 |
+            (attributes[kTTUnderlineAttribute] ? 2 : 0) | (attributes[NSLinkAttributeName] ? 1 : 0);
+    };
+    if ([string.string containsString:@"</"]) {
+        NSDictionary<NSString *, NSDictionary *> *formats = @{
+            @"u": @{ kTTUnderlineAttribute: @YES },
+            @"sup": @{ kTTSuperscriptAttribute: @1 },
+            @"sub": @{ kTTSuperscriptAttribute: @(-1) },
+        };
+        NSRegularExpression *tags = [NSRegularExpression regularExpressionWithPattern:@"<(/?)(u|sup|sub)>" options:0 error:NULL];
+        NSMutableArray<NSValue *> *marks = [NSMutableArray array];
+        NSMutableArray<NSArray *> *pairs = [NSMutableArray array];
+        NSMutableDictionary<NSString *, NSNumber *> *open = [NSMutableDictionary dictionary];
+        for (NSTextCheckingResult *match in [tags matchesInString:string.string options:0 range:NSMakeRange(0, string.length)]) {
+            NSUInteger at = match.range.location;
+            // The parser marks a tag as HTML, except inside a link's text. A tag
+            // it did not mark was escaped, so it is text.
+            NSNumber *intent = [string attribute:NSInlinePresentationIntentAttributeName atIndex:at effectiveRange:NULL];
+            BOOL isTag = (intent.unsignedIntegerValue & NSInlinePresentationIntentInlineHTML) ||
+                [string attribute:NSLinkAttributeName atIndex:at effectiveRange:NULL];
+            if (!isTag || isCode(at)) {
+                continue;
+            }
+            NSString *name = [string.string substringWithRange:[match rangeAtIndex:2]];
+            [marks addObject:[NSValue valueWithRange:match.range]];
+            if (![match rangeAtIndex:1].length) {
+                open[name] = @(marks.count - 1);
+            } else if (open[name]) {
+                if (at > NSMaxRange(marks[open[name].unsignedIntegerValue].rangeValue)) {
+                    [pairs addObject:@[open[name], @(marks.count - 1), formats[name]]];
+                }
+                [open removeObjectForKey:name];
+            }
+        }
+        markdownReplaceMarks(string, marks, pairs);
+    }
+    if (![string.string containsString:@"=="]) {
+        return;
+    }
+    NSString *text = string.string;
+    NSCharacterSet *spaces = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSRegularExpression *equals = [NSRegularExpression regularExpressionWithPattern:@"=+" options:0 error:NULL];
+    NSMutableArray<NSValue *> *marks = [NSMutableArray array];
+    NSMutableArray<NSArray *> *pairs = [NSMutableArray array];
+    __block NSNumber *open = nil;
+    __block BOOL openInWord = NO;
+    // Look inside one format at a time: "==a==**==b==**" reads "==a====b==" here.
+    [string enumerateAttributesInRange:NSMakeRange(0, text.length) options:0
+                            usingBlock:^(__unused NSDictionary *attributes, NSRange range, __unused BOOL *stop) {
+        if (isCode(range.location)) {
+            return;
+        }
+        for (NSTextCheckingResult *match in [equals matchesInString:text options:0 range:range]) {
+            if (match.range.length != 2) {
+                continue;
+            }
+            // CommonMark's rule for emphasis: a mark opens before a word and
+            // closes after one, so "a == b" and "YWI==, YWM==" stay text. So does
+            // "a==1 and b==2": two marks inside words pair only with no space between.
+            unichar before = match.range.location ? [text characterAtIndex:match.range.location - 1] : ' ';
+            unichar after = NSMaxRange(match.range) < text.length ? [text characterAtIndex:NSMaxRange(match.range)] : ' ';
+            BOOL spaceBefore = [spaces characterIsMember:before], spaceAfter = [spaces characterIsMember:after];
+            BOOL markBefore = markdownIsPunctuation(before), markAfter = markdownIsPunctuation(after);
+            // The parser took its own marks out. In "==**a**==b" and "==(a)==**b**" one
+            // stood where the format changes: inside the word, or as punctuation after it.
+            BOOL changesBefore = match.range.location && formatOf(match.range.location - 1) != formatOf(match.range.location);
+            BOOL changesAfter = NSMaxRange(match.range) < text.length &&
+                formatOf(NSMaxRange(match.range)) != formatOf(match.range.location);
+            BOOL opens = !spaceAfter && (!markAfter || changesAfter || spaceBefore || markBefore || changesBefore);
+            BOOL closes = !spaceBefore && (!markBefore || changesBefore || spaceAfter || markAfter || changesAfter);
+            BOOL inWord = !spaceBefore && !spaceAfter && !markBefore && !markAfter && !changesBefore && !changesAfter;
+            [marks addObject:[NSValue valueWithRange:match.range]];
+            if (open && closes && inWord && openInWord) {
+                NSUInteger start = NSMaxRange(marks[open.unsignedIntegerValue].rangeValue);
+                NSRange between = NSMakeRange(start, match.range.location - start);
+                closes = [text rangeOfCharacterFromSet:spaces options:0 range:between].location == NSNotFound;
+            }
+            if (open && closes) {
+                [pairs addObject:@[open, @(marks.count - 1), @{ kTTEmphasisAttribute: @1 }]];
+                open = nil;
+            } else if (opens) {
+                open = @(marks.count - 1);
+                openInWord = inWord;
+            }
+        }
+    }];
+    markdownReplaceMarks(string, marks, pairs);
+}
+
 static void applyInlineTTAttributes(NSMutableAttributedString *string, NSRange range) {
     [string enumerateAttributesInRange:range options:0 usingBlock:^(NSDictionary<NSAttributedStringKey, id> *attrs, NSRange subRange, __unused BOOL *stop) {
         NSMutableDictionary *replacement = [NSMutableDictionary dictionary];
@@ -2733,8 +2865,8 @@ static void applyInlineTTAttributes(NSMutableAttributedString *string, NSRange r
 // survive a save, so a body digest that included them could never match.
 static NSAttributedString *markdownStoredText(NSAttributedString *text) {
     NSArray<NSAttributedStringKey> *storedKeys = @[
-        kTTStyleAttribute, kTTHintsAttribute, kTTUnderlineAttribute,
-        kTTStrikethroughAttribute, NSLinkAttributeName];
+        kTTStyleAttribute, kTTHintsAttribute, kTTUnderlineAttribute, kTTStrikethroughAttribute,
+        kTTEmphasisAttribute, kTTSuperscriptAttribute, NSLinkAttributeName];
     NSMutableAttributedString *stored = [[NSMutableAttributedString alloc] initWithString:text.string];
     [text enumerateAttributesInRange:NSMakeRange(0, text.length)
                              options:0
@@ -2842,6 +2974,53 @@ static void markdownCollectTableCell(
     }
 }
 
+// The parser drops the formatting inside a link's text: "[**New** post](url)"
+// comes back plain. Read each such text again by itself, and put its formats back.
+static void markdownFormatLinkText(NSMutableAttributedString *parsed, NSArray<NSString *> *lines) {
+    NSData *line = nil;
+    NSInteger lineNumber = 0;
+    NSAttributedStringMarkdownParsingOptions *options = [[NSAttributedStringMarkdownParsingOptions alloc] init];
+    options.interpretedSyntax = NSAttributedStringMarkdownInterpretedSyntaxInlineOnlyPreservingWhitespace;
+    for (NSUInteger index = 0; index < parsed.length;) {
+        NSRange range;
+        NSDictionary<NSAttributedStringKey, id> *attributes = [parsed attributesAtIndex:index effectiveRange:&range];
+        index = NSMaxRange(range);
+        NSAttributedStringMarkdownSourcePosition *position = attributes[NSMarkdownSourcePositionAttributeName];
+        if (!attributes[NSLinkAttributeName] || position.startLine < 1 || position.startLine != position.endLine) {
+            continue;
+        }
+        if ((NSUInteger)position.startLine > lines.count) {
+            continue;
+        }
+        // Columns count UTF-8 bytes, from 1.
+        if (lineNumber != position.startLine) {
+            lineNumber = position.startLine;
+            line = [lines[lineNumber - 1] dataUsingEncoding:NSUTF8StringEncoding];
+        }
+        if (position.startColumn < 1 || position.endColumn < position.startColumn || (NSUInteger)position.endColumn > line.length) {
+            continue;
+        }
+        NSData *bytes = [line subdataWithRange:NSMakeRange(position.startColumn - 1, position.endColumn - position.startColumn + 1)];
+        NSString *source = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+        NSString *text = [parsed.string substringWithRange:range];
+        if (!source || [source isEqualToString:text]) {
+            continue;
+        }
+        NSAttributedString *label = [[NSAttributedString alloc] initWithMarkdownString:source options:options baseURL:nil error:NULL];
+        if (![label.string isEqualToString:text]) {
+            continue;
+        }
+        NSUInteger outer = [attributes[NSInlinePresentationIntentAttributeName] unsignedIntegerValue];
+        [label enumerateAttribute:NSInlinePresentationIntentAttributeName inRange:NSMakeRange(0, label.length) options:0
+                       usingBlock:^(NSNumber *intent, NSRange part, __unused BOOL *stop) {
+            if (intent) {
+                [parsed addAttribute:NSInlinePresentationIntentAttributeName value:@(outer | intent.unsignedIntegerValue)
+                               range:NSMakeRange(range.location + part.location, part.length)];
+            }
+        }];
+    }
+}
+
 // Parse Markdown into Notes' own text. Tables become native attachments of `note`.
 static NSAttributedString *attributedStringFromMarkdown(
     NSString *markdown, id note, NSMutableArray<NSString *> *warnings
@@ -2862,10 +3041,13 @@ static NSAttributedString *attributedStringFromMarkdown(
     NSAttributedStringMarkdownParsingOptions *options = [[NSAttributedStringMarkdownParsingOptions alloc] init];
     options.interpretedSyntax = NSAttributedStringMarkdownInterpretedSyntaxFull;
     options.appliesSourcePositionAttributes = YES;
-    NSAttributedString *parsed = [[NSAttributedString alloc] initWithMarkdownString:markdown options:options baseURL:nil error:&error];
+    NSMutableAttributedString *parsed = [[NSMutableAttributedString alloc] initWithMarkdownString:markdown options:options baseURL:nil error:&error];
     if (!parsed) {
         failWithCode(@"invalid_request", error.localizedDescription ?: @"Could not parse markdown");
     }
+    NSArray<NSString *> *lines = [[[markdown stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
+        stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"] componentsSeparatedByString:@"\n"];
+    markdownFormatLinkText(parsed, lines);
 
     // Foundation deliberately omits separators between Markdown presentation
     // blocks. Its plain string is therefore "HeadingBodyitem oneitem two" even
@@ -2935,8 +3117,7 @@ static NSAttributedString *attributedStringFromMarkdown(
     NSMutableAttributedString *rebuilt = [[NSMutableAttributedString alloc] init];
     __block id previousParagraphStyle = nil;
     __block NSDictionary *above = nil;
-    NSArray<NSString *> *lines = [[[markdown stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
-        stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"] componentsSeparatedByString:@"\n"];
+    NSMutableSet<NSNumber *> *numberedLists = [NSMutableSet set];
     markdownPlaceBlocks(blocks, lines);
     // Ends the paragraph above `block`, and adds the blank lines between them.
     void (^startParagraph)(NSDictionary *) = ^(NSDictionary *block) {
@@ -2961,6 +3142,7 @@ static NSAttributedString *attributedStringFromMarkdown(
             for (NSArray<NSMutableAttributedString *> *cells in block[@"rows"]) {
                 NSMutableArray *row = [NSMutableArray array];
                 for (NSMutableAttributedString *cell in cells) {
+                    markdownApplyExtraMarks(cell);
                     applyInlineTTAttributes(cell, NSMakeRange(0, cell.length));
                     [row addObject:markdownStoredText(cell)];
                 }
@@ -2995,6 +3177,7 @@ static NSAttributedString *attributedStringFromMarkdown(
         if (isTask && taskMarkerLength < content.length) {
             [content deleteCharactersInRange:NSMakeRange(0, taskMarkerLength)];
         }
+        markdownApplyExtraMarks(content);
         applyInlineTTAttributes(content, NSMakeRange(0, content.length));
 
         NSUInteger blockStyle = markdownBlockStyleForIntents(intents, isTask);
@@ -3012,6 +3195,21 @@ static NSAttributedString *attributedStringFromMarkdown(
         if (listDepth > 1 && NCResponds(paragraphStyle, @selector(setIndent:))) {
             NCInstanceVoidNSUInteger(paragraphStyle, @selector(setIndent:), listDepth - 1);
         }
+        NSPresentationIntent *list = markdownListIntents(intents).firstObject;
+        if (blockStyle == kTTStyleNumbered && ![numberedLists containsObject:@(list.identity)]) {
+            // Notes takes the number a list starts at from its first item.
+            [numberedLists addObject:@(list.identity)];
+            NSInteger ordinal = 1;
+            for (NSPresentationIntent *intent in intents) {
+                if (intent.intentKind == NSPresentationIntentKindListItem) {
+                    ordinal = intent.ordinal;
+                    break;
+                }
+            }
+            if (ordinal > 1 && NCResponds(paragraphStyle, @selector(setStartingItemNumber:))) {
+                NCInstanceVoidNSUInteger(paragraphStyle, @selector(setStartingItemNumber:), (NSUInteger)ordinal);
+            }
+        }
         if (paragraphStyle &&
             markdownIntentsContainKind(intents, NSPresentationIntentKindBlockQuote) &&
             NCResponds(paragraphStyle, @selector(setBlockQuoteLevel:))) {
@@ -3021,13 +3219,17 @@ static NSAttributedString *attributedStringFromMarkdown(
                 1
             );
         }
-        if (paragraphStyle && content.length) {
-            [content addAttribute:kTTStyleAttribute
-                            value:paragraphStyle
-                            range:NSMakeRange(0, content.length)];
+        NSMutableAttributedString *stored = [markdownStoredText(content) mutableCopy];
+        if (intents.firstObject.intentKind == NSPresentationIntentKindThematicBreak) {
+            // Where Notes has no native divider, the parser's own line of text stays.
+            NSAttributedString *divider = attachmentGlyphAttributedString(newDividerInlineAttachment(note));
+            [stored setAttributedString:divider ?: stored];
+        }
+        if (paragraphStyle) {
+            [stored addAttribute:kTTStyleAttribute value:paragraphStyle range:NSMakeRange(0, stored.length)];
         }
         startParagraph(block);
-        [rebuilt appendAttributedString:markdownStoredText(content)];
+        [rebuilt appendAttributedString:stored];
         previousParagraphStyle = paragraphStyle;
         above = block;
     }
@@ -12798,8 +13000,8 @@ static NSString * const kPendingNoteLinkAttribute = @"NotesCTLPendingNoteLink";
 static BOOL gComposeNoteLinkRunsAllowed = NO;
 
 // Build an inline-styled attributed string for a text block: either `runs` (an
-// array of {text, bold?, italic?, underline?, strikethrough?, highlight?, color?,
-// link?} or {noteLink}) or a plain `text` string. Bold/italic use TTHints,
+// array of {text, bold?, italic?, underline?, strikethrough?, superscript?,
+// highlight?, color?, link?} or {noteLink}) or a plain `text` string. Bold/italic use TTHints,
 // named highlights use TTEmphasis, and the remaining styles use their native
 // ICTT attributes.
 static NSAttributedString *inlineAttributedForBlock(NSString *plainText, NSArray *runs, NSMutableArray<NSString *> *warnings) {
@@ -12860,6 +13062,9 @@ static NSAttributedString *inlineAttributedForBlock(NSString *plainText, NSArray
             }
             if ([run[@"strikethrough"] respondsToSelector:@selector(boolValue)] && [run[@"strikethrough"] boolValue]) {
                 attrs[kTTStrikethroughAttribute] = @YES;
+            }
+            if ([run[@"superscript"] isKindOfClass:[NSNumber class]]) {
+                attrs[kTTSuperscriptAttribute] = @([run[@"superscript"] integerValue] < 0 ? -1 : 1);
             }
             id linkValue = run[@"link"];
             if ([linkValue isKindOfClass:[NSString class]] && [(NSString *)linkValue length]) {
@@ -12965,7 +13170,7 @@ static void extendParagraphStylesOverTerminators(NSMutableAttributedString *stri
 
 // Build one or more styled paragraphs (joined by "\n") for a list-like block.
 // Each item becomes its own paragraph carrying `style` (and a per-item ICTTTodo
-// for checklists / an optional block-quote level).
+// for checklists / an optional block-quote level), indented by its own `indent`.
 static NSAttributedString *styledParagraphsForItems(NSArray<NSDictionary *> *items,
                                                     NSUInteger style,
                                                     NSArray<NSNumber *> *checkedStates,
@@ -12996,6 +13201,14 @@ static NSAttributedString *styledParagraphsForItems(NSArray<NSDictionary *> *ite
         id paragraphStyle = newParagraphStyle(style, todo);
         if (paragraphStyle && blockQuoteLevel > 0 && NCResponds(paragraphStyle, @selector(setBlockQuoteLevel:))) {
             NCInstanceVoidNSUInteger(paragraphStyle, @selector(setBlockQuoteLevel:), (NSUInteger)blockQuoteLevel);
+        }
+        if ([item[@"indent"] isKindOfClass:[NSNumber class]] && NCResponds(paragraphStyle, @selector(setIndent:))) {
+            NCInstanceVoidNSUInteger(paragraphStyle, @selector(setIndent:), MIN([item[@"indent"] unsignedIntegerValue], 16u));
+        }
+        if (index == 0 && [item[@"start"] isKindOfClass:[NSNumber class]] &&
+            NCResponds(paragraphStyle, @selector(setStartingItemNumber:))) {
+            // Notes takes the number a list starts at from its first item.
+            NCInstanceVoidNSUInteger(paragraphStyle, @selector(setStartingItemNumber:), [item[@"start"] unsignedIntegerValue]);
         }
         if (paragraphStyle && range.length > 0) {
             [out addAttribute:kTTStyleAttribute value:paragraphStyle range:range];
@@ -13039,7 +13252,12 @@ static NSAttributedString *attributedForTextBlock(NSString *type, NSDictionary *
         return styledParagraphsForItems(composeItemsFromBlock(block), kTTStyleDashed, @[], 0, warnings);
     }
     if ([type isEqualToString:@"numbered"]) {
-        return styledParagraphsForItems(composeItemsFromBlock(block), kTTStyleNumbered, @[], 0, warnings);
+        NSMutableArray<NSDictionary *> *items = [composeItemsFromBlock(block) mutableCopy];
+        if (items.count && block[@"start"]) {
+            items[0] = [items[0] mutableCopy];
+            [(NSMutableDictionary *)items[0] setValue:block[@"start"] forKey:@"start"];
+        }
+        return styledParagraphsForItems(items, kTTStyleNumbered, @[], 0, warnings);
     }
     if ([type isEqualToString:@"checklist"]) {
         NSArray<NSDictionary *> *items = composeItemsFromBlock(block);

@@ -151,16 +151,18 @@ function blockClass(block: Block, checked?: boolean) {
   return classes.join(" ");
 }
 
-// Numbered lists count consecutive numbered blocks at the same indent. Another
-// list style at the same depth restarts the count; plain paragraphs end the list.
+// Numbered lists count consecutive numbered blocks at the same indent, from the
+// first one's own start number. Another list style at the same depth restarts the
+// count; plain paragraphs and empty lines end the list.
 export function listNumbers(blocks: Block[]) {
   const numbers = new Map<number, number>();
   let counters: number[] = [];
   blocks.forEach((block, index) => {
     const indent = block.indent || 0;
+    if ((block.lineBreaksBefore ?? 1) > 1) counters = [];
     if (block.style === "numbered") {
       counters = counters.slice(0, indent + 1);
-      counters[indent] = (counters[indent] || 0) + 1;
+      counters[indent] = counters[indent] ? counters[indent] + 1 : block.listStart || 1;
       numbers.set(index, counters[indent]);
     } else if (["bulleted", "dashed", "checklist"].includes(block.style)) {
       counters = counters.slice(0, indent);
@@ -211,23 +213,24 @@ function renderRuns(block: Block, attachments: Map<string, Attachment>, note: No
   });
 }
 
-function RunText({ run, actions }: { run: Run; actions: ReaderActions }) {
+/** One run of formatted text. Without `actions`, as in a preview, its link only looks like one. */
+export function RunText({ run, actions }: { run: Run; actions?: ReaderActions }) {
   let node: ReactNode = run.text;
   if (run.monospaced) node = <code>{node}</code>;
   if (run.bold) node = <strong>{node}</strong>;
   if (run.italic) node = <em>{node}</em>;
   if (run.underlined) node = <u>{node}</u>;
   if (run.strikethrough) node = <s>{node}</s>;
-  if (run.superscript) node = <sup>{node}</sup>;
-  if (run.subscript) node = <sub>{node}</sub>;
+  if (run.superscript) node = run.superscript < 0 ? <sub>{node}</sub> : <sup>{node}</sup>;
   const style: React.CSSProperties = {};
   if (run.color) style.color = run.color;
   if (run.highlight) return <mark className={`hl-${run.highlight.toLowerCase()}`} style={style}>{link(run, node, actions)}</mark>;
   return run.color ? <span style={style}>{link(run, node, actions)}</span> : <>{link(run, node, actions)}</>;
 }
 
-function link(run: Run, node: ReactNode, actions: ReaderActions) {
+function link(run: Run, node: ReactNode, actions?: ReaderActions) {
   if (!run.link) return node;
+  if (!actions) return <a>{node}</a>;
   const target = noteIdentifierFromLink(run.link);
   return (
     <a

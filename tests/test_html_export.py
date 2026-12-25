@@ -317,6 +317,21 @@ def test_nested_list_items_render_as_nested_lists():
     ) in html_out
 
 
+def test_blank_lines_and_list_starts_are_kept():
+    def line(style, text, breaks, **extra):
+        return {"style": style, "text": text, "runs": [{"text": text}], "lineBreaksBefore": breaks, **extra}
+
+    html_out = render_note_html(_rich_note(blocks=[
+        line("body", "One", 0),
+        line("body", "Two", 3),
+        line("numbered", "four", 2, listStart=4),
+        line("numbered", "one", 2),
+    ]))
+    assert html_out.count('<p class="blank-line">') == 1  # the first blank line is the paragraph's own space
+    assert '<ol class="note-list" start="4"><li>four</li></ol>' in html_out
+    assert '<ol class="note-list"><li>one</li></ol>' in html_out
+
+
 def test_a_soft_line_break_stays_inside_its_list_item():
     runs = [{"text": "Milk"}, {"text": "\n"}, {"text": "whole"}]
     note = _rich_note(blocks=[{"style": "checklist", "text": "Milk\nwhole", "checked": False, "runs": runs}])

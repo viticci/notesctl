@@ -523,6 +523,28 @@ def test_checklist_items_with_parallel_checked():
     ]
 
 
+def test_lists_take_a_start_levels_and_raised_text():
+    items = [{"text": "four"}, {"text": "deep", "indent": 1}, {"runs": [{"text": "2", "superscript": 1}]}]
+    request = parse(blocks=json.dumps([{"type": "numbered", "start": 4, "items": items}]), title="T")
+    assert request["blocks"][0]["start"] == 4
+    assert request["blocks"][0]["items"][1]["indent"] == 1
+
+
+@pytest.mark.parametrize(
+    ("block", "message"),
+    [
+        ({"type": "numbered", "start": 0, "items": ["a"]}, "'start' must be a whole number"),
+        ({"type": "numbered", "start": True, "items": ["a"]}, "'start' must be a whole number"),
+        ({"type": "bulleted", "start": 2, "items": ["a"]}, "only a numbered list takes 'start'"),
+        ({"type": "bulleted", "items": [{"text": "a", "indent": 17}]}, "'indent' must be a whole number"),
+        ({"type": "body", "runs": [{"text": "a", "superscript": 2}]}, "superscript must be 1"),
+    ],
+)
+def test_list_start_levels_and_raised_text_are_checked(block, message):
+    with pytest.raises(ValueError, match=message):
+        parse(blocks=json.dumps([block]), title="T")
+
+
 def test_checklist_object_items_default_unchecked():
     blocks = json.dumps(
         [{"type": "checklist", "items": [{"text": "a", "checked": True}, {"text": "b"}]}]

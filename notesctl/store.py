@@ -17,6 +17,7 @@ from typing import Any, Iterable
 from .notes_proto import (
     ATTACHMENT_CHAR,
     INLINE_TOKEN_UTI_PREFIX,
+    TABLE_UTI,
     DecodedNote,
     decode_note,
     html_rewrite_losses,
@@ -24,6 +25,7 @@ from .notes_proto import (
 from .protobuf_text import DecodedNoteData, decode_note_data
 from .runtime import resolve_store_path
 from .search_query import ATTACHMENT_KIND_FACETS, NoteView, parse_query
+from .table_decode import decode_table, table_to_markdown
 from .word_count import count_words
 
 
@@ -1728,10 +1730,18 @@ class NotesStore:
                 if entry.get("uti") == NOTE_LINK_UTI
             ),
         )
+        attachments = self._note_attachments(int(rows[0]["Z_PK"]))
         decoded = decode_note(
             rows[0]["note_data"],
             token_labels=token_labels,
             token_links=_inline_token_links(token_metadata),
+            tables={
+                str(item["identifier"]).casefold(): table_to_markdown(
+                    decode_table(self.attachment_mergeable_data(item["id"])) or {}
+                )
+                for item in attachments
+                if item.get("uti") == TABLE_UTI and item.get("identifier")
+            },
         )
         note = self._note_from_row(
             rows[0], include_body=True,
@@ -1752,7 +1762,7 @@ class NotesStore:
         note["links"] = self.note_links(note["id"], decoded=decoded)
         note["markdown"] = decoded.markdown
         note["tags"] = self.note_tags(note["id"])
-        note["attachments"] = self._note_attachments(note["id"])
+        note["attachments"] = attachments
         # Derived from data this call already decoded and fetched: free here,
         # and the reason these fields live on `show`/get_note rather than on
         # list rows, which never decode a body.

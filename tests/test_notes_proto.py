@@ -448,7 +448,7 @@ def test_decode_paragraph_indent():
     runs = [build_attribute_run(len(text), style_type=100, indent=2)]
     note = decode_note(_gz(build_note_store_proto(text, runs)))
     assert note.blocks[0]["indent"] == 2
-    assert note.markdown.startswith("    - nested")
+    assert note.markdown == "  - nested"  # four spaces with no item above would make it code
 
 
 def test_indented_body_paragraph_does_not_render_as_code():
@@ -664,6 +664,34 @@ def test_markdown_blank_line_between_paragraphs():
     text = "First para\n\nSecond para"
     note = decode_note(_gz(build_note_store_proto(text, [])))
     assert note.markdown == "First para\n\nSecond para"
+
+
+@pytest.mark.parametrize(
+    ("text", "markdown"),
+    [
+        ("Alpha\n\n\nBeta", "Alpha\n\n\nBeta"),
+        ("Alpha\nBeta", "Alpha\n\nBeta"),  # Markdown would join them into one paragraph
+        ("Alpha\n  \nBeta", "Alpha\n\nBeta"),  # a line of spaces
+        ("Alpha\n\n- one\n- two\n\n\nBeta", "Alpha\n\n- one\n- two\n\n\nBeta"),
+        ("Alpha\n- one\n- two\nBeta", "Alpha\n- one\n- two\n\nBeta"),
+    ],
+)
+def test_markdown_keeps_the_blank_lines_in_the_note(text, markdown):
+    # A line that starts with "- " here is a bulleted paragraph in the note.
+    lines = text.splitlines(keepends=True)
+    runs = [
+        build_attribute_run(len(line.removeprefix("- ")), style_type=100 if line.startswith("- ") else None)
+        for line in lines
+    ]
+    stored = "".join(line.removeprefix("- ") for line in lines)
+    assert decode_note(_gz(build_note_store_proto(stored, runs))).markdown == markdown
+
+
+def test_empty_styled_lines_do_not_inflate_the_next_line_break_count():
+    # Blank lines inside code share one run with the code around them.
+    text = "a\n\n\nb"
+    note = decode_note(_gz(build_note_store_proto(text, [build_attribute_run(len(text), style_type=4)])))
+    assert [(block["text"], block["lineBreaksBefore"]) for block in note.blocks] == [("a", 0), ("", 1), ("", 1), ("b", 1)]
 
 
 def test_markdown_blank_line_after_heading_before_body():
@@ -953,3 +981,65 @@ def test_nan_colour_is_ignored_instead_of_hiding_the_note():
 
     assert note.text == "hello"
     assert not note.decode_failed
+
+
+def _lines(*lines: tuple) -> list[dict]:
+    """Blocks from (style, text, extras...); a blank string is a blank line."""
+    blocks, breaks = [], 0
+    for line in lines:
+        style, text, extra = line if len(line) == 3 else (*line, {})
+        if style == "blank":
+            breaks += 1
+            continue
+        blocks.append(_body_block(text, style=style, lineBreaksBefore=breaks if blocks else 0, **extra))
+        breaks = 1
+    return blocks
+
+
+BLANK = ("blank", "")
+
+
+@pytest.mark.parametrize(
+    ("lines", "markdown"),
+    [
+        # Markdown joins two lists of one kind unless the marker changes.
+        ([("bulleted", "a"), BLANK, ("bulleted", "b"), BLANK, ("bulleted", "c")], "- a\n\n* b\n\n- c"),
+        ([("numbered", "a"), ("numbered", "b"), BLANK, ("numbered", "c")], "1. a\n2. b\n\n1) c"),
+        ([("numbered", "a", {"listStart": 4}), ("numbered", "b")], "4. a\n5. b"),
+        # Levels skipped by the note stay lists: four spaces would be code.
+        ([("body", "x"), ("bulleted", "deep", {"indent": 2})], "x\n  - deep"),
+        ([("bulleted", "  a"), ("bulleted", "b", {"indent": 1})], "- a\n  - b"),
+        # A quote with a blank line inside stays one quote.
+        (
+            [("body", "q", {"blockQuote": True}), BLANK, ("body", "r", {"blockQuote": True, "quoteContinues": True})],
+            "> q\n>\n> r",
+        ),
+        ([("body", "x"), ("heading", ""), ("body", "y")], "x\n\ny"),
+        ([("body", "\tx"), ("body", "      y")], "  x\n\n  y"),
+        ([("body", "x"), BLANK, ("body", "\u2e3b"), ("body", "y")], "x\n\n---\n\ny"),
+    ],
+)
+def test_markdown_keeps_lists_quotes_and_indents(lines, markdown):
+    assert notes_proto._render_markdown_blocks(_lines(*lines)) == markdown
+
+
+@pytest.mark.parametrize(
+    ("runs", "markdown"),
+    [
+        ([("Note:", "bold"), ("text", "")], "**Note**:text"),
+        ([("Note:", "bold"), (" text", "")], "**Note:** text"),
+        ([("so", ""), (", yes", "bold")], "so, **yes**"),
+        # Formats that touch share the marks they have in common.
+        ([("now ", "bold"), ("$5", "bold strikethrough"), (", $3", "bold")], "**now** **~~$5~~, $3**"),
+        ([("1", "bold"), ("st", "bold superscript"), (" place", "")], "**1<sup>st</sup>** place"),
+        ([("a", "bold"), ("b", "bold color")], "**ab**"),
+        # Marks next to a letter go around the words, tags around the marks.
+        ([("un", ""), ("real", "bold underlined")], "un<u>**real**</u>"),
+        ([("x ", ""), ("real", "bold underlined")], "x **<u>real</u>**"),
+    ],
+)
+def test_inline_marks_still_work_next_to_letters_and_each_other(runs, markdown):
+    values = {"superscript": 1, "color": "#FF0000"}
+    formatted = [{"text": text, **{name: values.get(name, True) for name in names.split()}} for text, names in runs]
+    block = _body_block("".join(text for text, _names in runs), runs=formatted)
+    assert notes_proto._render_markdown_blocks([block]) == markdown

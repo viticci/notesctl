@@ -185,6 +185,7 @@ EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
             "folder",
             "limit",
             "no_embed_assets",
+            "no_header",
             "note_id",
             "output",
             "template",

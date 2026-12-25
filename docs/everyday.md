@@ -98,7 +98,10 @@ notesctl export --note <id-or-uuid> --template standard-markdown --output note.m
 ```
 
 Without `--export-format` or a template, the export is JSON. An export is a
-readable copy, not a backup or a format you can edit and import back. A folder
+readable copy, not a backup. Markdown keeps a note's text, lists, tables, and
+most formatting when you import it again with `--private`; add `--no-header` to
+leave out the ID, folder, and date lines. Attachments, text color, and highlight
+colors don't come back. A folder
 export is one document: `import-markdown` never splits it back into separate
 notes.
 
@@ -178,7 +181,12 @@ note or appends to an existing one:
   or the first title match with `--append-title` plus `--unguarded`. Private
   append takes the exact note UUID.
 - Every blank line stays, except inside a list, where it would restart the
-  numbering. Create also puts one under the title.
+  numbering. Create also puts one under the title. Another marker (`*` after
+  `-`, `1)` after `1.`) starts another list.
+- Private import reads `<u>`, `<sup>`, `<sub>`, and `==highlight==`, the marks
+  that export writes, and keeps a numbered list's first number. Notes.app can
+  keep only the underline, so public import leaves the rest out and says so in
+  `warnings`.
 - Fenced code blocks stay literal. Public import turns each one into a single
   preformatted block and never reads its lines as headings, lists, or
   emphasis. An image (`![alt](url)`) becomes a link labeled with its alt

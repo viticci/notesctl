@@ -514,8 +514,8 @@ function App() {
   const reviewAppend = async (markdown: string, position: "append" | "prepend") => {
     if (!note) return;
     const target = note;
-    const blocks = markdownToBlocks(markdown);
     const preserve = !editable(target);
+    const blocks = markdownToBlocks(markdown, { tables: !preserve });
     const calls = addContentCalls(target, blocks, position, preserve);
     setBusy(true);
     try {
@@ -933,7 +933,7 @@ function App() {
                 transcribe,
               }}
             />
-            {!note.isLocked && view.kind !== "deleted" && <AppendBox key={note.identifier} busy={busy} onReview={reviewAppend} />}
+            {!note.isLocked && view.kind !== "deleted" && <AppendBox key={note.identifier} busy={busy} tables={editable(note)} onReview={reviewAppend} />}
           </>
         ) : current && !detailError ? (
           <div className="page skeleton" aria-busy>

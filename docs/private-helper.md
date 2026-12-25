@@ -1102,9 +1102,11 @@ result; `done` is what was requested.
 
 The helper parses Markdown with Foundation and maps it to Notes styles: `#` →
 Title (0), `##` → Heading (1), `###`–`######` → Subheading (2), code blocks →
-Monospaced (4), bulleted (100), numbered (102), checklist (103), and block
-quotes, plus bold, italic, underline, strikethrough, and links. This is the
-inverse of Markdown export. A body `#` keeps the Title style but still sits
+Monospaced (4), bulleted (100), numbered (102) with its first number, checklist
+(103), block quotes, tables, and `---` → a native divider, plus bold, italic,
+strikethrough, and links. It also reads the marks Markdown export writes: `<u>`,
+`<sup>`, `<sub>`, and `==highlight==` (purple, because the mark has no color).
+This is the inverse of Markdown export. A body `#` keeps the Title style but still sits
 below the note's real title.
 
 - A new note already has its title as the first paragraph, so the title form
@@ -1167,7 +1169,7 @@ presence, even `false`.
 | `code` / `monospaced` | Monospaced (4) | `{text}` or `{runs}` |
 | `bulleted` | Bulleted (100) | `{items:[Item]}` or `{text}` |
 | `dashed` | Dashed (101) | `{items}` or `{text}` |
-| `numbered` | Numbered (102) | `{items}` or `{text}` |
+| `numbered` | Numbered (102) | `{items, start?}` or `{text, start?}`. `start` is the first number, from 1 |
 | `checklist` | Checklist (103) with an `ICTTTodo` per item | `{items:[{text,checked?}\|str], checked?:[bool]}` |
 | `divider` | none | Notes' native divider line (a `com.apple.notes.inlinetextattachment.dividerline` inline attachment). Where NotesShared has no divider factory, as on macOS 26, a blank line and a warning. |
 
@@ -1179,8 +1181,9 @@ Attachment blocks:
 | `attachment` | `{file, filename?}` or `{pasteboard:true, filename?, uti?}` | File or pasteboard attachment |
 | `table` | `{rows:[[cell,…],…]}` | Native table filled like `add_table`; the CLI requires `rows`, and `rows:[]` asks for an empty table |
 
-`Item` is a string or `{text, runs?}`. `Run` is
-`{text, bold?, italic?, underline?, strikethrough?, highlight?, color?, link?}`.
+`Item` is a string or `{text, runs?, indent?}`, with `indent` from 0 to 16.
+`Run` is `{text, bold?, italic?, underline?, strikethrough?, superscript?,
+highlight?, color?, link?}`. `superscript` is `1` (raised) or `-1` (lowered),
 `color` is `"#RRGGBB"`, and `highlight` is one of `Purple`, `Pink`, `Orange`,
 `Mint`, or `Blue`.
 

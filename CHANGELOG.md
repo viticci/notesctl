@@ -2,6 +2,29 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## Unreleased
+
+### Markdown export
+
+- Every blank line in a note stays, also in exports that use a template. Export turned several in a row into one and dropped the one before a list.
+- Tables are written as Markdown tables without a template too. They showed as `[attachment]`.
+- A numbered list that starts at 4 starts at 4, two lists separated by a blank line stay two lists (the second uses `*` or `1)`), and a list nested deeper than its first row stays a list.
+- A quote with a blank line in it stays one quote, an empty heading is a blank line instead of a stray `##`, a line of `⸻` is `---`, and text that starts with a tab or four spaces is no longer code.
+- Bold, italic, and other marks work next to letters and each other: `**Note**:text` instead of `**Note:**text`, which Markdown shows with its stars.
+- `export --no-header` leaves out the ID, folder, and date lines, for a file you want to import again.
+
+### Markdown import
+
+- Private import, which the ChatGPT workspace uses for new notes, reads the marks export writes (`<u>`, `<sup>`, `<sub>`, and `==highlight==`), turns `---` into Notes' own divider, keeps a numbered list's first number, and keeps formatting inside links (`[**New** post](…)` lost its bold).
+- Public import reads `<u>`, starts another list when the marker changes, and says in `warnings` what Notes.app can't keep.
+- Adding Markdown to a note in the ChatGPT workspace keeps bold, links, nested lists, and heading levels, and the preview shows them. They arrived as plain text with their marks. Tables work too, except in a note that holds files or images, where they stay text.
+
+### Also
+
+- `compose` takes `indent` on list items, `start` on numbered lists, and `superscript` on runs.
+- HTML export keeps extra blank lines and a numbered list's first number.
+- The ChatGPT workspace shows lowered text as lowered. It showed it as raised.
+
 ## 1.0.1
 
 - New notes keep their blank lines. Markdown import, including the ChatGPT workspace's, dropped every one, and Notes adds no space of its own, so headings and paragraphs came out packed together. The one exception is a blank line inside a list, which goes because it would restart the numbering.

@@ -411,6 +411,29 @@ indented code block. List nesting is unchanged. A line break inside a paragraph
 or list item (Shift-Return in Notes) is a Markdown hard break: two spaces, then
 a newline. In a title or heading it is a space.
 
+Blank lines in the note stay, also in an export with a template, and a line of
+spaces counts as one. Where Markdown needs a blank line that the note doesn't
+have, such as between two paragraphs, export adds it. The added line can't be
+told from a real one, so importing the file again keeps it.
+
+What the note holds and Markdown has no plain way to say is written like this:
+
+| In the note | In Markdown |
+| --- | --- |
+| Underline, superscript, subscript, highlight | `<u>`, `<sup>`, `<sub>`, and `==text==`. The highlight's color is lost |
+| A numbered list that starts at 4 | `4.`, `5.`, and so on |
+| Two lists of one kind with a blank line between them | The second list uses `*` or `1)`, because Markdown joins lists with the same marker |
+| A divider, or a line that holds only `⸻` | `---` |
+| A table | A Markdown table (`show --markdown`, and export without a template). Formatting and links inside cells are lost |
+
+Formatting that starts or ends inside a word moves past punctuation at its edge
+(`**Note**:text`), because Markdown would not read it otherwise. Text color and
+the difference between dashed and bulleted lists are lost.
+
+In `show --json` and JSON export, a numbered block whose list starts above 1 has
+`listStart`, and a quoted block has `quoteContinues: true` when the blank lines
+above it are inside the same quote.
+
 ### Attachments
 
 - Attachment rows have three path fields: `paths` (every file NotesCTL found on
@@ -530,6 +553,9 @@ the calling process. See [notesctl-transcribe](transcribe-helper.md).
 - `--export-format markdown` prints Markdown; with `--json` it is wrapped as
   `{format,count,markdown}`. With `--output`, the file is written and `--json`
   returns `{format,count,output}`.
+- `--no-header` leaves out the ID, folder, and date lines that Markdown export
+  puts under each title. Use it for a file you mean to import again; otherwise
+  those lines become text in the new note.
 - A folder Markdown or HTML export is one document holding several notes. Its
   `---` or template separators are presentation, not note boundaries:
   `import-markdown` imports the whole file as one note.
@@ -935,7 +961,8 @@ again.
   Append keeps the whole Markdown, including a leading heading.
 - Every blank line in the Markdown becomes a blank line in the note, and create
   puts one under the title. The exception is a blank line inside a list, which
-  would restart its numbering.
+  would restart its numbering. As in CommonMark, another marker (`*` after `-`,
+  `1)` after `1.`) starts another list, so a blank line there stays.
 - The whole file becomes one note. `---` and template separators in a folder
   export are never treated as note boundaries.
 - **Public route.** Markdown becomes a small HTML subset (headings, bold,
@@ -954,11 +981,16 @@ again.
   Append requires `--private --append-to <note-uuid>` (no title lookup) and
   returns `status: "updated"`, `created: false`. Heading levels mirror Markdown
   export: `#` in the body becomes Title style, `##` becomes Heading, and `###`
-  through `######` become Subheading. Appended content starts in its own
+  through `######` become Subheading. `---` becomes a divider, and a numbered
+  list keeps its first number. `<u>`, `<sup>`, `<sub>`, and `==text==` become
+  formatting; a highlight is purple, because the marks have no color. `==`
+  opens before a word and closes after one, so `a == b` and `a==1 or b==2` stay
+  text. Appended content starts in its own
   paragraph. `--append-title` is public-only and rejected with `--private`.
 - **What Notes can't hold.** `warnings` in the result names it: images (each
   becomes its description, as a link when the address allows it), table column
-  alignment, and, on the public route, native checklists. `--private` also
+  alignment, and, on the public route, native checklists, highlights,
+  superscript, subscript, and a list's first number. `--private` also
   leaves out empty rows at the end of a table, without a warning.
 
 ### Sync commands
@@ -1317,8 +1349,10 @@ the [validated compose example](../examples/compose.json).
 - Block types: `title`, `heading`, `subheading`, `body`/`paragraph`,
   `bulleted`, `dashed`, `numbered`, `checklist`, `quote`, `code`/`monospaced`,
   `divider`, `link`, `attachment`, and `table`. Runs support bold, italic,
-  underline, strikethrough, named highlights, `#RRGGBB` color, and links;
-  formatting flags must be JSON booleans. A divider is Notes' native divider
+  underline, strikethrough, named highlights, `#RRGGBB` color, links, and
+  `superscript` (`1` raises text, `-1` lowers it); the other formatting flags
+  must be JSON booleans. A list item takes `indent` (`0` to `16`) for a nested
+  row, and a `numbered` block takes `start` for its first number. A divider is Notes' native divider
   line; only when that private factory is missing does NotesCTL use a blank
   line and warn.
 - `compose` writes exactly the blocks you give it, and Notes adds no space

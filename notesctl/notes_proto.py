@@ -11,8 +11,10 @@ import re
 import struct
 import unicodedata
 import zlib
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from itertools import groupby
+from typing import Any, NamedTuple
 
 # Hard ceiling on decompressed note payload size to defend against zip bombs.
 # Apple Notes bodies are text; even very large notes are well under this.
@@ -37,6 +39,9 @@ UUID_RE = re.compile(
 )
 INLINE_TOKEN_UTI_PREFIX = "com.apple.notes.inlinetextattachment."
 DIVIDER_UTI = "com.apple.notes.inlinetextattachment.dividerline"
+# What Markdown import wrote for a divider before it made native ones.
+TYPED_DIVIDER = "\u2e3b"
+TABLE_UTI = "com.apple.notes.table"
 # A scan or photo gallery: a container with no file of its own, only child images.
 GALLERY_UTI = "com.apple.notes.gallery"
 
@@ -67,6 +72,7 @@ ALIGNMENT_NAMES = {
 }
 
 LIST_STYLES = frozenset({"bulleted", "dashed", "numbered", "checklist"})
+HEADING_STYLES = frozenset({"title", "heading", "subheading"})
 
 
 def bounded_paragraph_indent(value: object) -> int:
@@ -88,6 +94,7 @@ class ParsedAttributeRun:
     alignment: str = "left"
     indent: int = 0
     block_quote: bool = False
+    list_start: int = 0
     bold: bool = False
     italic: bool = False
     underlined: bool = False
@@ -339,12 +346,13 @@ def _color_from_blob(blob: bytes) -> str | dict | None:
     }
 
 
-def _parse_paragraph_style(blob: bytes) -> tuple[int | None, bool | None, str, int, bool, bytes | None]:
+def _parse_paragraph_style(blob: bytes) -> tuple[int | None, bool | None, str, int, bool, int, bytes | None]:
     fields = parse_fields(blob)
     style_type = _first_varint(fields, 1)
     alignment_value = _first_varint(fields, 2)
     alignment = ALIGNMENT_NAMES.get(alignment_value, "left") if alignment_value is not None else "left"
     indent = bounded_paragraph_indent(_first_varint(fields, 4))
+    list_start = _first_varint(fields, 7) or 0
     block_quote = bool(_first_varint(fields, 8))
     checklist_done: bool | None = None
     checklist_blob = _first_bytes(fields, 5)
@@ -358,7 +366,7 @@ def _parse_paragraph_style(blob: bytes) -> tuple[int | None, bool | None, str, i
     paragraph_uuid = _first_bytes(fields, 9)
     if paragraph_uuid is not None and len(paragraph_uuid) != 16:
         paragraph_uuid = None
-    return style_type, checklist_done, alignment, indent, block_quote, paragraph_uuid
+    return style_type, checklist_done, alignment, indent, block_quote, list_start, paragraph_uuid
 
 
 def _parse_font(blob: bytes) -> tuple[bool, bool, str | None, float | None]:
@@ -391,13 +399,14 @@ def parse_attribute_run(blob: bytes) -> ParsedAttributeRun:
 
     style_blob = _first_bytes(fields, 2)
     if style_blob is not None:
-        style_type, checklist_done, alignment, indent, block_quote, paragraph_uuid = _parse_paragraph_style(style_blob)
+        style_type, checklist_done, alignment, indent, block_quote, list_start, paragraph_uuid = _parse_paragraph_style(style_blob)
         run.has_paragraph_style = True
         run.style_type = style_type
         run.checklist_done = checklist_done
         run.alignment = alignment
         run.indent = indent
         run.block_quote = block_quote
+        run.list_start = list_start
         run.paragraph_uuid = paragraph_uuid
 
     font_blob = _first_bytes(fields, 3)
@@ -680,10 +689,14 @@ def _build_blocks(
     current_alignment = "left"
     current_indent = 0
     current_block_quote = False
+    current_list_start = 0
     current_lines: list[str] = []
     current_runs: list[dict] = []
     current_line_breaks_before = 0
     pending_line_breaks = 0
+    # Whether every blank line since the last block is part of a quote.
+    pending_quoted = True
+    current_quote_continues = False
 
     def flush_line() -> None:
         nonlocal current_lines, current_runs
@@ -700,6 +713,10 @@ def _build_blocks(
             }
             if current_style == "checklist":
                 block["checked"] = bool(current_checked)
+            if current_style == "numbered" and current_list_start > 1:
+                block["listStart"] = current_list_start
+            if current_quote_continues and current_block_quote and blocks[-1]["blockQuote"]:
+                block["quoteContinues"] = True
             if current_runs:
                 block["runs"] = current_runs
             blocks.append(block)
@@ -708,7 +725,7 @@ def _build_blocks(
 
     def _apply_run_state(run: ParsedAttributeRun | None, style: str, checked: bool | None) -> None:
         nonlocal current_style, current_checked, current_styled
-        nonlocal current_alignment, current_indent, current_block_quote
+        nonlocal current_alignment, current_indent, current_block_quote, current_list_start
         styled = bool(run and run.has_paragraph_style)
         if current_lines and (current_styled or not styled):
             # A paragraph keeps the style and paragraph-level properties of its
@@ -730,6 +747,7 @@ def _build_blocks(
             current_alignment = run.alignment
             current_indent = run.indent
             current_block_quote = run.block_quote
+            current_list_start = run.list_start
 
     for segment_text, run in segments:
         style_type = run.style_type if run else None
@@ -745,7 +763,9 @@ def _build_blocks(
             if index > 0:
                 flush_line()
                 _apply_run_state(run, style, checked)
-            if part or index == 0:
+            # An empty paragraph in the middle of a run is a block of its own
+            # when it has a style, such as a blank line inside code.
+            if part or index == 0 or (current_style != "body" and index < len(parts) - 1):
                 _apply_run_state(run, style, checked)
                 if not current_lines:
                     current_line_breaks_before = 0 if not blocks else pending_line_breaks
@@ -755,7 +775,9 @@ def _build_blocks(
                     # content starts. Styled empty paragraphs are emitted and
                     # therefore begin a real block here.
                     if part or current_style != "body":
+                        current_quote_continues = bool(blocks) and pending_line_breaks > 1 and pending_quoted
                         pending_line_breaks = 0
+                        pending_quoted = True
                 current_lines.append(part)
                 if part:
                     run_format = _run_format_dict(run, part)
@@ -769,6 +791,8 @@ def _build_blocks(
             if index < len(parts) - 1:
                 current_lines.append("\n")
                 pending_line_breaks += 1
+                if pending_line_breaks > 1 and not (run and run.block_quote):
+                    pending_quoted = False
 
     if current_lines:
         flush_line()
@@ -801,75 +825,286 @@ def split_edge_whitespace(text: str) -> tuple[str, str, str]:
     return text[:start], core, text[start + len(core) :]
 
 
-def _inline_markdown(text: str, run: ParsedAttributeRun | None) -> str:
-    """Render one run's formatting; links are applied per group of runs."""
-    cleaned = text.replace(ATTACHMENT_CHAR, "[attachment]")
-    if not run:
-        return cleaned
-    lead, result, trail = split_edge_whitespace(cleaned)
-    if not result:
-        return cleaned
+def _is_punctuation(char: str) -> bool:
+    return unicodedata.category(char).startswith("P") or char in "$+<=>^`|~"
 
-    if run.superscript == 1:
-        result = f"<sup>{result}</sup>"
-    elif run.superscript == -1:
-        result = f"<sub>{result}</sub>"
-    if run.highlight:
-        result = f"=={result}=="
-    if run.strikethrough:
-        result = f"~~{result}~~"
-    if run.underlined:
-        result = f"<u>{result}</u>"
-    if run.bold and run.italic:
-        result = f"***{result}***"
-    elif run.bold:
-        result = f"**{result}**"
-    elif run.italic:
-        result = f"*{result}*"
-    return f"{lead}{result}{trail}"
+
+def split_edge_punctuation(text: str, before: str, after: str) -> tuple[str, str, str]:
+    """Split off edge punctuation that would stop an emphasis marker from working.
+
+    CommonMark reads ``**Note:**text`` literally: a marker between punctuation
+    and a letter does not close (or open). ``**Note**:text`` works. ``before``
+    and ``after`` are the characters on each side of ``text``, or empty.
+    """
+    start, end = 0, len(text)
+    if before.isalnum():
+        while start < end and _is_punctuation(text[start]):
+            start += 1
+    if after.isalnum():
+        while end > start and _is_punctuation(text[end - 1]):
+            end -= 1
+    # A space next to the moved punctuation goes with it, for the same reason.
+    space, core, last_space = split_edge_whitespace(text[start:end])
+    return text[:start] + space, core, last_space + text[end:]
+
+
+class FormatLayer(NamedTuple):
+    """One kind of inline formatting, for ``format_runs``."""
+
+    key: Callable[[dict], Any]  # runs with equal keys share one pair of marks; None for no marks
+    wrap: Callable[[dict, str], str]
+    mark: Callable[[dict], str]  # "*", "_", "~", or "=" when CommonMark's emphasis rule applies, else ""
+
+
+def format_runs(runs: list[tuple[dict, str]], layers: list[FormatLayer]) -> str:
+    """Put the marks of each layer, outermost first, around runs of text.
+
+    Runs with no space between them nest, because marks of one kind that touch
+    do not work: "**now ~~$5~~, $3**", not "**now** **~~$5~~****, $3**".
+    """
+    clusters: list[tuple[bool, list[tuple[dict, str]]]] = []
+    for run, text in runs:
+        formatted = any(layer.key(run) is not None for layer in layers)
+        touches = clusters and not clusters[-1][1][-1][1][-1:].isspace() and not text[:1].isspace()
+        if touches and clusters[-1][0] and formatted:
+            clusters[-1][1].append((run, text))
+        elif text:
+            clusters.append((formatted, [(run, text)]))
+    parts: list[str] = []
+    for index, (formatted, cluster) in enumerate(clusters):
+        if not formatted:
+            parts.append(cluster[0][1])
+            continue
+        left = clusters[index - 1][1][-1][1][-1:] if index else ""
+        right = clusters[index + 1][1][0][1][:1] if index + 1 < len(clusters) else ""
+        # Marks wrap only the words: CommonMark reads "**Deadline: **" literally.
+        lead, trail = split_edge_whitespace(cluster[0][1])[0], split_edge_whitespace(cluster[-1][1])[2]
+        cluster = _without_edges(cluster, lead, trail)
+        left, right = lead[-1:] or left, trail[:1] or right
+        order = layers
+        in_word = left.isalnum() or right.isalnum()
+        if len(cluster) > 1 or in_word:
+            # Next to a letter, emphasis works only right around the words:
+            # "it's**<u>x</u>**" does not read as bold, "it's<u>**x**</u>" does.
+            order = sorted(layers, key=lambda layer: _nesting_order(layer, cluster, in_word))
+        parts.append(f"{lead}{_nest_formats(cluster, order, left, right)}{trail}")
+    return "".join(parts)
+
+
+def _nesting_order(layer: FormatLayer, runs: list[tuple[dict, str]], in_word: bool) -> tuple[bool, int, int]:
+    """Sort key, outermost first: a format all the runs share (when no letter is
+    next to them), then tags, "==", and emphasis; the longest first in each."""
+    marks = [layer.mark(run) for run, _text in runs if layer.key(run) is not None]
+    shared = len(marks) == len(runs) and not in_word
+    return not shared, 0 if shared else {"": 0, "=": 1}.get(marks[0] if marks else "", 2), -len(marks)
+
+
+def _without_edges(runs: list[tuple[dict, str]], lead: str, trail: str) -> list[tuple[dict, str]]:
+    runs = [*runs]
+    runs[0] = (runs[0][0], runs[0][1].removeprefix(lead))
+    runs[-1] = (runs[-1][0], runs[-1][1].removesuffix(trail))
+    return [(run, text) for run, text in runs if text]
+
+
+def _nest_formats(runs: list[tuple[dict, str]], layers: list[FormatLayer], before: str, after: str) -> str:
+    """Put marks around runs that touch. ``before`` and ``after`` are the letters
+    around them, or empty when a mark or punctuation is there."""
+    if not layers:
+        return "".join(text for _run, text in runs)
+    layer, inner_layers = layers[0], layers[1:]
+
+    def neighbor(item: tuple[dict, str], position: int) -> str:
+        # A tag or "==" is punctuation. Stars can join the next ones, and the
+        # parser Notes import uses looks through "~~" to the letter behind it.
+        outermost = next((other.mark(item[0]) for other in layers if other.key(item[0]) is not None), None)
+        return "" if outermost in {"", "="} else item[1][position]
+
+    groups = [(key, list(group)) for key, group in groupby(runs, key=lambda item: layer.key(item[0]))]
+    parts: list[str] = []
+    for index, (key, group) in enumerate(groups):
+        left = neighbor(groups[index - 1][1][-1], -1) if index else before
+        right = neighbor(groups[index + 1][1][0], 0) if index + 1 < len(groups) else after
+        if key is None:
+            parts.append(_nest_formats(group, inner_layers, left, right))
+            continue
+        first, lead, trail = group[0][0], "", ""
+        if layer.mark(first):
+            lead = split_edge_punctuation(group[0][1], left, "")[0]
+            trail = "" if len(group) == 1 and lead == group[0][1] else split_edge_punctuation(group[-1][1], "", right)[2]
+            group = _without_edges(group, lead, trail)
+        inner = _nest_formats(group, inner_layers, "", "")
+        parts.append(f"{lead}{layer.wrap(first, inner) if inner else ''}{trail}")
+    return "".join(parts)
+
+
+def _markdown_layer(opening: str, closing: str, applies: Callable[[dict], object]) -> FormatLayer:
+    return FormatLayer(
+        key=lambda run: True if applies(run) else None,
+        wrap=lambda _run, text: f"{opening}{text}{closing}",
+        mark=lambda _run: "" if opening[0] == "<" else opening[0],
+    )
+
+
+_MARKDOWN_LAYERS = [
+    _markdown_layer("**", "**", lambda run: run.get("bold")),
+    _markdown_layer("*", "*", lambda run: run.get("italic")),
+    _markdown_layer("<u>", "</u>", lambda run: run.get("underlined")),
+    _markdown_layer("~~", "~~", lambda run: run.get("strikethrough")),
+    _markdown_layer("==", "==", lambda run: run.get("highlight")),
+    _markdown_layer("<sup>", "</sup>", lambda run: run.get("superscript") == 1),
+    _markdown_layer("<sub>", "</sub>", lambda run: run.get("superscript") == -1),
+]
 
 
 def _render_block_inline(block: dict) -> str:
     runs = block.get("runs")
-    if runs:
-        parts: list[str] = []
-        # Consecutive runs that share a link are one link, even when its words
-        # carry different formatting ("[**iOS 26** review](url)").
-        for link, group in groupby(runs, key=lambda run_info: run_info.get("link")):
-            inner = "".join(
-                _inline_markdown(
-                    run_info.get("text", ""),
-                    ParsedAttributeRun(
-                        bold=bool(run_info.get("bold")),
-                        italic=bool(run_info.get("italic")),
-                        underlined=bool(run_info.get("underlined")),
-                        strikethrough=bool(run_info.get("strikethrough")),
-                        highlight=run_info.get("highlight"),
-                        superscript=run_info.get("superscript"),
-                    ),
-                )
-                for run_info in group
-            )
-            lead, core, trail = split_edge_whitespace(inner)
-            parts.append(f"{lead}[{core}]({link}){trail}" if link and core else inner)
-        return "".join(parts)
-    return block.get("text", "")
-
-
-def _indent_prefix(indent: object) -> str:
-    """Indentation for a paragraph, heading, or code fence outside a list.
-
-    Markdown has no paragraph indentation, and four leading spaces start an
-    indented code block, so an indented paragraph keeps one level at most.
-    """
-    return "  " if bounded_paragraph_indent(indent) else ""
+    if not runs:
+        return block.get("text", "")
+    parts: list[str] = []
+    # Consecutive runs that share a link are one link, even when its words
+    # carry different formatting ("[**iOS 26** review](url)").
+    for link, group in groupby(runs, key=lambda run: run.get("link")):
+        items = [(run, run.get("text", "").replace(ATTACHMENT_CHAR, "[attachment]")) for run in group]
+        inner = format_runs(items, _MARKDOWN_LAYERS)
+        lead, core, trail = split_edge_whitespace(inner)
+        parts.append(f"{lead}[{core}]({link}){trail}" if link and core else inner)
+    return "".join(parts)
 
 
 def _is_divider_block(block: dict) -> bool:
-    """A paragraph that is exactly one divider inline-attachment glyph."""
+    """A paragraph that is exactly one divider line, native or typed."""
     runs = block.get("runs") or []
-    remainder = str(block.get("text") or "").replace(ATTACHMENT_CHAR, "").strip()
-    return len(runs) == 1 and runs[0].get("attachmentUti") == DIVIDER_UTI and not remainder
+    text = str(block.get("text") or "").replace(ATTACHMENT_CHAR, "").strip()
+    if text == TYPED_DIVIDER:
+        return str(block.get("type") or block.get("style")) == "body"
+    return len(runs) == 1 and runs[0].get("attachmentUti") == DIVIDER_UTI and not text
+
+
+def _table_identifier(block: dict) -> str | None:
+    """The case-folded identifier of a paragraph's table, when it holds nothing else."""
+    runs = [run for run in block.get("runs") or [] if str(run.get("text") or "").strip()]
+    if len(runs) != 1 or not runs[0].get("attachmentMarker") or runs[0].get("attachmentUti") != TABLE_UTI:
+        return None
+    return str(runs[0].get("attachmentIdentifier") or "").casefold()
+
+
+def is_blank_block(block: dict) -> bool:
+    """A paragraph Notes shows as an empty line, such as spaces or a Heading with no text."""
+    style = str(block.get("type") or block.get("style") or "body")
+    if style != "body" and style not in HEADING_STYLES:
+        return False
+    text = block.get("text")
+    if text is None:
+        text = "".join(str(run.get("text") or "") for run in block.get("runs") or [])
+    return not str(text).strip()
+
+
+def blocks_with_breaks(blocks: list[dict]) -> Iterator[tuple[dict, int, bool]]:
+    """Yield each block that shows something, with the line breaks above it.
+
+    One break starts the next line, and each further one is a blank line. The
+    last value says whether the block goes on with the quote above it. A block
+    without ``lineBreaksBefore`` counts as one break.
+    """
+    breaks, quoted = 0, True
+    previous: dict = {}
+    for block in blocks:
+        own = block.get("lineBreaksBefore")
+        own = own if isinstance(own, int) and not isinstance(own, bool) else 1
+        breaks += own
+        quoted = quoted and bool(block.get("blockQuote")) and (own <= 1 or bool(block.get("quoteContinues")))
+        if is_blank_block(block):
+            continue
+        yield block, breaks, quoted and bool(previous.get("blockQuote"))
+        breaks, quoted, previous = 0, True, block
+
+
+@dataclass
+class _OpenList:
+    column: int
+    width: int
+    number: int
+    numbered: bool
+    alternate: bool
+    ended: bool = False
+
+
+class ListPlace(NamedTuple):
+    number: int
+    column: int
+    # The item starts a list right after one of the same kind. Markdown joins
+    # the two, even across blank lines, unless the second uses another marker
+    # ("*" after "-", "1)" after "1.").
+    alternate: bool
+    # Markdown reads a first item numbered other than 1 as more text of the
+    # paragraph or parent item right above it, so it needs a blank line there.
+    needs_blank: bool
+
+
+class ListLayout:
+    """Numbers, columns, and markers for list items, taken in reading order.
+
+    Notes counts each indent level on its own and starts again after a blank
+    line. A nested item starts at its parent's text column (three spaces under
+    "1. "), which is where CommonMark nests it. An item indented further than
+    that gets two more spaces at most, because four would make it code.
+    """
+
+    def __init__(self) -> None:
+        self._open: dict[int, _OpenList] = {}
+        self._level_above = -1  # of the item right above, or -1 below other text
+
+    def close(self) -> None:
+        """End every list, as any paragraph that is not a list item does."""
+        self._open.clear()
+        self._level_above = -1
+
+    def place(self, block: dict, breaks: int) -> ListPlace:
+        level = bounded_paragraph_indent(block.get("indent"))
+        numbered = block.get("style") == "numbered" or block.get("type") == "numbered"
+        if breaks > 1:
+            for item in self._open.values():
+                item.ended = True
+        self._open = {depth: item for depth, item in self._open.items() if depth <= level}
+        previous = self._open.pop(level, None)
+        parent = max(self._open, default=-1)
+        column = self._open[parent].column + self._open[parent].width if self._open else 0
+        if level > parent + 1:
+            column += 2
+        same_kind = previous is not None and previous.numbered == numbered
+        goes_on = same_kind and not previous.ended
+        start = block.get("listStart")
+        first = start if isinstance(start, int) and 1 <= start <= 999_999_999 else 1  # CommonMark's limit
+        number = previous.number + 1 if goes_on else first
+        alternate = same_kind and previous.alternate != previous.ended
+        width = len(f"{number}. ") if numbered else 2
+        self._open[level] = _OpenList(column, width, number, numbered, alternate)
+        needs_blank = numbered and not goes_on and number != 1 and level > self._level_above
+        self._level_above = level
+        return ListPlace(number, column, alternate, needs_blank)
+
+    def set_width(self, block: dict, width: int) -> None:
+        """Record the width of the marker an item was rendered with."""
+        self._open[bounded_paragraph_indent(block.get("indent"))].width = width
+
+
+def indent_paragraph(text: str, indent: object, *, after_list: bool = False) -> str:
+    """Give a paragraph, heading, or code fence outside a list its indentation.
+
+    Markdown has no paragraph indentation, and four leading columns start a
+    code block, so what the note has, as an indent level or typed spaces, is
+    two spaces at most. Right under a list there is none, or the paragraph
+    would join the last item.
+    """
+    core = text.lstrip(" \t")
+    typed = text[: len(text) - len(core)]
+    level = bounded_paragraph_indent(indent)
+    if after_list:
+        typed, level = "", 0
+    elif len(typed.expandtabs(4)) + (2 if level else 0) > 3:
+        typed = "" if level else "  "
+    prefix = "  " if level else ""
+    return "\n".join(prefix + line if line else line for line in f"{typed}{core}".split("\n"))
 
 
 def _is_code_block(block: object) -> bool:
@@ -887,8 +1122,8 @@ def merge_code_blocks(blocks: list) -> list:
     Notes stores each line of a code block as its own monospaced paragraph, so
     fencing each paragraph would split one block into many. Lines with the same
     indent and quote state are joined with a line feed. A body-style blank line
-    between two code blocks (two line breaks after a non-empty line) keeps them
-    apart. The input blocks are not modified.
+    between two code blocks (two line breaks) keeps them apart. The input
+    blocks are not modified.
     """
     merged: list = []
     previous: dict | None = None
@@ -902,12 +1137,7 @@ def merge_code_blocks(blocks: list) -> list:
             previous is not None
             and bounded_paragraph_indent(previous.get("indent")) == bounded_paragraph_indent(block.get("indent"))
             and bool(previous.get("blockQuote")) == bool(block.get("blockQuote"))
-            and (
-                not isinstance(breaks, int)
-                or breaks <= 1
-                or not previous.get("text")
-                or not block.get("text")
-            )
+            and (not isinstance(breaks, int) or breaks <= 1)
         )
         if continues:
             head = merged[-1]
@@ -932,63 +1162,49 @@ def _starts_with_token_label(block: dict) -> bool:
     return bool(first and first.get("attachmentMarker") and not str(first.get("text") or "").startswith("["))
 
 
-def _block_to_markdown_line(block: dict, number: int = 1, prefix: str | None = None) -> str:
+def _block_to_markdown(block: dict, after_list: bool, place: ListPlace | None, tables: dict[str, str]) -> str:
+    """One block as Markdown, without the blank lines above it."""
     style = block.get("style", "body")
     if _is_divider_block(block):
         return "---"
-    body = _render_block_inline(block)
-    block_quote = block.get("blockQuote", False)
-    if prefix is None:
-        prefix = _indent_prefix(block.get("indent", 0))
-
+    table = tables.get(_table_identifier(block) or "")
+    if table:
+        return table
+    indent = block.get("indent")
     if style == "monospaced":
         # Code is literal: bold markers or a link around an auto-detected URL
         # would show inside the fence as part of the code.
-        runs = block.get("runs")
-        code = "".join(str(run.get("text") or "") for run in runs) if runs else str(block.get("text") or "")
+        code = "".join(str(run.get("text") or "") for run in _code_block_runs(block))
         fence = code_fence(code)
-        return f"{prefix}{fence}\n{code}\n{prefix}{fence}"
+        return indent_paragraph(f"{fence}\n{code}\n{fence}", indent, after_list=after_list)
 
-    # A soft line break is a Markdown hard break at the paragraph's own text
-    # column. A Markdown heading is one line, so there it becomes a space.
-    body = body.strip("\n")
-    if style in ("title", "heading", "subheading"):
-        body = body.replace("\n", " ")
-    marker = len(f"{number}. ") if style == "numbered" else 2 if style in LIST_STYLES else 0
-    body = body.replace("\n", "  \n" + prefix + " " * marker)
-
-    if style == "title":
-        line = f"{prefix}# {body}"
-    elif style == "heading":
-        line = f"{prefix}## {body}"
-    elif style == "subheading":
-        line = f"{prefix}### {body}"
-    elif style == "checklist":
-        mark = "x" if block.get("checked") else " "
-        line = f"{prefix}- [{mark}] {body}"
-    elif style == "bulleted":
-        line = f"{prefix}- {body}"
-    elif style == "dashed":
-        line = f"{prefix}- {body}"
-    elif style == "numbered":
-        line = f"{prefix}{number}. {body}"
-    else:
-        if body.startswith("#") and _starts_with_token_label(block):
-            body = "\\" + body  # a leading hashtag label must not read as a heading
-        line = f"{prefix}{body}" if prefix else body
-
-    if block_quote:
-        quoted_lines = []
-        for part in line.split("\n"):
-            quoted_lines.append(f"> {part}" if part else ">")
-        line = "\n".join(quoted_lines)
-
-    return line
+    body = _render_block_inline(block).strip("\n")
+    if style in HEADING_STYLES:
+        # A Markdown heading is one line, so a soft line break becomes a space.
+        marker = {"title": "#", "heading": "##", "subheading": "###"}[style]
+        return indent_paragraph(f"{marker} {body}".replace("\n", " "), indent, after_list=after_list)
+    body = body.replace("\n", "  \n")  # a soft line break is a hard break in Markdown
+    if place is not None:
+        if style == "numbered":
+            marker = f"{place.number}{')' if place.alternate else '.'}"
+        else:
+            marker = "*" if place.alternate else "-"
+        width = len(marker) + 1
+        if style == "checklist":
+            marker += " [x]" if block.get("checked") else " [ ]"
+        # Spaces before the words would move the column nested items line up with.
+        lines = f"{marker} {body.lstrip(' \t')}".split("\n")
+        return "\n".join(" " * (place.column + width * bool(index)) + line for index, line in enumerate(lines))
+    if body.startswith("#") and _starts_with_token_label(block):
+        body = "\\" + body  # a leading hashtag label must not read as a heading
+    return indent_paragraph(body, indent, after_list=after_list)
 
 
 def _needs_blank_line_between(prev: dict, curr: dict) -> bool:
     prev_style = prev.get("style", "body")
     curr_style = curr.get("style", "body")
+    if _table_identifier(prev) is not None or _table_identifier(curr) is not None:
+        return True
     if prev_style in LIST_STYLES and curr_style == prev_style:
         return False
     if prev_style in LIST_STYLES and curr_style not in LIST_STYLES:
@@ -996,58 +1212,42 @@ def _needs_blank_line_between(prev: dict, curr: dict) -> bool:
         return True
     if prev_style == "body" and curr_style == "body":
         return True
-    if prev_style in ("title", "heading", "subheading") and curr_style == "body":
-        return True
-    if prev_style in ("title", "heading", "subheading") and curr_style in ("title", "heading", "subheading"):
+    if prev_style in HEADING_STYLES and (curr_style == "body" or curr_style in HEADING_STYLES):
         return True
     if prev_style == "monospaced" or curr_style == "monospaced":
         return True
-    if prev_style == "body" and curr_style in ("title", "heading", "subheading"):
+    if prev_style == "body" and curr_style in HEADING_STYLES:
         return True
     return False
 
 
-def _render_markdown_blocks(blocks: list[dict]) -> str:
-    if not blocks:
-        return ""
+def _render_markdown_blocks(blocks: list[dict], tables: dict[str, str] | None = None) -> str:
+    """Render decoded blocks as Markdown, keeping the blank lines between them.
 
+    Two paragraphs with no blank line between them in the note still get one
+    here, because Markdown would join them. ``tables`` maps a table's
+    case-folded attachment identifier to its Markdown.
+    """
     lines: list[str] = []
-    prev_block: dict | None = None
-    # Per list indent level: the latest item's number and marker width. A
-    # nested item numbers within its own level and is indented to its parent's
-    # text column (three spaces under "1. "), which is where CommonMark nests.
-    numbers: list[int] = []
-    widths: list[int] = []
-
-    for block in merge_code_blocks(blocks):
-        if prev_block is not None and _needs_blank_line_between(prev_block, block):
-            if lines and lines[-1] != "":
-                lines.append("")
-
-        style = block.get("style")
-        number = 1
-        prefix = None
-        if style in LIST_STYLES and not _is_divider_block(block):
-            level = bounded_paragraph_indent(block.get("indent"))
-            del numbers[level + 1 :], widths[level + 1 :]
-            while len(numbers) <= level:
-                numbers.append(0)
-                widths.append(2)
-            prefix = " " * sum(widths[:level])
-            numbers[level] = numbers[level] + 1 if style == "numbered" else 0
-            number = numbers[level]
-            widths[level] = len(f"{number}. ") if style == "numbered" else 2
-        else:
-            numbers.clear()
-            widths.clear()
-
-        line = _block_to_markdown_line(block, number, prefix)
-        if line:
-            lines.append(line)
-        else:
-            lines.append("")
-        prev_block = block
-
+    layout = ListLayout()
+    previous: dict | None = None
+    for block, breaks, quote_continues in blocks_with_breaks(merge_code_blocks(blocks)):
+        after_list = previous is not None and previous.get("style") in LIST_STYLES
+        is_list = block.get("style") in LIST_STYLES and not _is_divider_block(block)
+        place = layout.place(block, breaks) if is_list else None
+        if place is None:
+            layout.close()
+        text = _block_to_markdown(block, after_list, place, tables or {})
+        if block.get("blockQuote"):
+            text = "\n".join(f"> {line}" if line else ">" for line in text.split("\n"))
+        if previous is not None:
+            # A heading, divider, or quote is not a paragraph the item could join.
+            separate = previous.get("style") in HEADING_STYLES or previous.get("blockQuote") or _is_divider_block(previous)
+            needed = _needs_blank_line_between(previous, block) or bool(place and place.needs_blank and not separate)
+            blank = max(breaks - 1, needed)
+            lines.extend([">" if quote_continues else ""] * blank)
+        lines.append(text)
+        previous = block
     return "\n".join(lines).strip("\n")
 
 
@@ -1076,6 +1276,7 @@ def decode_note(
     blob: bytes | None,
     token_labels: dict[str, str] | None = None,
     token_links: dict[str, str] | None = None,
+    tables: dict[str, str] | None = None,
 ) -> DecodedNote:
     """Decode a note body.
 
@@ -1084,7 +1285,8 @@ def decode_note(
     hashtag, ``@name`` for a mention, or the target's title for a note-link
     chip. Without it, every attachment glyph renders as ``[attachment]``.
     ``token_links`` maps a labeled link chip's identifier to its address,
-    which becomes the run's ``link``.
+    which becomes the run's ``link``. ``tables`` maps a table's identifier
+    (case-folded) to its Markdown, which replaces the glyph in ``markdown``.
 
     A body that cannot be decoded, or exceeds ``MAX_DECODED_BYTES`` or
     ``MAX_NOTE_LINES``, returns an empty note with ``decode_failed`` set.
@@ -1108,7 +1310,7 @@ def decode_note(
         token_runs = _collect_token_runs(text, runs)
         links = _collect_links(text, runs)
         blocks = _build_blocks(soft_text, runs, token_labels, token_links)
-        markdown = _render_markdown_blocks(blocks)
+        markdown = _render_markdown_blocks(blocks, tables)
 
         return DecodedNote(
             text=text,

@@ -45,7 +45,7 @@ def test_decoded_paragraph_indent_is_capped_before_markdown_expansion():
     note = decode_note(gzip.compress(payload))
 
     assert note.blocks[0]["indent"] == MAX_PARAGRAPH_INDENT
-    assert note.markdown == ("  " * MAX_PARAGRAPH_INDENT) + "- nested"
+    assert note.markdown == "  - nested"  # deeper, with no row above, Markdown reads it as code
 
 
 @pytest.mark.parametrize("value", [-1, None, True, "100", 1.5])
@@ -74,10 +74,9 @@ def test_template_and_html_renderers_cap_external_block_indent():
     markdown = render_template_export(_Store(), [note], template)["markdown"]
     html = render_note_html(note)
 
-    # Outside a list every indent level renders as one: four leading spaces
-    # would start an indented code block.
-    assert "\n\n  Body\n\n" in markdown
-    assert ("  " * MAX_PARAGRAPH_INDENT) + "- Item" in markdown
+    # Outside a list, and for a list's first row, every indent level renders as
+    # one: four leading spaces would start an indented code block.
+    assert "\n\n  Body\n\n  - Item\n" in markdown
     assert html.count(f'margin-left: {MAX_PARAGRAPH_INDENT * 1.5}em') == 2
     assert "100000000" not in markdown
     assert "150000000" not in html

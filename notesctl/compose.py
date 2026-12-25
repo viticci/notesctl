@@ -55,6 +55,8 @@ NOTE_UUID_RE = re.compile(
     r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
 )
 _RUN_FLAGS = ("bold", "italic", "underline", "strikethrough")
+MAX_ITEM_INDENT = 16
+MAX_LIST_START = 999_999_999
 
 
 def parse_compose_input(
@@ -500,10 +502,21 @@ def _normalize_list_block(block: dict, block_type: str, index: int) -> dict:
         raise ValueError(f"block {index} ({block_type}): 'items' must be a list")
     if not items_raw:
         raise ValueError(f"block {index} ({block_type}): 'items' must be non-empty")
-    return {
+    out: dict = {
         "type": block_type,
         "items": [_normalize_item(item, index) for item in items_raw],
     }
+    if block.get("start") is not None:
+        if block_type != "numbered":
+            raise ValueError(f"block {index} ({block_type}): only a numbered list takes 'start'")
+        out["start"] = _whole_number(block["start"], 1, MAX_LIST_START, f"block {index} (numbered): 'start'")
+    return out
+
+
+def _whole_number(value: object, minimum: int, maximum: int, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"{label} must be a whole number from {minimum} to {maximum}")
+    return value
 
 
 def _normalize_checklist_block(block: dict, index: int) -> dict:
@@ -569,6 +582,8 @@ def _normalize_checklist_block(block: dict, index: int) -> dict:
             if runs is not None:
                 entry["runs"] = runs
                 _require_runs_match_text(entry["text"], entry["runs"], label)
+            if item.get("indent") is not None:
+                entry["indent"] = _whole_number(item["indent"], 0, MAX_ITEM_INDENT, f"{label} 'indent'")
             items.append(entry)
         else:
             raise ValueError(
@@ -701,6 +716,8 @@ def _normalize_item(item, index: int) -> dict:
         if runs is not None:
             out["runs"] = runs
             _require_runs_match_text(out["text"], out["runs"], label)
+        if item.get("indent") is not None:
+            out["indent"] = _whole_number(item["indent"], 0, MAX_ITEM_INDENT, f"{label} 'indent'")
         return out
     raise ValueError(f"block {index}: list item must be a string or object")
 
@@ -758,6 +775,11 @@ def normalize_run(run, index: int = 0, *, allow_note_link: bool = False) -> dict
             raise ValueError(f"block {index}: run {flag!r} must be a boolean")
         if run.get(flag):
             out[flag] = True
+    superscript = run.get("superscript")
+    if superscript is not None:
+        if isinstance(superscript, bool) or superscript not in (1, -1):
+            raise ValueError(f"block {index}: run superscript must be 1 (raised) or -1 (lowered)")
+        out["superscript"] = superscript
     highlight = run.get("highlight")
     if highlight is not None:
         if not isinstance(highlight, str) or highlight not in _HIGHLIGHTS:

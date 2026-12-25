@@ -29,13 +29,25 @@ _STRIKE = re.compile(r"~~(.+?)~~")
 # A CommonMark fence: up to three spaces, then three or more backticks or
 # tildes. A backtick fence's info string may not contain a backtick.
 _FENCE_OPEN = re.compile(r"^( {0,3})(`{3,}(?=[^`]*$)|~{3,})")
-_LIST_ITEM = re.compile(r"^(\s*)(?:([-*+])|\d+[.)])\s+(.*)$")
+# The marks Markdown export writes for formats Markdown has no syntax for, as they
+# read after HTML escaping. The rule for "==" is CommonMark's for emphasis: it
+# opens before a word and closes after one, so "a == b" stays text. So does
+# "a==1 and b==2": two marks inside words pair only when no space is between them.
+_UNDERLINE = re.compile(r"&lt;u&gt;((?:(?!&lt;u&gt;).)+?)&lt;/u&gt;")
+_RAISED_OR_LOWERED = re.compile(r"&lt;(su[pb])&gt;((?:(?!&lt;su[pb]&gt;).)+?)&lt;/\1&gt;")
+_HIGHLIGHT = re.compile(
+    r"(?:(?<![\w=])==(?=[^\s=])|(?<=\w)==(?=[\w*_~<])(?=\S+==|(?:(?!==).)+==(?!\w)))"
+    r"((?:(?!==).)+)(?:(?<=[^\s=])==(?![\w=])|(?<=[\w*_~>])==(?=\w))"
+)
+_LIST_ITEM = re.compile(r"^(\s*)(?:([-*+])|(\d+)([.)]))\s+(.*)$")
 _TASK = re.compile(r"^\[( |x|X)\]\s+(.*)$")
 _TABLE_RULE_CELL = re.compile(r":?-+:?")
 
 # The same texts as the private importer in notesctl-private.m.
 IMAGE_WARNING = "Images were not imported; each became its description, linked if the address allows it."
 ALIGNMENT_WARNING = "Table column alignment was not kept."
+FORMAT_WARNING = "Highlights, superscript, and subscript became plain text. Use --private to keep them."
+START_WARNING = "A numbered list that starts at another number starts at 1. Use --private to keep its numbers."
 TASK_WARNING = "Task items became plain rows with \u2610 or \u2611. Use --private for real checklists."
 
 
@@ -76,6 +88,8 @@ def _inline(text: str) -> str:
 
     text = _CODE_OR_LINK.sub(hold, text.replace("\x00", "\ufffd"))
     text = html.escape(text)
+    text = _UNDERLINE.sub(r"<u>\1</u>", text)
+    text = _RAISED_OR_LOWERED.sub(r"\2", _HIGHLIGHT.sub(r"\1", text))
     text = _BOLD.sub(r"<b>\1</b>", text)
     text = _STRIKE.sub(r"<s>\1</s>", text)
     text = _ITALIC.sub(r"<i>\1</i>", text)
@@ -107,6 +121,9 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
     def inline(text: str) -> str:
         if "![" in text and any(match[0].startswith("!") for match in _CODE_OR_LINK.finditer(text)):
             warn(IMAGE_WARNING)
+        prose = html.escape(_CODE_OR_LINK.sub(lambda match: match["label"] or "", text))
+        if _HIGHLIGHT.search(prose) or _RAISED_OR_LOWERED.search(prose):
+            warn(FORMAT_WARNING)
         return _inline(text)
 
     lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -114,7 +131,9 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
         # A final newline ends the last line; it does not start another one.
         lines.pop()
     out: list[str] = []
-    lists: list[tuple[int, str]] = []  # open lists, outermost first: indent, "ul" | "ol"
+    # Open lists, outermost first: indent, "ul" | "ol", and marker. As in
+    # CommonMark, another marker starts another list.
+    lists: list[tuple[int, str, str]] = []
     fence: tuple[str, int, int] | None = None  # marker, length, indent
     code: list[str] = []
 
@@ -129,18 +148,20 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
         while len(lists) > keep:
             out.append(f"</li></{lists.pop()[1]}>")
 
-    def add_item(indent: int, tag: str, content: str) -> None:
+    def add_item(indent: int, tag: str, marker: str, content: str) -> bool:
+        """Add a list row. True when it starts a list."""
         while len(lists) > 1 and indent < lists[-1][0]:
             close_list(len(lists) - 1)
         if lists and indent < lists[-1][0] + 2:  # a sibling, not a nested item
-            if lists[-1][1] == tag:
+            if lists[-1][2] == marker:
                 out.append(f"</li><li>{content}")
-                return
+                return False
             close_list(len(lists) - 1)
         if not lists:
             space()
-        lists.append((indent, tag))
+        lists.append((indent, tag, marker))
         out.append(f"<{tag}><li>{content}")
+        return True
 
     def close_code() -> None:
         # <br> rather than raw newlines, so the line breaks survive however
@@ -186,12 +207,14 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
 
         item = _LIST_ITEM.match(line)
         if item:
-            content = item[3]
+            content = item[5]
             task = _TASK.match(content) if item[2] else None
             if task:
                 warn(TASK_WARNING)
                 content = ("\u2610 " if task[1] == " " else "\u2611 ") + task[2]
-            add_item(len(item[1].expandtabs(4)), "ul" if item[2] else "ol", inline(content))
+            indent, tag, marker = len(item[1].expandtabs(4)), "ul" if item[2] else "ol", item[2] or item[4]
+            if add_item(indent, tag, marker, inline(content)) and tag == "ol" and int(item[3]) > 1:
+                warn(START_WARNING)
             continue
 
         rule = _table_cells(lines[index + 1]) if "|" in line and index + 1 < len(lines) else []

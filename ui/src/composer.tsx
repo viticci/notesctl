@@ -64,10 +64,10 @@ function accountsDiffer(folders: Folder[]) {
 }
 
 // The field at the bottom of a note. ⌘Return reviews the addition.
-export function AppendBox({ busy, onReview }: { busy: boolean; onReview(markdown: string, position: "append" | "prepend"): void }) {
+export function AppendBox({ busy, tables, onReview }: { busy: boolean; tables: boolean; onReview(markdown: string, position: "append" | "prepend"): void }) {
   const [markdown, setMarkdown] = useState("");
   const [open, setOpen] = useState(false);
-  const blocks = useMemo(() => markdownToBlocks(markdown), [markdown]);
+  const blocks = useMemo(() => markdownToBlocks(markdown, { tables }), [markdown, tables]);
   if (!open)
     return (
       <button className="append-toggle" onClick={() => setOpen(true)}>

@@ -246,6 +246,26 @@ def test_nested_numbered_items_number_per_level_under_the_parent_text():
     assert "1. Step one\n   1. Detail a\n   2. Detail b\n2. Step two\n\nRemember the coupons" in markdown
 
 
+def test_blank_lines_lists_and_quotes_match_the_plain_export():
+    def line(style, text, breaks, **extra):
+        return {"style": style, "text": text, "runs": [{"text": text}], "lineBreaksBefore": breaks, **extra}
+
+    blocks = [
+        line("body", "One", 0),
+        line("body", "Two", 3),
+        line("numbered", "four", 2, listStart=4),
+        line("numbered", "five", 1),
+        line("heading", "", 1),
+        line("body", "quoted", 2, blockQuote=True),
+        line("body", "still quoted", 2, blockQuote=True, quoteContinues=True),
+        line("body", "    not code", 2),
+    ]
+
+    markdown = render_template_export(StubStore(), [note(blocks=blocks, title="")], template())["markdown"]
+
+    assert markdown == "One\n\n\nTwo\n\n4. four\n5. five\n\n\n> quoted\n>\n> still quoted\n\n  not code\n"
+
+
 def test_a_soft_line_break_stays_inside_its_block():
     def block(style, text, **extra):
         return {"style": style, "text": text, "runs": [{"text": text}], **extra}

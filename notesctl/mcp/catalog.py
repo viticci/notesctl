@@ -95,7 +95,8 @@ BLOCKS = {
     "type": "array",
     "description": (
         "Ordered NotesCTL blocks, up to 64 KiB encoded. Each has a type: heading, subheading, body, quote, or code "
-        "(text or runs), bulleted, dashed, numbered, or checklist (items), divider, link (url, text), or table "
+        "(text or runs), bulleted, dashed, numbered (start), or checklist (items; indent nests), divider, "
+        "link (url, text), or table "
         "(rows: a list of rows of cell text). Notes adds no space between blocks: "
         "start with a blank line, {\"type\": \"body\", \"text\": \"\"}, and put one between every two blocks. "
         "No attachment blocks, and no file, "

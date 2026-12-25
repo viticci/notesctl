@@ -156,7 +156,10 @@ Every rule has one `mode`:
 
 A rule may also set `join: "line"` or `join: "paragraph"`. `line` joins
 neighboring blocks of the same group with one newline; every other block
-boundary gets a blank line. List blocks are grouped by list kind, other
+boundary gets a blank line. Blank lines in the note are kept on top of that, and
+the lines of a list restart its numbering after one, as Notes does. A template
+always writes your own list marker, so Markdown may join two lists of one kind
+that only a blank line separates. List blocks are grouped by list kind, other
 blocks by rule ID. The image rule's join sets the spacing between images in a
 Notes gallery. On rules that are never grouped, `join` has no effect. A line
 break inside a block (Shift-Return in Notes) is not a block boundary: it becomes

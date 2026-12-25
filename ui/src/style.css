@@ -1198,6 +1198,7 @@ button {
 }
 
 .page a,
+.block-preview a,
 .note-link {
   color: var(--gold-ink);
   text-decoration: underline;

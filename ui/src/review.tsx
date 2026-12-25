@@ -3,7 +3,9 @@
 // and fails safely if the note changed in the meantime.
 import { useEffect, useRef, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
-import { diffWords, type ComposeBlock } from "./markdown";
+import { diffWords, runsOf, type ComposeBlock, type ComposeItem } from "./markdown";
+import { listNumbers, RunText } from "./reader";
+import type { Block } from "./types";
 
 export type Review =
   | { kind: "edit"; title: string; folder: string; before: string; after: string; revision: string; run(): Promise<void> }
@@ -126,31 +128,68 @@ function NoteList({ notes }: { notes: { title: string; folder: string }[] }) {
 }
 
 export function BlocksPreview({ blocks }: { blocks: ComposeBlock[] }) {
+  const numbers = previewNumbers(blocks);
   return (
     <>
       {blocks.map((block, index) => {
         if (block.type === "divider") return <hr key={index} />;
-        if (block.type === "checklist")
-          return block.items.map((item, i) => (
-            <div key={`${index}-${i}`} className={`block checklist ${item.checked ? "done" : ""}`}>
-              <span className={`check ${item.checked ? "on" : ""}`} aria-hidden />
-              <span className="text">{item.text}</span>
+        if (block.type === "table")
+          return (
+            <div key={index} className="table-wrap">
+              <table>
+                <tbody>
+                  {block.rows.map((row, r) => (
+                    <tr key={r}>
+                      {row.map((cell, c) => (
+                        <td key={c}>{cell}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ));
+          );
         if ("items" in block)
           return block.items.map((item, i) => (
-            <div key={`${index}-${i}`} className={`block ${block.type}`} data-number={block.type === "numbered" ? i + 1 : undefined}>
-              <span className="text">{item}</span>
+            <div
+              key={`${index}-${i}`}
+              className={`block ${block.type} ${item.checked ? "done" : ""}`}
+              style={{ "--indent": item.indent || 0 } as React.CSSProperties}
+              data-number={numbers.get(item)}
+            >
+              {block.type === "checklist" && <span className={`check ${item.checked ? "on" : ""}`} aria-hidden />}
+              <RichText rich={item} />
             </div>
           ));
         return (
           <div key={index} className={`block ${block.type === "quote" ? "body quote" : block.type === "code" ? "monospaced" : block.type}`}>
-            <span className="text">{block.text}</span>
+            <RichText rich={block} />
           </div>
         );
       })}
     </>
   );
+}
+
+function RichText({ rich }: { rich: Parameters<typeof runsOf>[0] }) {
+  return (
+    <span className="text">
+      {runsOf(rich).map((run, index) => (
+        <RunText key={index} run={{ ...run, underlined: run.underline }} />
+      ))}
+    </span>
+  );
+}
+
+// The numbers Notes will show, counted by the reader's own rules.
+function previewNumbers(blocks: ComposeBlock[]) {
+  const rows = blocks.flatMap((block): { item?: ComposeItem; block: Block }[] =>
+    "items" in block
+      ? block.items.map((item, i) => ({ item, block: { style: block.type, text: "", indent: item.indent, listStart: i === 0 && "start" in block ? block.start : undefined } }))
+      : [{ block: { style: "body", text: "" } }],
+  );
+  const numbers = listNumbers(rows.map((row) => row.block));
+  return new Map(rows.map((row, index) => [row.item, numbers.get(index)]));
 }
 
 export function Sheet({ children, onClose, label, wide }: { children: ReactNode; onClose(): void; label: string; wide?: boolean }) {

@@ -66,14 +66,52 @@ test("markdown becomes native compose blocks", () => {
   assert.deepEqual(markdownToBlocks("# Plan\n\n- one\n- two\n- [ ] buy\n- [x] done\n1. first\n> quoted\n---\n```\ncode\n```\nplain"), [
     { type: "heading", text: "Plan" },
     { type: "body", text: "" },
-    { type: "bulleted", items: ["one", "two"] },
+    { type: "bulleted", items: [{ text: "one" }, { text: "two" }] },
     { type: "checklist", items: [{ text: "buy", checked: false }, { text: "done", checked: true }] },
-    { type: "numbered", items: ["first"] },
+    { type: "numbered", items: [{ text: "first" }] },
     { type: "quote", text: "quoted" },
     { type: "divider" },
     { type: "code", text: "code" },
     { type: "body", text: "plain" },
   ]);
+});
+
+test("markdown formatting becomes native formatting, not literal marks", () => {
+  const runs = (markdown) => markdownToBlocks(markdown)[0].runs;
+  assert.deepEqual(runs("**bold** [*l*](https://e.com) ~~s~~ <u>u</u> ==h== x<sup>2</sup>"), [
+    { text: "bold", bold: true },
+    { text: " " },
+    { text: "l", italic: true, link: "https://e.com" },
+    { text: " " },
+    { text: "s", strikethrough: true },
+    { text: " " },
+    { text: "u", underline: true },
+    { text: " " },
+    { text: "h", highlight: "Purple" },
+    { text: " x" },
+    { text: "2", superscript: 1 },
+  ]);
+  for (const [markdown, text] of [
+    ["\\#tag and 2 * 3 * 4", "#tag and 2 * 3 * 4"],
+    ["snake_case_name, a == b, YWI==, YWM==", "snake_case_name, a == b, YWI==, YWM=="],
+    ["`**x**` [run](shortcuts://x)", "**x** run (shortcuts://x)"],
+  ]) assert.deepEqual(markdownToBlocks(markdown), [{ type: "body", text }]);
+});
+
+test("markdown lists, tables, quotes, and fences keep their structure", () => {
+  assert.deepEqual(markdownToBlocks("## H\n### S\n- a\n  4. b\n     - [x] c\n\n* d\n````\n```\n````\n> q\n>\n> r\n| A | B |\n| - | - |\n| 1 \\| 2 |"), [
+    { type: "heading", text: "H" },
+    { type: "subheading", text: "S" },
+    { type: "bulleted", items: [{ text: "a" }] },
+    { type: "numbered", items: [{ text: "b", indent: 1 }], start: 4 },
+    { type: "checklist", items: [{ text: "c", checked: true, indent: 2 }] },
+    { type: "body", text: "" },
+    { type: "bulleted", items: [{ text: "d" }] },
+    { type: "code", text: "```" },
+    { type: "quote", text: "q\n\nr" },
+    { type: "table", rows: [["A", "B"], ["1 | 2", ""]] },
+  ]);
+  assert.equal(markdownToBlocks("| A |\n| - |", { tables: false }).length, 2);
 });
 
 test("the word diff reconstructs both sides", () => {

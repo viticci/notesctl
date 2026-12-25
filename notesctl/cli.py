@@ -1248,6 +1248,11 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         help="Write Markdown or HTML to this file",
     )
     p_export.add_argument(
+        "--no-header",
+        action="store_true",
+        help="Markdown without a template: leave out the ID, folder, and date lines above each note",
+    )
+    p_export.add_argument(
         "--no-embed-assets",
         action="store_true",
         help="HTML with --output: copy assets to a sidecar folder instead of embedding them",
@@ -2009,7 +2014,8 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             "Block types: title, heading, subheading, body, bulleted, dashed, "
             "numbered, checklist, quote, code, divider, link, attachment, table. Text "
             "blocks take text or runs (bold, italic, underline, strikethrough, "
-            "highlight, color, link).",
+            "superscript, highlight, color, link). List items take indent for nested "
+            "rows, and a numbered block takes start for its first number.",
             "A run of {\"noteLink\": \"<NOTE_UUID>\"} links to another note at that "
             "place in the paragraph; Notes shows the linked note's title. It does not "
             "work with --preserve-attachments.",
@@ -4041,6 +4047,8 @@ def _validate_export_arguments(args: argparse.Namespace) -> None:
         raise ValueError("export --no-embed-assets requires --export-format html")
     if args.no_embed_assets and not args.output:
         raise ValueError("export --no-embed-assets requires --output")
+    if args.no_header and (has_template or effective_format != "markdown"):
+        raise ValueError("export --no-header requires --export-format markdown without a template")
     sidecar_html = effective_format == "html" and bool(args.no_embed_assets)
     if args.assets_dir and not (has_template or sidecar_html):
         raise ValueError(
@@ -4541,7 +4549,7 @@ def run_export(store: NotesStore, args: argparse.Namespace) -> int:
             emit_json({"format": "html", "count": len(data), "html": rendered}) if wants_json(args) else print(safe_display(rendered), end="")
         return 0
     if fmt == "markdown":
-        rendered = render_markdown_export(data)
+        rendered = render_markdown_export(data, header=not args.no_header)
         if getattr(args, "output", None):
             reported_output, hosted = write_output_text(args.output, rendered)
             if wants_json(args):
@@ -6573,18 +6581,20 @@ def _body_without_title_line(body: str, title: str) -> str:
     return rest[blank.end():] if blank else rest
 
 
-def render_markdown_export(notes: list[dict]) -> str:
+def render_markdown_export(notes: list[dict], *, header: bool = True) -> str:
+    """Each note as a title and its Markdown, with its ID, folder, and dates in between."""
     chunks = []
     for note in notes:
-        lines = [
-            f"# {safe_display(note['title'])}",
-            "",
-            f"- ID: {note['id']}",
-            f"- Folder: {safe_display(note.get('folder') or '')}",
-            f"- Modified: {safe_display(note.get('modified') or '')}",
-        ]
-        if note.get("attachments"):
-            lines.append(f"- Attachments: {len(note['attachments'])}")
+        lines = [f"# {safe_display(note['title'])}"]
+        if header:
+            lines += [
+                "",
+                f"- ID: {note['id']}",
+                f"- Folder: {safe_display(note.get('folder') or '')}",
+                f"- Modified: {safe_display(note.get('modified') or '')}",
+            ]
+            if note.get("attachments"):
+                lines.append(f"- Attachments: {len(note['attachments'])}")
         body = _body_without_title_line(
             note.get("markdown") or note.get("body") or "", note.get("title") or ""
         )

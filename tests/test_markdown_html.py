@@ -1,6 +1,6 @@
 import pytest
 
-from notesctl.markdown_html import markdown_below_title, markdown_to_html
+from notesctl.markdown_html import FORMAT_WARNING, START_WARNING, markdown_below_title, markdown_to_html
 
 
 @pytest.mark.parametrize(
@@ -181,6 +181,26 @@ def test_tables_keep_their_cells():
 
 def test_text_with_a_pipe_over_a_rule_is_not_a_table():
     assert "<table>" not in markdown_to_html("this | that\n---\nmore")
+
+
+@pytest.mark.parametrize(
+    ("markdown", "html"),
+    [
+        ("a <u>b</u> `<u>c</u>`", "<p>a <u>b</u> <code>&lt;u&gt;c&lt;/u&gt;</code></p>"),
+        ("==hi== x<sup>2</sup>", "<p>hi x2</p>"),
+        ("a == b == c, and x==1 or y==2", "<p>a == b == c, and x==1 or y==2</p>"),
+        ("- a\n\n* b", "<ul><li>a</li></ul><div><br></div><ul><li>b</li></ul>"),
+        ("1. a\n1) b", "<ol><li>a</li></ol><ol><li>b</li></ol>"),
+    ],
+)
+def test_marks_from_markdown_export(markdown, html):
+    assert markdown_to_html(markdown) == html
+
+
+def test_lost_highlights_and_list_starts_are_reported():
+    warnings = []
+    markdown_to_html("==hi== and `==code==`\n\n4. four\n5. five", warnings)
+    assert warnings == [FORMAT_WARNING, START_WARNING]
 
 
 def test_what_notes_cannot_hold_is_reported():

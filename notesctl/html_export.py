@@ -13,7 +13,14 @@ from urllib.parse import unquote, urlparse
 
 from . import paper, pencilkit, table_decode
 from .drawing_svg import drawing_to_svg
-from .notes_proto import DIVIDER_UTI, GALLERY_UTI, bounded_paragraph_indent, merge_code_blocks
+from .notes_proto import (
+    DIVIDER_UTI,
+    GALLERY_UTI,
+    TYPED_DIVIDER,
+    blocks_with_breaks,
+    bounded_paragraph_indent,
+    merge_code_blocks,
+)
 
 MAX_EMBED_BYTES = 10 * 1024 * 1024  # ~10 MB guard for base64 embedding
 
@@ -273,30 +280,33 @@ class _HTMLRenderer:
     def _render_blocks(self, blocks: list[dict]) -> str:
         out: list[str] = []
         # Notes keeps each code line as its own monospaced paragraph.
-        blocks = merge_code_blocks(blocks)
+        blocks = merge_code_blocks([block for block in blocks if isinstance(block, dict)])
+        rows = list(blocks_with_breaks(blocks))
         index = 0
-        while index < len(blocks):
-            block = blocks[index]
-            if not isinstance(block, dict):
-                index += 1
-                continue
+        while index < len(rows):
+            block, breaks, quote_continues = rows[index]
+            index += 1
+            if out:
+                # Paragraph margins already show as one blank line.
+                out.extend(['<p class="blank-line"><br></p>'] * (breaks - 2))
             kind = _block_kind(block)
             if kind in LIST_KINDS:
-                group: list[dict] = []
-                while (
-                    index < len(blocks)
-                    and isinstance(blocks[index], dict)
-                    and (
-                        _block_kind(blocks[index]) == kind
-                        or (kind in NESTED_LIST_TAGS and _block_kind(blocks[index]) in NESTED_LIST_TAGS)
-                    )
+                group = [block]
+                # A blank line ends a list, and Notes starts counting again.
+                while index < len(rows) and rows[index][1] <= 1 and (
+                    _block_kind(rows[index][0]) == kind
+                    or (kind in NESTED_LIST_TAGS and _block_kind(rows[index][0]) in NESTED_LIST_TAGS)
                 ):
-                    group.append(blocks[index])
+                    group.append(rows[index][0])
                     index += 1
                 out.append(self._render_list_group(kind, group))
                 continue
-            out.append(self._render_block(block))
-            index += 1
+            rendered = self._render_block(block)
+            if quote_continues and out and out[-1].endswith("</blockquote>") and rendered.startswith("<blockquote>"):
+                joined = "<br>" * breaks + rendered.removeprefix("<blockquote>")
+                out[-1] = out[-1].removesuffix("</blockquote>") + joined
+            else:
+                out.append(rendered)
         return "\n".join(part for part in out if part)
 
     def _render_block(self, block: dict) -> str:
@@ -305,6 +315,8 @@ class _HTMLRenderer:
             return standalone
 
         kind = _block_kind(block)
+        if kind == "body" and str(block.get("text") or "").strip() == TYPED_DIVIDER:
+            return '<hr class="native-divider">'
         text = self._render_runs(block, inline=True)
         style = _block_style_attrs(block)
         is_quote = bool(block.get("blockQuote")) or kind == "quote"
@@ -375,7 +387,9 @@ class _HTMLRenderer:
                 tag, css_class = NESTED_LIST_TAGS[item_kind]
                 extra = level - (open_lists[-1][0] if open_lists else -1) - 1
                 list_style = f' style="margin-left: {extra * 1.5}em"' if extra > 0 else ""
-                parts.append(f'<{tag} class="note-list{css_class}"{list_style}>')
+                start = item.get("listStart") if item_kind == "numbered" else None
+                start_at = f' start="{start}"' if isinstance(start, int) and start > 1 else ""
+                parts.append(f'<{tag} class="note-list{css_class}"{start_at}{list_style}>')
                 open_lists.append((level, item_kind))
             parts.append(f"<li>{self._render_runs(item, inline=True)}")
         while open_lists:
@@ -973,6 +987,7 @@ h1 { font-size: 1.75rem; font-weight: 700; }
 h2 { font-size: 1.35rem; font-weight: 600; }
 h3 { font-size: 1.15rem; font-weight: 600; }
 p { margin: 0.5rem 0; }
+.blank-line { margin: 0; }
 blockquote {
   margin: 0.75rem 0;
   padding: 0.25rem 0 0.25rem 1rem;

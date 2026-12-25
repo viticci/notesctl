@@ -789,6 +789,14 @@ def test_markdown_export_keeps_a_first_line_that_is_not_the_title():
     assert "# Titles differ\n\nBody" in render_markdown_export([note])
 
 
+def test_markdown_export_can_leave_out_the_note_details(basic_store, capsys):
+    note = {"id": 1, "title": "Title", "folder": "Notes", "modified": "", "attachments": [], "markdown": "# Title\n\nBody"}
+    assert render_markdown_export([note], header=False) == "# Title\n\nBody\n"
+
+    assert main(["export", "--note", "1", "--export-format", "html", "--no-header"]) == 1
+    assert "--no-header requires --export-format markdown" in capsys.readouterr().err
+
+
 def test_no_args_shows_five_recent_notes(monkeypatch, capsys):
     recent = [
         {

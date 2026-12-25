@@ -98,8 +98,7 @@ export type Run = {
   color?: string;
   highlight?: string;
   monospaced?: boolean;
-  superscript?: boolean;
-  subscript?: boolean;
+  superscript?: number; // 1 raised, -1 lowered
   attachmentMarker?: boolean;
   attachmentIdentifier?: string;
   attachmentUti?: string;
@@ -115,6 +114,7 @@ export type Block = {
   blockQuote?: boolean;
   checked?: boolean;
   lineBreaksBefore?: number;
+  listStart?: number;
   checklistIndex?: number;
 };
 

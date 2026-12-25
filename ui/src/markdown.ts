@@ -1,55 +1,218 @@
-// Turns the small Markdown people type into NotesCTL compose blocks, so appends
-// and new notes arrive as real Notes headings, lists, and checklists. Notes adds
-// no space around paragraphs, so every blank line stays, except inside a list.
+// Turns the Markdown people type into NotesCTL compose blocks, so additions to a
+// note arrive as real Notes headings, lists, tables, and links. Notes adds no
+// space around paragraphs, so every blank line stays, except inside a list.
 
+export type ComposeRun = {
+  text: string;
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strikethrough?: true;
+  highlight?: "Purple";
+  superscript?: 1 | -1;
+  link?: string;
+};
+type Rich = { text: string } | { runs: ComposeRun[] };
+export type ComposeItem = { indent?: number; checked?: boolean } & Rich;
 export type ComposeBlock =
-  | { type: "title" | "heading" | "subheading" | "body" | "quote" | "code"; text: string }
-  | { type: "bulleted" | "dashed" | "numbered"; items: string[] }
-  | { type: "checklist"; items: { text: string; checked: boolean }[] }
+  | ({ type: "title" | "heading" | "subheading" | "body" | "quote" } & Rich)
+  | { type: "code"; text: string }
+  | { type: "bulleted" | "dashed" | "checklist"; items: ComposeItem[] }
+  | { type: "numbered"; items: ComposeItem[]; start?: number }
+  | { type: "table"; rows: string[][] }
   | { type: "divider" };
 
-export function markdownToBlocks(markdown: string): ComposeBlock[] {
+/** The runs of a block or list item, whichever way it holds its text. */
+export const runsOf = (rich: Rich): ComposeRun[] => ("runs" in rich ? rich.runs : [rich]);
+
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})/;
+const ITEM = /^(\s*)(?:([-*+])|(\d{1,9})([.)]))\s+(.*)$/;
+const TABLE_RULE = /^:?-+:?$/;
+const MAX_INDENT = 16;
+
+/** `tables: false` leaves tables as text, for a note whose attachments may not change. */
+export function markdownToBlocks(markdown: string, { tables = true } = {}): ComposeBlock[] {
   const blocks: ComposeBlock[] = [];
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const last = () => blocks[blocks.length - 1];
   let start = 0; // the line the next block starts on
   const add = (block: ComposeBlock) => {
     for (let above = start - 1; above >= 0 && !lines[above].trim(); above--) blocks.push({ type: "body", text: "" });
     blocks.push(block);
+    lists = [];
   };
-  let list = { indent: 0, numbered: false }; // the outermost list now being read
-  const addItem = (block: Extract<ComposeBlock, { items: unknown[] }>) => {
-    const previous = last();
-    const indent = lines[start].search(/\S/);
-    const numbered = block.type === "numbered";
-    const inList = previous && "items" in previous && (indent > list.indent || numbered === list.numbered);
-    if (!inList) list = { indent, numbered };
-    if (previous?.type === block.type) (previous.items as unknown[]).push(...block.items);
-    else if (inList) blocks.push(block);
-    else add(block);
+  // The lists now open, outermost first. A list goes on after a blank line, until
+  // other text or, as in CommonMark, another marker.
+  let lists: { indent: number; marker: string }[] = [];
+  const addItem = (type: "bulleted" | "numbered" | "checklist", item: ComposeItem, indent: number, marker: string, number: number) => {
+    while (lists.length > 1 && indent < lists[lists.length - 1].indent) lists.pop();
+    const sibling = lists.length > 0 && indent < lists[lists.length - 1].indent + 2;
+    const goesOn = sibling && lists[lists.length - 1].marker === marker;
+    if (sibling && !goesOn) lists.pop();
+    const open = goesOn ? lists : [...lists, { indent, marker }];
+    const level = Math.min(open.length - 1, MAX_INDENT);
+    if (level) item.indent = level;
+    const previous = blocks[blocks.length - 1];
+    const startsAt = !goesOn && type === "numbered" && number > 1 ? { start: number } : {};
+    if (open.length > 1 || goesOn) {
+      if (previous?.type === type && !("start" in startsAt)) previous.items.push(item);
+      else blocks.push({ type, items: [item], ...startsAt });
+    } else add({ type, items: [item], ...startsAt });
+    lists = open;
   };
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     start = index;
-    if (/^\s*```/.test(line)) {
+    const fence = FENCE.exec(line);
+    if (fence) {
       const code: string[] = [];
-      while (++index < lines.length && !/^\s*```/.test(lines[index])) code.push(lines[index]);
+      const closing = new RegExp(`^\\s*${fence[2][0]}{${fence[2].length},}\\s*$`);
+      const margin = new RegExp(`^\\s{0,${fence[1].length}}`);
+      while (++index < lines.length && !closing.test(lines[index])) code.push(lines[index].replace(margin, ""));
       add({ type: "code", text: code.join("\n") });
       continue;
     }
     if (!line.trim()) continue;
     let match: RegExpExecArray | null;
-    if ((match = /^\s*#\s+(.*)$/.exec(line))) add({ type: "heading", text: match[1].trim() });
-    else if ((match = /^\s*#{2,6}\s+(.*)$/.exec(line))) add({ type: "subheading", text: match[1].trim() });
-    else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) add({ type: "divider" });
-    else if ((match = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line))) {
-      addItem({ type: "checklist", items: [{ text: match[2].trim(), checked: match[1] !== " " }] });
-    } else if ((match = /^\s*[-*+]\s+(.*)$/.exec(line))) addItem({ type: "bulleted", items: [match[1].trim()] });
-    else if ((match = /^\s*\d+[.)]\s+(.*)$/.exec(line))) addItem({ type: "numbered", items: [match[1].trim()] });
-    else if ((match = /^\s*>\s?(.*)$/.exec(line))) add({ type: "quote", text: match[1] });
-    else add({ type: "body", text: line.replace(/\s+$/, "") });
+    if ((match = /^\s*(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line))) add({ type: match[1].length > 2 ? "subheading" : "heading", ...inline(match[2]) });
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) add({ type: "divider" });
+    else if ((match = ITEM.exec(line))) {
+      const indent = match[1].replace(/\t/g, "    ").length;
+      const task = match[2] ? /^\[([ xX])\]\s+(.*)$/.exec(match[5]) : null;
+      if (task) addItem("checklist", { ...inline(task[2].trim()), checked: task[1] !== " " }, indent, match[2], 1);
+      else addItem(match[2] ? "bulleted" : "numbered", inline(match[5].trim()), indent, match[2] || match[4], Number(match[3] || 1));
+    } else if (tables && line.includes("|") && isTableRule(lines[index + 1], cells(line).length)) {
+      const rows = [cells(line)];
+      index += 1;
+      while (lines[index + 1]?.includes("|")) rows.push(cells(lines[++index]));
+      const width = Math.max(...rows.map((row) => row.length));
+      add({ type: "table", rows: rows.map((row) => Array.from({ length: width }, (_, column) => plain(row[column] || ""))) });
+    } else if (/^\s*>/.test(line)) {
+      // Quoted lines in a row are one quote, with its empty lines inside it.
+      const quoted = [line];
+      while (/^\s*>/.test(lines[index + 1] || "")) quoted.push(lines[++index]);
+      add({ type: "quote", ...inline(quoted.map((row) => row.replace(/^\s*>\s?/, "").trimEnd()).join("\n")) });
+    } else add({ type: "body", ...inline(line.trimEnd()) });
   }
   return blocks;
+}
+
+function cells(line: string) {
+  const row = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return row.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+function isTableRule(line: string | undefined, columns: number) {
+  const rule = line === undefined ? [] : cells(line);
+  return rule.length === columns && rule.every((cell) => TABLE_RULE.test(cell));
+}
+
+// A table cell takes plain text, so a link keeps its address in parentheses.
+const plain = (markdown: string) =>
+  runsOf(inline(markdown))
+    .map((run) => (run.link && run.link !== run.text ? `${run.text} (${run.link})` : run.text))
+    .join("");
+
+// ── Formatting inside a line ─────────────────────────────────────────────────
+
+type Format = Omit<ComposeRun, "text">;
+type Piece = { text: string; format: Format; mark?: { kind: string; count: number; opens: boolean; closes: boolean; inWord?: boolean } };
+
+// Whichever starts first wins: an escape, code, a link or image, an address in
+// angle brackets, or a mark. The marks after "~~" are the ones Markdown export
+// writes for formats Markdown has no syntax for.
+const TOKEN =
+  /\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)([^]*?[^`])\2(?!`)|!?\[((?:\\.|[^[\]\\])+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)|<(\w[\w+.-]*:[^\s<>]+)>|(\*+|_+|~+|=+)|<(\/?)(u|sup|sub)>/g;
+const LINKABLE = /^(?:https?:\/\/[^/\s]|(?:mailto|tel|applenotes|notes|mobilenotes|notesctl|message|x-apple-reminderkit):)\S*$/i;
+const PUNCTUATION = /[\p{P}$+<=>^`|~]/u;
+const TAGS: Record<string, Format> = { u: { underline: true }, sup: { superscript: 1 }, sub: { superscript: -1 } };
+
+function inline(markdown: string): Rich {
+  const runs: ComposeRun[] = [];
+  for (const { text, format } of formatted(markdown)) {
+    if (!text) continue;
+    const last = runs[runs.length - 1];
+    const run = { text, ...format };
+    if (last && JSON.stringify({ ...last, text: "" }) === JSON.stringify({ ...run, text: "" })) last.text += text;
+    else runs.push(run);
+  }
+  if (runs.length > 1 || (runs[0] && Object.keys(runs[0]).length > 1)) return { runs };
+  return { text: runs[0]?.text ?? "" };
+}
+
+function formatted(source: string): Piece[] {
+  const pieces: Piece[] = [];
+  const say = (text: string) => text && pieces.push({ text, format: {} });
+  let from = 0;
+  for (const match of source.matchAll(TOKEN)) {
+    const [token, escaped, , code, label, url, address, marks, slash, tag] = match;
+    say(source.slice(from, match.index));
+    from = match.index + token.length;
+    if (escaped) say(escaped);
+    // Notes has no code style inside a paragraph, so code becomes its text.
+    else if (code !== undefined) say(/^ .*[^ ].* $/s.test(code) ? code.slice(1, -1) : code);
+    else if (label !== undefined) {
+      // An address a note may not link to stays visible as text.
+      const target = LINKABLE.test(url) ? { link: url } : null;
+      for (const piece of formatted(label)) pieces.push({ text: piece.text, format: { ...piece.format, ...target } });
+      if (!target) say(` (${url})`);
+    } else if (address) {
+      if (LINKABLE.test(address)) pieces.push({ text: address, format: { link: address } });
+      else say(token);
+    } else if (tag) pieces.push({ text: token, format: {}, mark: { kind: tag, count: 1, opens: !slash, closes: !!slash } });
+    else if (/[~=]/.test(marks) && marks.length !== 2) say(token);
+    else {
+      const before = source[match.index - 1] ?? " ";
+      const after = source[from] ?? " ";
+      // Another mark right inside "==" counts as part of the word: "==**a**==b".
+      const inside = (side: string) => !PUNCTUATION.test(side) || (marks === "==" && /[*_~<>]/.test(side));
+      const left = /\S/.test(after) && (inside(after) || /\s/.test(before) || PUNCTUATION.test(before));
+      const right = /\S/.test(before) && (inside(before) || /\s/.test(after) || PUNCTUATION.test(after));
+      const word = marks[0] === "_"; // snake_case is not emphasis
+      const opens = left && (!word || !right || PUNCTUATION.test(before));
+      const closes = right && (!word || !left || PUNCTUATION.test(after));
+      const inWord = ![before, after].some((side) => /\s/.test(side) || PUNCTUATION.test(side));
+      pieces.push({ text: marks, format: {}, mark: { kind: marks[0], count: marks.length, opens, closes, inWord } });
+    }
+  }
+  say(source.slice(from));
+  pairMarks(pieces);
+  return pieces;
+}
+
+// CommonMark's emphasis rule: each closing mark takes the nearest opening one,
+// and marks between the two stay text.
+function pairMarks(pieces: Piece[]) {
+  pieces.forEach(({ mark: closer }, end) => {
+    while (closer?.closes && closer.count) {
+      let start = end - 1;
+      while (start >= 0 && !pairs(pieces[start].mark, closer)) start--;
+      if (start < 0) return;
+      // "a==1 and b==2" is text: two "==" inside words pair only with no space between.
+      const between = pieces.slice(start + 1, end).map((piece) => piece.text).join("");
+      if (closer.kind === "=" && closer.inWord && pieces[start].mark!.inWord && /\s/.test(between)) return;
+      const opener = pieces[start].mark!;
+      const emphasis = closer.kind === "*" || closer.kind === "_";
+      const used = emphasis ? Math.min(2, opener.count, closer.count) : closer.count;
+      const format: Format = TAGS[closer.kind] || (emphasis ? (used === 2 ? { bold: true } : { italic: true }) : closer.kind === "~" ? { strikethrough: true } : { highlight: "Purple" });
+      for (const piece of pieces.slice(start + 1, end)) {
+        piece.format = { ...piece.format, ...format };
+        if (piece.mark) piece.mark.opens = piece.mark.closes = false;
+      }
+      for (const index of [start, end]) {
+        const piece = pieces[index];
+        piece.mark!.count -= used;
+        piece.text = piece.text.slice(0, TAGS[closer.kind] ? 0 : piece.mark!.count);
+      }
+    }
+  });
+}
+
+function pairs(opener: Piece["mark"], closer: NonNullable<Piece["mark"]>) {
+  if (!opener?.opens || !opener.count || opener.kind !== closer.kind) return false;
+  if (!/[*_]/.test(closer.kind)) return true;
+  // "a*b**c*": a mark that could do either job pairs only when the lengths fit.
+  const either = opener.closes || closer.opens;
+  return !either || (opener.count + closer.count) % 3 !== 0 || (opener.count % 3 === 0 && closer.count % 3 === 0);
 }
 
 // Word-level diff for the review sheet (longest common subsequence).
