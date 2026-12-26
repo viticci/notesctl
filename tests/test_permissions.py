@@ -20,7 +20,11 @@ def test_core_permission_target_is_stable_capability_host(tmp_path, monkeypatch)
     assert targets[0][1].endswith("NotesCTL Capability Host.app")
 
 
-def test_onboard_launches_complete_permission_flow(monkeypatch, capsys):
+def test_onboard_launches_complete_permission_flow(tmp_path, monkeypatch, capsys):
+    launcher = tmp_path / "notesctl"
+    launcher.write_text("#!/bin/sh\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    monkeypatch.setenv("NOTESCTL_MCP_LAUNCHER", str(launcher))
     monkeypatch.setattr(
         permissions,
         "open_full_disk_access",
