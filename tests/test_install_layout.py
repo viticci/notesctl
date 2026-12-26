@@ -312,3 +312,37 @@ def test_a_stopped_install_reports_it_and_puts_the_old_one_back(tmp_path, accoun
     assert result.returncode == status
     assert "@@notesctl error interrupted Stopped. Nothing was installed" in result.stdout
     assert _tree(home) == before
+
+
+def test_a_folder_on_path_that_nobody_may_open_is_skipped(account, installer):
+    # /usr/local/bin belongs to root and is closed to everyone else on some Macs.
+    home, env = account
+    closed = home / "closed"
+    closed.mkdir()
+    (closed / "notesctl").write_text("not for you\n", encoding="utf-8")
+    closed.chmod(0)
+    env["PATH"] = f"{closed}:{env['PATH']}"
+    try:
+        for _run in ("install", "upgrade"):
+            result = _install(installer, env)
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "ermission denied" not in result.stdout + result.stderr
+        command = home / ".local/bin/notesctl"
+        for arguments in (["--version"], ["mcp", "status", "--json"], ["mcp", "install", "--all", "--dry-run", "--json"]):
+            ran = subprocess.run([str(command), *arguments], capture_output=True, text=True, env=env, timeout=60)
+            assert "ermission denied" not in ran.stdout + ran.stderr, arguments
+            assert "Traceback" not in ran.stderr, arguments
+        assert _names(home / ".local/bin") == ["nctl", "notes", "notesctl"]
+        removed = subprocess.run(
+            ["/bin/sh", str(home / PRIVATE_FOLDER / "uninstall.sh")], capture_output=True, text=True, env=env
+        )
+        assert removed.returncode == 0, removed.stdout + removed.stderr
+    finally:
+        closed.chmod(0o700)
+
+
+def test_the_suite_refuses_to_install_outside_a_temporary_folder(account):
+    _home, env = account
+    for name in ("HOME", "PREFIX", "NOTESCTL_LAUNCH_AGENT_DIR"):
+        with pytest.raises(RuntimeError, match="not a temporary folder"):
+            subprocess.run(["/bin/sh", "/nonexistent/install.sh"], env={**env, name: "/Users/Shared/notesctl-guard"})
