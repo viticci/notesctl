@@ -24,7 +24,13 @@ ROOT = Path(__file__).parents[1]
 CLIENT_LAUNCHERS = ("notesctl", "notesctl-editor")
 # Installed by earlier builds; an upgrade must remove them.
 RETIRED_LAUNCHERS = ("notesctl-resolver", "notesctl-read-broker")
-CLI_ALIASES = ("notectl", "notes", "applenotes", "nctl")
+CLI_ALIASES = ("notes", "nctl")
+# Installed before 1.2.0. An upgrade keeps them; a new install has neither.
+OLD_CLI_ALIASES = ("notectl", "applenotes")
+PRIVATE_FOLDER = "Library/Application Support/NotesCTL/Client"
+OLD_LIBRARY = ".local/share/notesctl"
+# What tells the installer that a launcher is NotesCTL's own.
+OUR_LAUNCHER = "# NOTESCTL_LIB_DIR\n"
 INSTALLER_SOURCE_FILES = (
     "install.sh",
     "uninstall.sh",
@@ -195,6 +201,7 @@ def _capability_python_policy() -> dict[str, object]:
 
 def _assert_installed_client_launchers(
     bin_dir: Path,
+    lib_dir: Path,
     *,
     expected_python: Path,
     hostile_cwd: Path,
@@ -214,7 +221,7 @@ def _assert_installed_client_launchers(
     }
 
     for name in CLIENT_LAUNCHERS:
-        launcher = bin_dir / name
+        launcher = bin_dir / name if name == "notesctl" else lib_dir / "NotesCTL Editor"
         assert launcher.is_file() and not launcher.is_symlink()
         assert stat.S_IMODE(launcher.stat().st_mode) == 0o755
         lines = launcher.read_text(encoding="utf-8").splitlines()
@@ -307,7 +314,7 @@ def _fake_installer_env(
     _executable(fake_bin / "clang", compiler_source)
     prefix = tmp_path / ("prefix with spaces" if paths_with_spaces else "prefix")
     bin_dir = prefix / ".local" / "bin"
-    lib_dir = prefix / ".local" / "share" / "notesctl"
+    lib_dir = prefix / PRIVATE_FOLDER
     env = os.environ.copy()
     env.pop("NOTESCTL_BIN_DIR", None)
     env.pop("NOTESCTL_LIB_DIR", None)
@@ -1018,9 +1025,7 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     )
     env, bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     bin_dir.mkdir(parents=True)
-    legacy_notes = bin_dir / "legacy-notes"
-    legacy_notes.write_text("legacy\n", encoding="utf-8")
-    (bin_dir / "notes").symlink_to("legacy-notes")
+    (bin_dir / ".notesctl-lib-dir").write_text("\n", encoding="utf-8")
     legacy_link_setup = bin_dir / "notesctl-link-setup"
     legacy_link_setup.write_text("stale helper\n", encoding="utf-8")
     for retired in RETIRED_LAUNCHERS:
@@ -1043,20 +1048,19 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     expected_python = Path(env["NOTESCTL_TEST_EXPECTED_CLIENT_PYTHON"])
     _assert_installed_client_launchers(
         bin_dir,
+        lib_dir,
         expected_python=expected_python,
         hostile_cwd=tmp_path / "hostile working directory",
     )
     for alias in CLI_ALIASES:
         assert (bin_dir / alias).is_symlink()
         assert (bin_dir / alias).readlink() == Path("notesctl")
-    saved_notes = lib_dir / "alias-backups" / "notes"
-    assert saved_notes.is_symlink()
-    assert saved_notes.readlink() == Path("legacy-notes")
+    assert {path.name for path in bin_dir.iterdir()} == {"notesctl", *CLI_ALIASES}
     assert not legacy_link_setup.exists()
     assert not any((bin_dir / retired).exists() for retired in RETIRED_LAUNCHERS)
     for name in (
         "notesctl-bridge",
-        "notesctl-permissions",
+        "NotesCTL Setup",
         "notesctl-pasteboard",
         "notesctl-transcribe",
         "notesctl-paperkit-decode",
@@ -1065,7 +1069,7 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
         "notesctl-pencilkit",
         "notesctl-paper",
     ):
-        assert (bin_dir / name).read_text(encoding="utf-8") == "fresh helper\n"
+        assert (lib_dir / name).read_text(encoding="utf-8") == "fresh helper\n"
     assert not (lib_dir / "libnotesctl-paperkit-create.dylib").exists()
     handler = tmp_path / "prefix" / "Applications" / "NotesCTL Capability Host.app"
     link_service = tmp_path / "prefix" / "Applications" / "NotesCTL Link Service.app"
@@ -1108,14 +1112,14 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     assert stat.S_IMODE(uninstaller.stat().st_mode) == 0o755
     assert not (handler / "Contents/Resources/notesctl-resolver-path").exists()
     assert not (handler / "Contents/Resources/notesctl-read-broker-path").exists()
-    assert (bin_dir / ".notesctl-url-handler-app").read_text(encoding="utf-8").strip() == str(handler)
-    assert (bin_dir / ".notesctl-link-service-app").read_text(encoding="utf-8").strip() == str(link_service)
+    assert (lib_dir / ".notesctl-url-handler-app").read_text(encoding="utf-8").strip() == str(handler)
+    assert (lib_dir / ".notesctl-link-service-app").read_text(encoding="utf-8").strip() == str(link_service)
     setup_app = tmp_path / "prefix" / "Applications" / "NotesCTL Resilient Links.app"
     assert (setup_app / "Contents/MacOS/NotesCTL Resilient Links").read_text(encoding="utf-8") == "fresh helper\n"
     assert (setup_app / "Contents/Info.plist").is_file()
     assert (setup_app / "Contents/Resources/notesctl-cli-path").read_text(encoding="utf-8").strip() == str(bin_dir / "notesctl")
     assert not (setup_app / "Contents/Resources/notesctl-python-path").exists()
-    assert (bin_dir / ".notesctl-link-setup-app").read_text(encoding="utf-8").strip() == str(setup_app)
+    assert (lib_dir / ".notesctl-link-setup-app").read_text(encoding="utf-8").strip() == str(setup_app)
     resolver_agent = tmp_path / "prefix" / "Library" / "LaunchAgents" / "net.macstories.notesctl.resolver.plist"
     resolver_payload = plistlib.loads(resolver_agent.read_bytes())
     assert resolver_payload["ProgramArguments"] == [
@@ -1156,7 +1160,7 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     # launchd executes the installed polyglot launcher, which owns the one
     # validated ordinary-client interpreter identity.
     assert editor_payload["ProgramArguments"] == [
-        str(bin_dir / "notesctl-editor"),
+        str(lib_dir / "NotesCTL Editor"),
         "--port",
         "9393",
     ]
@@ -1168,10 +1172,12 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     assert str(handler) not in editor_payload["ProgramArguments"][0]
     assert not editor_marker.exists()
     runtime_paths = json.loads(
-        (bin_dir / ".notesctl-runtime-paths.json").read_text(encoding="utf-8")
+        (lib_dir / ".notesctl-runtime-paths.json").read_text(encoding="utf-8")
     )
     assert runtime_paths == {
         "version": 3,
+        "binDir": str(bin_dir),
+        "binDirChosen": False,
         "paths": {
             "NOTESCTL_CAPABILITY_HOST_APP": str(handler),
             "NOTESCTL_EDITOR_ACTIVE_MARKER": str(editor_marker),
@@ -1233,6 +1239,7 @@ def test_installed_launchers_quote_a_hostile_python_path_and_fail_closed(tmp_pat
     hostile_cwd = tmp_path / "hostile cwd's $value `command` \\ π"
     _assert_installed_client_launchers(
         bin_dir,
+        lib_dir,
         expected_python=expected_python,
         hostile_cwd=hostile_cwd,
     )

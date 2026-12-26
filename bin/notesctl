@@ -12,26 +12,20 @@ if sys.version_info < (3, 13):
     raise SystemExit(1)
 
 
+# install.sh writes the path of NotesCTL's private folder here. In a checkout it
+# stays empty, and the launcher uses the package beside bin/.
+INSTALLED_LIBRARY = ""
+
+
 def candidate_library_dirs() -> list[Path]:
     script = Path(__file__).resolve()
     candidates: list[Path] = []
     configured = os.environ.get("NOTESCTL_LIB_DIR")
     if configured:
         candidates.append(Path(configured).expanduser())
-    config_file = script.with_name(".notesctl-lib-dir")
-    try:
-        installed = config_file.read_text(encoding="utf-8").strip()
-    except OSError:
-        installed = ""
-    if installed:
-        candidates.append(Path(installed).expanduser())
-    candidates.extend(
-        [
-            script.parent.parent,
-            script.parent.parent / ".local/share/notesctl",
-            Path.home() / ".local/share/notesctl",
-        ]
-    )
+    if INSTALLED_LIBRARY:
+        candidates.append(Path(INSTALLED_LIBRARY))
+    candidates.extend([script.parent.parent, Path.home() / "Library/Application Support/NotesCTL/Client"])
     return candidates
 
 
@@ -42,8 +36,6 @@ for library_dir in candidate_library_dirs():
         selected_library_dir = library_dir.resolve()
         break
 
-os.environ["NOTESCTL_BIN_DIR"] = str(Path(__file__).resolve().parent)
-
 if selected_library_dir is not None:
     # Keep native helpers on the same installation the launcher actually chose,
     # even when an inherited override pointed at an incomplete installation.
@@ -51,7 +43,9 @@ if selected_library_dir is not None:
 
 from notesctl.installed_runtime import configure_installed_runtime  # noqa: E402
 
-configure_installed_runtime(Path(__file__).resolve().parent)
+configure_installed_runtime(selected_library_dir or Path(__file__).resolve().parent)
+# The commands folder: where this launcher is, whatever an inherited value says.
+os.environ["NOTESCTL_BIN_DIR"] = str(Path(__file__).resolve().parent)
 
 from notesctl.cli import run_and_exit  # noqa: E402
 

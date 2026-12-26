@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
+from .runtime import private_folders
 from .sealed_runtime import run_bundled_native
 
 
@@ -20,14 +20,7 @@ PERMISSION_TIMEOUT = 300
 
 
 def _marker_value(name: str) -> Path | None:
-    candidates: list[Path] = []
-    configured_bin = os.environ.get("NOTESCTL_BIN_DIR")
-    if configured_bin:
-        candidates.append(Path(configured_bin).expanduser() / name)
-    if sys.argv:
-        candidates.append(Path(sys.argv[0]).resolve().parent / name)
-    candidates.append(Path.home() / ".local/bin" / name)
-    for marker in candidates:
+    for marker in (folder / name for folder in private_folders()):
         try:
             value = marker.read_text(encoding="utf-8").strip()
         except OSError:

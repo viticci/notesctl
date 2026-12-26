@@ -58,7 +58,10 @@ def notes_data_label(granted: bool | None, scope: str | None) -> str:
 
 
 def permissions_path():
-    return resolve_binary_path(__file__, "notesctl-permissions", "NOTESCTL_PERMISSIONS_PATH")
+    """The setup window. The installer names it for people, because the Dock shows its file name."""
+    return resolve_binary_path(__file__, "NotesCTL Setup", "NOTESCTL_PERMISSIONS_PATH") or resolve_binary_path(
+        __file__, "notesctl-permissions", "NOTESCTL_PERMISSIONS_PATH"
+    )
 
 
 def cli_path() -> Path | None:

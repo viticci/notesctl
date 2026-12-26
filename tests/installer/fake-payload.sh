@@ -7,10 +7,10 @@ case "$HOME" in
   /tmp/*|/private/tmp/*|/private/var/folders/*) ;;
   *) echo "The fake setup requires a temporary HOME." >&2; exit 1 ;;
 esac
-mkdir -p "$HOME/.local/bin" "$HOME/.local/share/notesctl" "$HOME/.fake-notesctl"
+mkdir -p "$HOME/.local/bin" "$HOME/Library/Application Support/NotesCTL/Client" "$HOME/.fake-notesctl"
 cp "$HERE/fake-notesctl.sh" "$HOME/.local/bin/notesctl"
 chmod 755 "$HOME/.local/bin/notesctl"
-cp "$HERE/fake-uninstall.sh" "$HOME/.local/share/notesctl/uninstall.sh"
+cp "$HERE/fake-uninstall.sh" "$HOME/Library/Application Support/NotesCTL/Client/uninstall.sh"
 host="$HOME/Applications/NotesCTL Capability Host.app"
 mkdir -p "$host/Contents/MacOS" "$host/Contents/Resources/.agents/plugins"
 cat > "$host/Contents/Info.plist" <<'PLIST'

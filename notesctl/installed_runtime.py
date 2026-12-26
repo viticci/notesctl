@@ -29,9 +29,9 @@ RUNTIME_PATH_KEYS = frozenset(
 )
 
 
-def configure_installed_runtime(bin_dir: Path) -> dict[str, str]:
+def configure_installed_runtime(private_dir: Path) -> dict[str, str]:
     """Apply valid installer-pinned paths without replacing explicit overrides."""
-    manifest = Path(bin_dir) / RUNTIME_PATHS_FILENAME
+    manifest = Path(private_dir) / RUNTIME_PATHS_FILENAME
     try:
         if manifest.stat().st_size > RUNTIME_PATHS_LIMIT:
             return {}
@@ -54,6 +54,11 @@ def configure_installed_runtime(bin_dir: Path) -> dict[str, str]:
     paths = payload.get("paths")
     if not isinstance(paths, dict):
         return {}
+
+    # Programs in the private folder learn where the commands are from here.
+    bin_dir = payload.get("binDir")
+    if isinstance(bin_dir, str) and os.path.isabs(bin_dir) and "\0" not in bin_dir:
+        os.environ["NOTESCTL_BIN_DIR"] = bin_dir
 
     configured: dict[str, str] = {}
     for key in RUNTIME_PATH_KEYS:

@@ -7,22 +7,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .capability_host import _marker_value
 from .paragraph_links import ParagraphLinkError
+
+
 def helper_path() -> Path | None:
     override = os.environ.get("NOTESCTL_LINK_SETUP_PATH")
     if override:
         return Path(override).expanduser()
 
-    bin_dir = Path(os.environ.get("NOTESCTL_BIN_DIR", Path.home() / ".local/bin")).expanduser()
-    marker = bin_dir / ".notesctl-link-setup-app"
-    if marker.is_file():
-        try:
-            app = Path(marker.read_text(encoding="utf-8").strip()).expanduser()
-            executable = app / "Contents/MacOS/NotesCTL Resilient Links"
-            if executable.is_file():
-                return executable
-        except OSError:
-            pass
+    app = _marker_value(".notesctl-link-setup-app")
+    if app is not None:
+        executable = app / "Contents/MacOS/NotesCTL Resilient Links"
+        if executable.is_file():
+            return executable
 
     app_dir = Path(os.environ.get("NOTESCTL_APP_DIR", Path.home() / "Applications")).expanduser()
     executable = app_dir / "NotesCTL Resilient Links.app/Contents/MacOS/NotesCTL Resilient Links"

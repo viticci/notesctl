@@ -6696,7 +6696,7 @@ static NSString *paperKitCreateBinaryPath(void) {
     NSString *dir = exe.length ? [exe stringByDeletingLastPathComponent] : @"";
     NSArray<NSString *> *candidates = @[
         [dir stringByAppendingPathComponent:@"notesctl-paperkit-create"],
-        [[NSHomeDirectory() stringByAppendingPathComponent:@".local/bin"] stringByAppendingPathComponent:@"notesctl-paperkit-create"],
+        [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/NotesCTL/Client/notesctl-paperkit-create"],
     ];
     for (NSString *candidate in candidates) {
         if ([[NSFileManager defaultManager] isExecutableFileAtPath:candidate]) {

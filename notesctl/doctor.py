@@ -16,7 +16,7 @@ from . import (
     url_handler,
 )
 from .permissions import full_disk_access_steps, permissions_path
-from .runtime import current_runner, notes_app_path, resolve_binary_path, resolve_store_path
+from .runtime import current_runner, notes_app_path, private_folders, resolve_binary_path, resolve_store_path
 from .store import NotesStore
 
 PRIVATE_FRAMEWORK_NAMES = ("NotesSupport", "NotesShared", "NotesEditor", "NotesHTML")
@@ -211,11 +211,8 @@ def _valid_paperkit_helper_build(value: object) -> bool:
 
 
 def _load_build_report(path: Path | None = None) -> dict | None:
-    report_path = path or (
-        Path(os.environ.get("NOTESCTL_BIN_DIR", Path.home() / ".local/bin"))
-        .expanduser()
-        / BUILD_REPORT_FILENAME
-    )
+    reports = [folder / BUILD_REPORT_FILENAME for folder in private_folders()]
+    report_path = path or next((report for report in reports if report.is_file()), reports[-1])
     try:
         if report_path.stat().st_size > BUILD_REPORT_LIMIT:
             return None
@@ -364,13 +361,11 @@ def _private_companion_path(
         return Path(override).expanduser()
 
     private_path = private.private_path()
-    candidates: list[Path] = []
-    configured_dir = os.environ.get("NOTESCTL_BIN_DIR")
-    if configured_dir:
-        candidates.append(Path(configured_dir).expanduser() / name)
+    *configured, default = private_folders()
+    candidates = [folder / name for folder in configured]
     if private_path:
         candidates.append(Path(private_path).parent / name)
-    candidates.append(Path.home() / ".local/bin" / name)
+    candidates.append(default / name)
     return next((path for path in candidates if path.is_file()), None)
 
 

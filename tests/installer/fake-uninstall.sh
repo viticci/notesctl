@@ -7,5 +7,5 @@ case "$HOME" in
 esac
 sleep 1
 rm -rf "$HOME/.local/bin/notesctl" "$HOME/Applications/NotesCTL Capability Host.app" "$HOME/.fake-notesctl"
-rm -rf "$HOME/.local/share/notesctl"
+rm -rf "$HOME/Library/Application Support/NotesCTL/Client"
 echo "Removed the fake NotesCTL from $HOME"

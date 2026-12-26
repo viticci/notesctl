@@ -49,7 +49,15 @@ struct LaunchOptions {
         )
     }
 
-    var uninstaller: URL { home.appendingPathComponent(".local/share/notesctl/uninstall.sh") }
+    /// The installer puts it beside this program, in NotesCTL's private folder.
+    var uninstaller: URL {
+        let installed = home.appendingPathComponent("Library/Application Support/NotesCTL/Client/uninstall.sh")
+        guard let folder = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() else {
+            return installed
+        }
+        let beside = folder.appendingPathComponent("uninstall.sh")
+        return FileManager.default.fileExists(atPath: beside.path) ? beside : installed
+    }
 }
 
 // MARK: - Running commands

@@ -1,17 +1,38 @@
 #!/bin/sh
 # Remove NotesCTL from this account. install.sh publishes a copy at
-# ~/.local/share/notesctl/uninstall.sh. Saved templates, the paragraph-link
-# registry, and the local signing certificate in
-# ~/Library/Application Support/NotesCTL Signing stay: a later build needs
-# that certificate to keep macOS permissions.
+# ~/Library/Application Support/NotesCTL/Client/uninstall.sh. It also removes an
+# install from before 1.2.0, which kept its files in ~/.local/bin and
+# ~/.local/share/notesctl. Saved templates, the paragraph-link registry, and the
+# local signing certificate in ~/Library/Application Support/NotesCTL Signing
+# stay: a later build needs that certificate to keep macOS permissions.
 set -eu
 
+# The installed copy reads its folders from the record beside it, so it removes
+# its own install, wherever that is. The environment wins when it names a folder.
+SELF_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
+recorded_path() {
+  /usr/bin/plutil -extract "$1" raw -o - "$2/.notesctl-runtime-paths.json" 2>/dev/null || true
+}
+if [ -z "${PREFIX:-}${NOTESCTL_LIB_DIR:-}" ] && [ -f "$SELF_DIR/.notesctl-runtime-paths.json" ]; then
+  NOTESCTL_LIB_DIR=$SELF_DIR
+  recorded_preferences=$(recorded_path paths.NOTESCTL_PREFERENCES "$SELF_DIR")
+  case "$recorded_preferences" in
+    /*"/Library/Application Support/NotesCTL/preferences.json")
+      PREFIX=${recorded_preferences%"/Library/Application Support/NotesCTL/preferences.json"}
+      ;;
+  esac
+fi
 PREFIX="${PREFIX:-$HOME}"
-BIN_DIR="${NOTESCTL_BIN_DIR:-$PREFIX/.local/bin}"
-LIB_DIR="${NOTESCTL_LIB_DIR:-$PREFIX/.local/share/notesctl}"
+LIB_DIR="${NOTESCTL_LIB_DIR:-$PREFIX/Library/Application Support/NotesCTL/Client}"
+RECORDED_BIN_DIR=$(recorded_path binDir "$LIB_DIR")
+BIN_DIR="${NOTESCTL_BIN_DIR:-${RECORDED_BIN_DIR:-$PREFIX/.local/bin}}"
+RECORDED_HOST=$(recorded_path paths.NOTESCTL_CAPABILITY_HOST_APP "$LIB_DIR")
+RECORDED_APP_DIR=${RECORDED_HOST%/*}
+APP_DIR="${NOTESCTL_APP_DIR:-${RECORDED_APP_DIR:-$PREFIX/Applications}}"
 CLI_ALIASES="notectl notes applenotes nctl"
-ALIAS_BACKUP_DIR="$LIB_DIR/alias-backups"
-APP_DIR="${NOTESCTL_APP_DIR:-$PREFIX/Applications}"
+# The library folder of an install from before 1.2.0.
+OLD_LIB_DIR=$(sed -n '1p' "$BIN_DIR/.notesctl-lib-dir" 2>/dev/null) || OLD_LIB_DIR=
+[ -n "$OLD_LIB_DIR" ] || OLD_LIB_DIR="$PREFIX/.local/share/notesctl"
 CAPABILITY_HOST_APP="$APP_DIR/NotesCTL Capability Host.app"
 # The Capability Host folder before 1.0.
 LEGACY_HOST_APP="$APP_DIR/NotesCTL URL Handler.app"
@@ -40,6 +61,20 @@ PREFERENCES_FILE="$PREFIX/Library/Application Support/NotesCTL/preferences.json"
 # The ChatGPT workspace's state. Its saved searches (searches.json) stay.
 WORKSPACE_STATE="$PREFIX/Library/Application Support/NotesCTL/desktop"
 PATH_MARKER='# Added by NotesCTL (install.sh --add-to-path)'
+
+# Every notesctl launcher since 1.0 names this variable; another command does not.
+is_our_launcher() {
+  [ -f "$BIN_DIR/notesctl" ] && grep -q NOTESCTL_LIB_DIR "$BIN_DIR/notesctl" 2>/dev/null
+}
+
+# A Python for the steps below: NotesCTL's own, or whatever the Mac has.
+find_python() {
+  for found_python in "$LIB_DIR/runtime/bin/python3" "$OLD_LIB_DIR/runtime/bin/python3"
+  do
+    [ ! -x "$found_python" ] || { printf '%s\n' "$found_python"; return 0; }
+  done
+  command -v python3 || true
+}
 
 # Job labels are shared by every NotesCTL install on this account; act only on
 # a job launchd loaded from this install's plist. Another install's job (a
@@ -79,7 +114,7 @@ stop_and_wait_job() {
 # Stop serving other devices first, while the command and its settings exist.
 # When Tailscale does not confirm it, the route would outlive both. A command
 # that no longer runs cannot remove it, so it does not hold the uninstall back.
-if grep -q '"tailscale"' "$MCP_HTTP_CONFIG" 2>/dev/null && "$BIN_DIR/notesctl" --version >/dev/null 2>&1; then
+if grep -q '"tailscale"' "$MCP_HTTP_CONFIG" 2>/dev/null && is_our_launcher && "$BIN_DIR/notesctl" --version >/dev/null 2>&1; then
   if ! REMOTE_OUTPUT=$("$BIN_DIR/notesctl" mcp uninstall tailscale --yes 2>&1); then
     printf '%s\n' "$REMOTE_OUTPUT" >&2
     printf 'Nothing was uninstalled, because remote access through Tailscale could not be turned off. Open Tailscale, then uninstall again. If you deleted Tailscale, delete %s first.\n' "$MCP_HTTP_CONFIG" >&2
@@ -101,7 +136,7 @@ stop_and_wait_job "$MCP_HTTP_AGENT_LABEL" "MCP endpoint service" "$MCP_HTTP_AGEN
 # this host's.
 # A missing or older launcher is not a failure.
 LAUNCHER_PRESENT=0
-{ [ ! -f "$BIN_DIR/notesctl" ] || [ ! -x "$BIN_DIR/notesctl" ]; } || LAUNCHER_PRESENT=1
+{ [ ! -x "$BIN_DIR/notesctl" ] || ! is_our_launcher; } || LAUNCHER_PRESENT=1
 if [ "$LAUNCHER_PRESENT" -eq 1 ]; then
   if "$BIN_DIR/notesctl" mcp uninstall --all --yes >/dev/null 2>&1; then
     printf 'Disconnected AI apps that pointed at this NotesCTL launcher.\n'
@@ -118,8 +153,7 @@ fi
 remove_plugin_marketplace() {
   plugin_client=$1
   command -v "$plugin_client" >/dev/null 2>&1 || return 0
-  plugin_python="$LIB_DIR/runtime/bin/python3"
-  [ -x "$plugin_python" ] || plugin_python=$(command -v python3 || true)
+  plugin_python=$(find_python)
   [ -n "$plugin_python" ] || return 0
   marketplaces=$("$plugin_client" plugin marketplace list --json 2>/dev/null) || return 0
   # Prints "ours" when removing one of the hosts named as arguments takes the
@@ -226,15 +260,16 @@ owns_job() {
   case "$FOREIGN_JOBS" in *" $1 "*) printf 0 ;; *) printf 1 ;; esac
 }
 if [ "${NOTESCTL_SKIP_LAUNCHSERVICES:-0}" != "1" ]; then
-  UNINSTALL_PYTHON="$LIB_DIR/runtime/bin/python3"
-  [ -x "$UNINSTALL_PYTHON" ] || UNINSTALL_PYTHON=$(command -v python3 || true)
-  if [ -n "$UNINSTALL_PYTHON" ] && [ -f "$LIB_DIR/notesctl/services.py" ]; then
+  UNINSTALL_PYTHON=$(find_python)
+  PACKAGE_DIR=$LIB_DIR
+  [ -f "$PACKAGE_DIR/notesctl/services.py" ] || PACKAGE_DIR=$OLD_LIB_DIR
+  if [ -n "$UNINSTALL_PYTHON" ] && [ -f "$PACKAGE_DIR/notesctl/services.py" ]; then
     NOTESCTL_PREFERENCES="$PREFERENCES_FILE" "$UNINSTALL_PYTHON" -I -S -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from notesctl.services import withdraw_owned_routes
 withdraw_owned_routes(resolver=sys.argv[2] == "1", editor=sys.argv[3] == "1")
-' "$LIB_DIR" "$(owns_job "$RESOLVER_AGENT_LABEL")" "$(owns_job "$EDITOR_AGENT_LABEL")" >/dev/null 2>&1 || true
+' "$PACKAGE_DIR" "$(owns_job "$RESOLVER_AGENT_LABEL")" "$(owns_job "$EDITOR_AGENT_LABEL")" >/dev/null 2>&1 || true
   fi
 fi
 
@@ -254,60 +289,61 @@ is_notesctl_alias() {
 for cli_alias in $CLI_ALIASES
 do
   alias_path="$BIN_DIR/$cli_alias"
-  backup_path="$ALIAS_BACKUP_DIR/$cli_alias"
   if is_notesctl_alias "$alias_path"; then
     rm -f "$alias_path"
   fi
-  if ! { [ -e "$alias_path" ] || [ -L "$alias_path" ]; } && \
-     { [ -e "$backup_path" ] || [ -L "$backup_path" ]; }; then
-    mv "$backup_path" "$alias_path"
-  fi
+  # A command that an earlier NotesCTL moved aside for its own goes back.
+  for backup_path in "$LIB_DIR/alias-backups/$cli_alias" "$OLD_LIB_DIR/alias-backups/$cli_alias"
+  do
+    if ! { [ -e "$alias_path" ] || [ -L "$alias_path" ]; } && \
+       { [ -e "$backup_path" ] || [ -L "$backup_path" ]; }; then
+      mv "$backup_path" "$alias_path"
+    fi
+  done
 done
-rmdir "$ALIAS_BACKUP_DIR" 2>/dev/null || true
 
-for executable in \
-  notesctl \
+# remove_file PATH removes one file or link this install put there, and a
+# transaction backup of it. A folder with that name is someone else's.
+remove_file() {
+  if [ -d "$1" ] && [ ! -L "$1" ]; then
+    printf 'Left in place: %s is a folder, not a NotesCTL file.\n' "$1"
+    return 0
+  fi
+  rm -f "$1"
+  remove_transaction_backup "$1"
+}
+
+if [ -e "$BIN_DIR/notesctl" ] && [ ! -d "$BIN_DIR/notesctl" ] && ! is_our_launcher; then
+  printf 'Left in place: %s is not NotesCTL'"'"'s command.\n' "$BIN_DIR/notesctl"
+else
+  remove_file "$BIN_DIR/notesctl"
+fi
+# The private folder holds these files. Before 1.2.0 they were among the commands.
+for private_file in \
   notesctl-bridge \
   notesctl-private \
-  notesctl-permissions \
   notesctl-pasteboard \
-  notesctl-link-setup \
-  notesctl-resolver \
-  notesctl-read-broker \
-  notesctl-editor \
   notesctl-transcribe \
   notesctl-pencilkit \
   notesctl-paper \
   notesctl-paperkit-decode \
-  notesctl-paperkit-create
+  notesctl-paperkit-create \
+  .notesctl-url-handler-app \
+  .notesctl-link-service-app \
+  .notesctl-url-handler-signing-identity \
+  .notesctl-link-setup-app \
+  .notesctl-runtime-paths.json \
+  .notesctl-build-report.json
 do
-  if [ -d "$BIN_DIR/$executable" ] && [ ! -L "$BIN_DIR/$executable" ]; then
-    printf 'Left in place: %s is a folder, not a NotesCTL command.\n' "$BIN_DIR/$executable"
-    continue
-  fi
-  rm -f "$BIN_DIR/$executable"
-  remove_transaction_backup "$BIN_DIR/$executable"
+  remove_file "$LIB_DIR/$private_file"
+  remove_file "$BIN_DIR/$private_file"
 done
-rm -f "$BIN_DIR/.notesctl-lib-dir"
-remove_transaction_backup "$BIN_DIR/.notesctl-lib-dir"
-rm -f "$BIN_DIR/.notesctl-url-handler-app"
-remove_transaction_backup "$BIN_DIR/.notesctl-url-handler-app"
-rm -f "$BIN_DIR/.notesctl-link-service-app"
-remove_transaction_backup "$BIN_DIR/.notesctl-link-service-app"
-rm -f "$BIN_DIR/.notesctl-url-handler-signing-identity"
-remove_transaction_backup "$BIN_DIR/.notesctl-url-handler-signing-identity"
-rm -f "$BIN_DIR/.notesctl-link-setup-app"
-remove_transaction_backup "$BIN_DIR/.notesctl-link-setup-app"
-rm -f "$BIN_DIR/.notesctl-runtime-paths.json"
-remove_transaction_backup "$BIN_DIR/.notesctl-runtime-paths.json"
-rm -f "$BIN_DIR/.notesctl-build-report.json"
-remove_transaction_backup "$BIN_DIR/.notesctl-build-report.json"
-rm -rf "$LIB_DIR/notesctl"
-remove_transaction_backup "$LIB_DIR/notesctl"
-# Migration cleanup for NotesCTL versions that installed the retired unsafe
-# experimental PaperKit authoring dylib. Current releases never install it.
-rm -f "$LIB_DIR/libnotesctl-paperkit-create.dylib"
-remove_transaction_backup "$LIB_DIR/libnotesctl-paperkit-create.dylib"
+remove_file "$LIB_DIR/NotesCTL Editor"
+remove_file "$LIB_DIR/NotesCTL Setup"
+for old_file in notesctl-permissions notesctl-editor notesctl-link-setup notesctl-resolver notesctl-read-broker .notesctl-lib-dir
+do
+  remove_file "$BIN_DIR/$old_file"
+done
 rm -f "$READ_BROKER_AGENT" "$READ_BROKER_SOCKET"
 remove_transaction_backup "$READ_BROKER_AGENT"
 rm -f "$RESOLVER_AGENT" "$RESILIENT_CONFIG" "$RESOLVER_ACTIVE"
@@ -329,8 +365,6 @@ rm -rf "$LEGACY_HOST_APP"
 remove_transaction_backup "$LEGACY_HOST_APP"
 rm -rf "$LINK_SERVICE_APP"
 remove_transaction_backup "$LINK_SERVICE_APP"
-rm -rf "$LIB_DIR/runtime"
-remove_transaction_backup "$LIB_DIR/runtime"
 rm -rf "$LINK_SETUP_APP"
 remove_transaction_backup "$LINK_SETUP_APP"
 
@@ -388,8 +422,19 @@ fi
 
 # This may be the published copy of this script; sh keeps reading it after
 # the path is removed.
-rm -f "$LIB_DIR/uninstall.sh"
-remove_transaction_backup "$LIB_DIR/uninstall.sh"
+for library_dir in "$LIB_DIR" "$OLD_LIB_DIR"
+do
+  for library_item in notesctl runtime uninstall.sh libnotesctl-paperkit-create.dylib
+  do
+    rm -rf "$library_dir/$library_item"
+    remove_transaction_backup "$library_dir/$library_item"
+  done
+  rmdir "$library_dir/alias-backups" 2>/dev/null || true
+  [ ! -d "$library_dir" ] || rm -f "$library_dir/.DS_Store"
+  if [ -d "$library_dir" ] && ! rmdir "$library_dir" 2>/dev/null; then
+    printf 'Left %s in place, because it has files NotesCTL did not put there.\n' "$library_dir"
+  fi
+done
 printf 'Removed notesctl files from %s, %s, %s, and %s\n' "$BIN_DIR" "$LIB_DIR" "$APP_DIR" "$LAUNCH_AGENT_DIR"
 printf 'Removed preferences, the editor token, and resilient-link configuration; preserved saved Markdown templates, saved searches, and the paragraph-link registry.\n'
 if [ -n "$PATH_KEPT_IN" ]; then

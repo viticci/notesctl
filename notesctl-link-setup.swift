@@ -447,10 +447,15 @@ private let options: Options = {
         // A signed release cannot name one account's home, so it stores
         // "portable-user" and the launcher is found in ~/.local/bin. Source
         // builds with a custom PREFIX keep the absolute launcher path.
+        // The installer records the commands folder when someone chose another.
         let configured = resourceText("notesctl-cli-path")
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let record = home.appendingPathComponent(
+            "Library/Application Support/NotesCTL/Client/.notesctl-runtime-paths.json")
+        let installed = (try? Data(contentsOf: record))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["binDir"] as? String
         parsed.cliPath = configured == nil || configured == "portable-user"
-            ? FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".local/bin/notesctl").path
+            ? (installed ?? home.appendingPathComponent(".local/bin").path) + "/notesctl"
             : configured
     }
     return parsed

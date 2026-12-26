@@ -201,17 +201,19 @@ jobs:
 
           NOTESCTL_SKIP_LAUNCHSERVICES=1 PREFIX="$install_prefix" "$source_dir/install.sh"
           installed_bin="$install_prefix/.local/bin"
-          installed_lib="$install_prefix/.local/share/notesctl"
+          installed_lib="$install_prefix/Library/Application Support/NotesCTL/Client"
           client_python="$installed_lib/runtime/bin/python3.13"
           test -x "$client_python"
           hostile_python_home="$RUNNER_TEMP/nonexistent-python-home"
           hostile_python_path="$RUNNER_TEMP/nonexistent-python-path"
-          for client_launcher in notesctl notesctl-editor; do
+          # The commands folder holds the command and its two short names, nothing else.
+          test "$(ls -A "$installed_bin" | tr '\n' ' ')" = "nctl notes notesctl "
+          for client_launcher in "$installed_bin/notesctl" "$installed_lib/NotesCTL Editor"; do
             env PATH=/usr/bin:/bin:/usr/sbin:/sbin \
               PYTHONHOME="$hostile_python_home" PYTHONPATH="$hostile_python_path" \
-              "$installed_bin/$client_launcher" --help >/dev/null
+              "$client_launcher" --help >/dev/null
           done
-          for client_alias in notectl notes applenotes nctl; do
+          for client_alias in notes nctl; do
             env PATH=/usr/bin:/bin:/usr/sbin:/sbin \
               PYTHONHOME="$hostile_python_home" PYTHONPATH="$hostile_python_path" \
               "$installed_bin/$client_alias" --version
@@ -225,8 +227,8 @@ jobs:
 
           bridge_protocol="$RUNNER_TEMP/notesctl-bridge-protocol.json"
           private_protocol="$RUNNER_TEMP/notesctl-private-protocol.json"
-          "$installed_bin/notesctl-bridge" <<<'{"action":"protocol_version"}' > "$bridge_protocol"
-          "$installed_bin/notesctl-private" <<<'{"action":"protocol_version"}' > "$private_protocol"
+          "$installed_lib/notesctl-bridge" <<<'{"action":"protocol_version"}' > "$bridge_protocol"
+          "$installed_lib/notesctl-private" <<<'{"action":"protocol_version"}' > "$private_protocol"
           python - "$installed_lib" "$bridge_protocol" "$private_protocol" <<'PY'
           import json
           import sys
@@ -338,35 +340,35 @@ jobs:
           assert not marker.exists()
           PY
 
-          test -x "$installed_bin/notesctl-bridge"
-          test -x "$installed_bin/notesctl-private"
-          test -x "$installed_bin/notesctl-permissions"
-          test -x "$installed_bin/notesctl-pasteboard"
-          test -x "$installed_bin/notesctl-transcribe"
-          test -x "$installed_bin/notesctl-pencilkit"
-          test -x "$installed_bin/notesctl-paper"
+          test -x "$installed_lib/notesctl-bridge"
+          test -x "$installed_lib/notesctl-private"
+          test -x "$installed_lib/NotesCTL Setup"
+          test -x "$installed_lib/notesctl-pasteboard"
+          test -x "$installed_lib/notesctl-transcribe"
+          test -x "$installed_lib/notesctl-pencilkit"
+          test -x "$installed_lib/notesctl-paper"
           test ! -e "$handler_app/Contents/Resources/CapabilityRuntime/bin/notesctl-pasteboard"
           for common_native in \
-            "$installed_bin/notesctl-bridge" \
-            "$installed_bin/notesctl-private" \
-            "$installed_bin/notesctl-permissions" \
-            "$installed_bin/notesctl-pasteboard" \
-            "$installed_bin/notesctl-transcribe" \
-            "$installed_bin/notesctl-pencilkit" \
-            "$installed_bin/notesctl-paper" \
+            "$installed_lib/notesctl-bridge" \
+            "$installed_lib/notesctl-private" \
+            "$installed_lib/NotesCTL Setup" \
+            "$installed_lib/notesctl-pasteboard" \
+            "$installed_lib/notesctl-transcribe" \
+            "$installed_lib/notesctl-pencilkit" \
+            "$installed_lib/notesctl-paper" \
             "$setup_app/Contents/MacOS/NotesCTL Resilient Links" \
             "$handler_app/Contents/MacOS/NotesCTL Capability Host" \
             "$link_service_app/Contents/MacOS/NotesCTL Link Service"; do
             assert_native_minos "$common_native" 26.0
           done
           for paperkit_native in \
-            "$installed_bin/notesctl-paperkit-decode" \
-            "$installed_bin/notesctl-paperkit-create"; do
+            "$installed_lib/notesctl-paperkit-decode" \
+            "$installed_lib/notesctl-paperkit-create"; do
             if test -e "$paperkit_native"; then
               assert_native_minos "$paperkit_native" 27.0
             fi
           done
-          if test -x "$installed_bin/notesctl-paperkit-decode"; then
+          if test -x "$installed_lib/notesctl-paperkit-decode"; then
             echo "Optional PaperKit decoder compiled on this runner."
           else
             echo "Optional PaperKit decoder unavailable on macOS 26; raster fallback remains supported."
@@ -380,7 +382,7 @@ jobs:
           printf 'active\n' > "$editor_marker"
           for published in \
             "$installed_bin/notesctl" \
-            "$installed_bin/.notesctl-link-service-app" \
+            "$installed_lib/.notesctl-link-service-app" \
             "$installed_lib/notesctl" \
             "$handler_app" \
             "$link_service_app" \
@@ -398,7 +400,7 @@ jobs:
 
           NOTESCTL_SKIP_LAUNCHSERVICES=1 PREFIX="$install_prefix" "$source_dir/uninstall.sh"
           test ! -e "$installed_bin/notesctl"
-          test ! -e "$installed_bin/notesctl-pasteboard"
+          test ! -e "$installed_lib/notesctl-pasteboard"
           test ! -e "$installed_lib/notesctl"
           test ! -e "$setup_app"
           test ! -e "$handler_app"
@@ -407,7 +409,7 @@ jobs:
           test ! -e "$editor_marker"
           test ! -e "$install_prefix/Library/LaunchAgents/net.macstories.notesctl.resolver.plist"
           test -z "$(find "$install_prefix" -name '*.notesctl-transaction-backup' -print -quit)"
-          test ! -e "$installed_lib/uninstall.sh"
+          test ! -e "$installed_lib"
 
       - name: Smoke-test prebuilt installer
         run: |
@@ -432,9 +434,9 @@ jobs:
           host="$work/home/Applications/NotesCTL Capability Host.app"
           test "$(cat "$host/Contents/Resources/notesctl-read-broker-socket-path")" = portable-user
           test -f "$host/Contents/Resources/.agents/plugins/marketplace.json"
-          "$work/home/.local/share/notesctl/runtime/bin/python3" scripts/installed_smoke.py \
+          "$work/home/Library/Application Support/NotesCTL/Client/runtime/bin/python3" scripts/installed_smoke.py \
             --layout-only --cli "$work/home/.local/bin/notesctl"
-          HOME="$work/home" NOTESCTL_SKIP_LAUNCHSERVICES=1 "$work/home/.local/share/notesctl/uninstall.sh"
+          HOME="$work/home" NOTESCTL_SKIP_LAUNCHSERVICES=1 "$work/home/Library/Application Support/NotesCTL/Client/uninstall.sh"
           test ! -e "$host"
 
       - name: Smoke-test wheel

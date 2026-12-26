@@ -109,7 +109,7 @@ def test_simulated_prebuilt_install_reports_every_step_in_order(tmp_path, signed
     assert (bin_dir / "notesctl").is_file()
     assert (home / "Applications/NotesCTL Capability Host.app").is_dir()
     # An installer's identity is its publisher's; a source build must not reuse it.
-    assert not (bin_dir / ".notesctl-url-handler-signing-identity").exists()
+    assert not (home / "Library/Application Support/NotesCTL/Client/.notesctl-url-handler-signing-identity").exists()
     host_resources = home / "Applications/NotesCTL Capability Host.app/Contents/Resources"
     assert (host_resources / "notesctl-read-broker-socket-path").read_text().strip() == "portable-user"
     attributes = subprocess.run(["/usr/bin/xattr", "-lr", str(home)], capture_output=True, check=True).stdout
@@ -224,7 +224,7 @@ def test_uninstall_keeps_a_folder_with_a_command_name_and_finishes(tmp_path, exe
     work = home / ".local/bin" / executable / "work.txt"
     work.parent.mkdir(parents=True)
     work.write_text("uncommitted")
-    installed = home / ".local/share/notesctl/uninstall.sh"
+    installed = home / "Library/Application Support/NotesCTL/Client/uninstall.sh"
     installed.parent.mkdir(parents=True)
     installed.touch()
 
@@ -239,7 +239,7 @@ def test_uninstall_stops_when_remote_access_cannot_be_removed(tmp_path):
     env, home = _simulated_env(tmp_path)
     launcher = home / ".local/bin/notesctl"
     launcher.parent.mkdir(parents=True)
-    launcher.write_text('#!/bin/sh\ncase "$*" in\n  --version) ;;\n  "mcp uninstall tailscale --yes") echo "no answer"; exit 1 ;;\nesac\n')
+    launcher.write_text('#!/bin/sh\n# NOTESCTL_LIB_DIR\ncase "$*" in\n  --version) ;;\n  "mcp uninstall tailscale --yes") echo "no answer"; exit 1 ;;\nesac\n')
     launcher.chmod(0o755)
     config = home / "Library/Application Support/NotesCTL/mcp-http.json"
     config.parent.mkdir(parents=True)
@@ -448,7 +448,7 @@ def test_add_to_path_appends_one_block_that_uninstall_removes(tmp_path, local_in
 
     # Finder's own file is not a command, so it doesn't keep the line.
     (home / ".local/bin/.DS_Store").touch()
-    uninstaller = home / ".local/share/notesctl/uninstall.sh"
+    uninstaller = home / "Library/Application Support/NotesCTL/Client/uninstall.sh"
     removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
 
     assert removed.returncode == 0, removed.stderr
@@ -488,7 +488,7 @@ def test_add_to_path_writes_the_file_the_login_shell_reads(tmp_path, local_insta
     found = subprocess.run([shell, "-lc", 'command -v notesctl; echo "$SETTINGS"'], capture_output=True, text=True, env=login)
     assert found.stdout == f"{home}/.local/bin/notesctl\n{existing[0] if existing else ''}\n"
 
-    uninstaller = home / ".local/share/notesctl/uninstall.sh"
+    uninstaller = home / "Library/Application Support/NotesCTL/Client/uninstall.sh"
     removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
 
     assert removed.returncode == 0, removed.stderr
@@ -501,15 +501,16 @@ def test_uninstall_keeps_the_path_line_while_another_command_needs_it(tmp_path, 
     env["NOTESCTL_TEST_LOGIN_SHELL"] = shell
     bin_dir = home / ".local/bin"
     bin_dir.mkdir(parents=True)
-    # `notes` is one of NotesCTL's aliases: the installer sets this one aside
-    # and the uninstaller puts it back.
+    # `notes` is one of NotesCTL's short names. This one belongs to something
+    # else, so it stays.
     (bin_dir / "notes").write_text("#!/bin/sh\necho still here\n", encoding="utf-8")
     (bin_dir / "notes").chmod(0o755)
     result = _install(local_installer, env, "--allow-local-build", "--add-to-path")
     assert result.returncode == 0, result.stderr
-    assert (bin_dir / "notes").is_symlink()
+    assert (bin_dir / "notes").is_file() and not (bin_dir / "notes").is_symlink()
+    assert f"Left {bin_dir / 'notes'} alone" in result.stdout
 
-    uninstaller = home / ".local/share/notesctl/uninstall.sh"
+    uninstaller = home / "Library/Application Support/NotesCTL/Client/uninstall.sh"
     removed = subprocess.run(["/bin/sh", str(uninstaller)], capture_output=True, text=True, env=env)
 
     assert removed.returncode == 0, removed.stderr

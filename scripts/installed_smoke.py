@@ -8,6 +8,7 @@ directly and never plans or applies a mutation.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -98,8 +99,9 @@ _SVG_SMOKE_SOURCE = (
     b'stroke="#123456" stroke-width="2" stroke-linecap="round" '
     b'stroke-linejoin="round"/></svg>'
 )
-CLIENT_LAUNCHERS = ("notesctl", "notesctl-editor")
-CLI_ALIASES = ("notectl", "notes", "applenotes", "nctl")
+EDITOR_LAUNCHER = "NotesCTL Editor"
+# A short name that belongs to another program stays with it.
+CLI_ALIASES = ("notes", "nctl")
 
 
 class SmokeError(RuntimeError):
@@ -225,6 +227,18 @@ def _pinned_launcher_python(launcher: Path) -> Path:
     return Path(pinned)
 
 
+def _private_dir(cli: Path) -> Path:
+    """NotesCTL's private folder, from the path install.sh wrote into the command."""
+    try:
+        match = re.search(r"^INSTALLED_LIBRARY = (.+)$", cli.read_text(encoding="utf-8"), re.MULTILINE)
+        private = Path(ast.literal_eval(match.group(1))) if match else None
+    except (OSError, UnicodeError, ValueError, SyntaxError, TypeError) as exc:
+        raise SmokeError(f"installed launcher names no private folder: {cli}") from exc
+    if private is None or not private.is_absolute() or private.is_symlink() or not private.is_dir():
+        raise SmokeError("NotesCTL's private folder is missing or unsafe")
+    return private
+
+
 def _validate_installed_launchers(
     cli: Path,
     *,
@@ -240,8 +254,8 @@ def _validate_installed_launchers(
     environment = _hostile_launcher_environment()
     pinned_python: Path | None = None
 
-    for name in CLIENT_LAUNCHERS:
-        launcher = bin_dir / name
+    for launcher in (canonical_cli, _private_dir(canonical_cli) / EDITOR_LAUNCHER):
+        name = launcher.name
         if launcher.is_symlink() or not launcher.is_file():
             raise SmokeError(f"installed launcher is missing or unsafe: {launcher}")
         if not os.access(launcher, os.X_OK):
@@ -258,8 +272,10 @@ def _validate_installed_launchers(
 
     for name in CLI_ALIASES:
         alias = bin_dir / name
+        if not alias.exists() and not alias.is_symlink():
+            raise SmokeError(f"installed alias is missing: {alias}")
         if not alias.is_symlink() or alias.readlink() != Path("notesctl"):
-            raise SmokeError(f"installed alias does not target notesctl: {alias}")
+            continue
         output = _run([str(alias), "--version"], environment=environment)
         if output.strip() != f"notesctl {expected_version}":
             raise SmokeError(f"installed alias returned the wrong version: {alias}")
@@ -678,24 +694,7 @@ def _validate_feature_matrix(capabilities: dict[str, Any]) -> tuple[int, str]:
 
 
 def _verify_retired_paperkit_library_absent(cli: Path, host_app: Path) -> None:
-    marker = cli.parent / ".notesctl-lib-dir"
-    try:
-        if not _is_regular_file(marker) or marker.stat().st_size > 4096:
-            raise SmokeError("installed library marker is missing or unsafe")
-        raw_library_dir = marker.read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeError) as exc:
-        raise SmokeError("installed library marker is unreadable") from exc
-    if not raw_library_dir or "\0" in raw_library_dir:
-        raise SmokeError("installed library marker is invalid")
-    library_dir = Path(raw_library_dir)
-    if (
-        not library_dir.is_absolute()
-        or library_dir.is_symlink()
-        or not library_dir.is_dir()
-    ):
-        raise SmokeError("installed library directory is missing or unsafe")
-
-    public_library = library_dir / RETIRED_PAPERKIT_LIBRARY
+    public_library = _private_dir(cli) / RETIRED_PAPERKIT_LIBRARY
     if public_library.exists() or public_library.is_symlink():
         raise SmokeError(
             "retired PaperKit authoring library remains in the public install"
@@ -927,7 +926,7 @@ def _probe_output_transport(base: list[str]) -> None:
 
 def _installed_app(cli: Path, marker: str, *, role: str, bundle_identifier: str, executable_name: str) -> dict[str, Any]:
     """Describe an installed app from the launcher's marker and its Info.plist."""
-    marker_path = cli.parent / marker
+    marker_path = _private_dir(cli) / marker
     try:
         raw = marker_path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError) as exc:

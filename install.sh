@@ -1,7 +1,9 @@
 #!/bin/sh
-# Install NotesCTL for this account. Everything stays in user space
-# (~/.local/bin, ~/.local/share/notesctl, ~/Applications, ~/Library/LaunchAgents);
-# nothing needs sudo.
+# Install NotesCTL for this account. Everything stays in user space, and nothing
+# needs sudo: the commands go into ~/.local/bin, the apps into ~/Applications, the
+# background jobs into ~/Library/LaunchAgents, and everything else into
+# ~/Library/Application Support/NotesCTL/Client. Before 1.2.0 that last part was
+# spread over ~/.local/bin and ~/.local/share/notesctl; an upgrade moves it.
 #
 #   ./install.sh                  Build this checkout with scripts/build_payload.sh
 #                                 into a temporary folder, then install that payload.
@@ -22,10 +24,13 @@ Options:
   --migrate-signing     Accept a new signing identity; macOS permissions must be granted again
   --add-to-path         Add ~/.local/bin to PATH in your login shell's profile
   --dry-run             Build or verify and stage everything, then stop before installing
+  --print-bin-dir       Print the folder the commands go into, and exit
   -h, --help            Show this help
 
 Environment:
   PREFIX                       Install root (default: $HOME)
+  NOTESCTL_BIN_DIR             Folder for the commands (default: ~/.local/bin). An upgrade
+                               keeps the folder an earlier install chose
   NOTESCTL_CODESIGN_IDENTITY   Signing identity for source builds; "-" signs ad hoc
   NOTESCTL_SIGNING_DIRECTORY   Folder of the free local signing certificate
                                (default: ~/Library/Application Support/NotesCTL Signing)
@@ -38,6 +43,7 @@ ALLOW_LOCAL_BUILD=0
 MIGRATE_SIGNING=0
 ADD_TO_PATH=0
 DRY_RUN=0
+PRINT_BIN_DIR=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --prebuilt)
@@ -49,6 +55,7 @@ while [ "$#" -gt 0 ]; do
     --migrate-signing) MIGRATE_SIGNING=1; shift ;;
     --add-to-path) ADD_TO_PATH=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --print-bin-dir) PRINT_BIN_DIR=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'ERROR: unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -59,19 +66,80 @@ if [ "$ALLOW_LOCAL_BUILD" -eq 1 ] && [ -z "$PREBUILT_APP" ]; then
 fi
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
+
+# Every notesctl launcher since 1.0 names this variable. A command that does not
+# is someone else's.
+is_our_launcher() {
+  [ -f "$1" ] && grep -q NOTESCTL_LIB_DIR "$1" 2>/dev/null
+}
+
+# When nothing in the environment says where to install, an upgrade stays where
+# an earlier install was put. The background jobs name its folders. Sets
+# FOUND_BIN, FOUND_LIB, and FOUND_APPS, each empty when there is nothing to keep.
+RUNTIME_PATHS_NAME=.notesctl-runtime-paths.json
+FOUND_BIN=
+FOUND_LIB=
+FOUND_APPS=
+find_existing_install() {
+  editor_job="$HOME/Library/LaunchAgents/net.macstories.notesctl.editor.plist"
+  host_job="$HOME/Library/LaunchAgents/net.macstories.notesctl.read-broker.plist"
+  editor_program=$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$editor_job" 2>/dev/null) || editor_program=
+  case "$editor_program" in
+    /*"/NotesCTL Editor")
+      FOUND_LIB=${editor_program%/*}
+      FOUND_BIN=$(/usr/bin/plutil -extract binDir raw -o - "$FOUND_LIB/$RUNTIME_PATHS_NAME" 2>/dev/null) || FOUND_BIN=
+      ;;
+    /*/notesctl-editor) FOUND_BIN=${editor_program%/*} ;;
+  esac
+  # A link in ~/.local/bin that leads into another commands folder.
+  if ! is_our_launcher "$FOUND_BIN/notesctl" && [ -L "$HOME/.local/bin/notesctl" ] && is_our_launcher "$HOME/.local/bin/notesctl"; then
+    linked_command=$(/usr/bin/readlink -f "$HOME/.local/bin/notesctl" 2>/dev/null) || linked_command=
+    [ ! -f "${linked_command%/*}/.notesctl-lib-dir" ] || FOUND_BIN=${linked_command%/*}
+  fi
+  if ! is_our_launcher "$FOUND_BIN/notesctl"; then
+    FOUND_BIN=
+    FOUND_LIB=
+    return 0
+  fi
+  [ -n "$FOUND_LIB" ] || FOUND_LIB=$(sed -n '1p' "$FOUND_BIN/.notesctl-lib-dir" 2>/dev/null) || FOUND_LIB=
+  # ~/.local/share/notesctl was the default before 1.2.0, not a choice, so it moves.
+  { [ -f "$FOUND_LIB/notesctl/cli.py" ] && ! [ "$FOUND_LIB" -ef "$HOME/.local/share/notesctl" ]; } || FOUND_LIB=
+  ! [ "$FOUND_BIN" -ef "$HOME/.local/bin" ] || FOUND_BIN=
+  host_program=$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$host_job" 2>/dev/null) || host_program=
+  case "$host_program" in
+    /*"/NotesCTL Capability Host.app/Contents/MacOS/"*) FOUND_APPS=${host_program%"/NotesCTL Capability Host.app/Contents/MacOS/"*} ;;
+    /*"/NotesCTL URL Handler.app/Contents/MacOS/"*) FOUND_APPS=${host_program%"/NotesCTL URL Handler.app/Contents/MacOS/"*} ;;
+  esac
+  [ -d "$FOUND_APPS" ] || FOUND_APPS=
+}
+if [ "${PREFIX:-$HOME}" = "$HOME" ] && \
+    [ -z "${NOTESCTL_BIN_DIR:-}${NOTESCTL_LIB_DIR:-}${NOTESCTL_APP_DIR:-}${NOTESCTL_LAUNCH_AGENT_DIR:-}" ]; then
+  find_existing_install
+fi
 PREFIX="${PREFIX:-$HOME}"
-BIN_DIR="${NOTESCTL_BIN_DIR:-$PREFIX/.local/bin}"
-LIB_DIR="${NOTESCTL_LIB_DIR:-$PREFIX/.local/share/notesctl}"
-CLI_ALIASES="notectl notes applenotes nctl"
+BIN_DIR="${NOTESCTL_BIN_DIR:-${FOUND_BIN:-$PREFIX/.local/bin}}"
+if [ "$PRINT_BIN_DIR" -eq 1 ]; then
+  printf '%s\n' "$BIN_DIR"
+  exit 0
+fi
+# NotesCTL's private folder: the package, its Python, the helpers, the settings
+# files the installer writes, and uninstall.sh.
+LIB_DIR="${NOTESCTL_LIB_DIR:-${FOUND_LIB:-$PREFIX/Library/Application Support/NotesCTL/Client}}"
+# Short names for the command. `notectl` and `applenotes` were installed before
+# 1.2.0: an upgrade keeps them working, and a new install does not add them.
+CLI_ALIASES="notes nctl"
+OLD_CLI_ALIASES="notectl applenotes"
 ALIAS_BACKUP_DIR="$LIB_DIR/alias-backups"
-APP_DIR="${NOTESCTL_APP_DIR:-$PREFIX/Applications}"
+APP_DIR="${NOTESCTL_APP_DIR:-${FOUND_APPS:-$PREFIX/Applications}}"
 # The folder was "NotesCTL URL Handler.app" before 1.0. The bundle identifier
 # and LaunchAgent labels did not change, so macOS keeps the existing grants.
 CAPABILITY_HOST_APP="$APP_DIR/NotesCTL Capability Host.app"
 LEGACY_HOST_APP="$APP_DIR/NotesCTL URL Handler.app"
 LINK_SERVICE_APP="$APP_DIR/NotesCTL Link Service.app"
 LINK_SETUP_APP="$APP_DIR/NotesCTL Resilient Links.app"
-SIGNING_IDENTITY_FILE="$BIN_DIR/.notesctl-url-handler-signing-identity"
+SIGNING_IDENTITY_FILE="$LIB_DIR/.notesctl-url-handler-signing-identity"
+[ -f "$SIGNING_IDENTITY_FILE" ] || [ ! -f "$BIN_DIR/.notesctl-url-handler-signing-identity" ] || \
+  SIGNING_IDENTITY_FILE="$BIN_DIR/.notesctl-url-handler-signing-identity"
 LAUNCH_AGENT_DIR="${NOTESCTL_LAUNCH_AGENT_DIR:-$PREFIX/Library/LaunchAgents}"
 # Earlier versions registered the Link Service at every login with this job.
 # macOS remembers the registration, so an upgrade removes the job.
@@ -190,6 +258,7 @@ version_at_least() {
 BIN_BUILD_DIR=
 LIB_BUILD_DIR=
 APP_BUILD_DIR=
+BIN_DIR_CREATED=0
 SERVICES_QUIESCED=0
 cleanup_install() {
   if [ "$SERVICES_QUIESCED" -eq 1 ]; then
@@ -199,23 +268,43 @@ cleanup_install() {
   [ -z "$LIB_BUILD_DIR" ] || rm -rf "$LIB_BUILD_DIR"
   [ -z "$APP_BUILD_DIR" ] || rm -rf "$APP_BUILD_DIR"
   [ -z "$PAYLOAD_WORK" ] || rm -rf "$PAYLOAD_WORK"
+  # Folders a stopped first install leaves empty. rmdir refuses any other.
+  rmdir "$LIB_DIR" 2>/dev/null || true
+  [ "$BIN_DIR_CREATED" -eq 0 ] || rmdir "$BIN_DIR" 2>/dev/null || true
 }
 finish_install() {
   # A closing window can send HUP twice, and people press Control-C twice.
-  trap '' HUP INT
+  trap '' HUP INT TERM
+  if [ "$1" -eq 130 ] || [ "$1" -eq 143 ]; then
+    ERROR_REPORTED=1
+    if [ -n "$LIB_BUILD_DIR" ] && [ -e "$LIB_BUILD_DIR/committed" ]; then
+      stop_message="Stopped, but the new NotesCTL is already in place. Run the installer again to finish."
+    else
+      stop_message="Stopped. Nothing was installed, and an earlier NotesCTL is as it was."
+    fi
+    progress error interrupted "$stop_message"
+    printf '\n%s\n' "$stop_message" >&2
+  fi
   cleanup_install
   if [ "$1" -ne 0 ] && [ "$ERROR_REPORTED" -eq 0 ]; then
     progress error "${CURRENT_STEP:-install}_failed" "The ${CURRENT_STEP:-install} step failed; see the messages above."
   fi
 }
 trap 'install_exit=$?; finish_install "$install_exit"; exit "$install_exit"' 0
-# Closing the Terminal window. Waits for the running step, then cleans up.
+# Closing the Terminal window, Control-C, and kill. Each waits for the running
+# step, then cleans up. Without its own trap, a signal between two steps would
+# reach the exit trap with the last step's status, 0, and look like a success.
 trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-# The notesctl launcher replaces whatever is at this path, and a folder there
-# (a checkout cloned into ~/.local/bin, say) would be deleted with its contents.
+# The notesctl launcher replaces only a NotesCTL launcher. A folder there (a
+# checkout cloned into ~/.local/bin, say) would be deleted with its contents.
 if [ -d "$BIN_DIR/notesctl" ] && [ ! -L "$BIN_DIR/notesctl" ]; then
   fail launcher_conflict "$BIN_DIR/notesctl is a folder, and installing would delete it. Move it somewhere else, then run the installer again."
+fi
+if { [ -e "$BIN_DIR/notesctl" ] || [ -L "$BIN_DIR/notesctl" ]; } && ! is_our_launcher "$BIN_DIR/notesctl"; then
+  fail launcher_conflict "$BIN_DIR/notesctl is not NotesCTL's command, so nothing was changed. Move or rename it, then run the installer again."
 fi
 
 if [ -n "$PREBUILT_APP" ]; then
@@ -270,7 +359,7 @@ if [ -n "$PREBUILT_APP" ]; then
     exec /bin/sh "$PAYLOAD_DIR/install.sh" --prebuilt "$PREBUILT_APP" "$@"
   fi
   [ "$PREFIX" = "$HOME" ] || fail prefix_not_home "An installer app installs into your home folder; unset PREFIX (it is $PREFIX)."
-  [ "$BIN_DIR" = "$HOME/.local/bin" ] || \
+  [ -z "${NOTESCTL_BIN_DIR:-}" ] || [ "$BIN_DIR" = "$HOME/.local/bin" ] || \
     fail bin_dir_custom "An installer app installs commands into ~/.local/bin; unset NOTESCTL_BIN_DIR."
   if [ "$(distribution_value pythonRuntime || true)" != bundled-cpython ] && [ "$ALLOW_LOCAL_BUILD" -eq 0 ]; then
     fail distribution_runtime "A release payload must bundle its own Python."
@@ -304,7 +393,7 @@ else
   PAYLOAD_WORK=$(mktemp -d "${payload_parent%/}/notesctl-payload.XXXXXX")
   PAYLOAD_DIR="$PAYLOAD_WORK/payload"
   build_status=0
-  sh "$SCRIPT_DIR/scripts/build_payload.sh" --output "$PAYLOAD_DIR" \
+  NOTESCTL_BIN_DIR="$BIN_DIR" sh "$SCRIPT_DIR/scripts/build_payload.sh" --output "$PAYLOAD_DIR" \
     --identity "$BUILD_IDENTITY" --signing-directory "$SIGNING_DIRECTORY" || build_status=$?
   if [ "$build_status" -eq 4 ]; then
     if [ "$BUILD_IDENTITY_REMEMBERED" -eq 1 ]; then
@@ -349,20 +438,30 @@ is_notesctl_alias() {
   [ "$alias_target" = "notesctl" ] || [ "$alias_target" = "$BIN_DIR/notesctl" ]
 }
 
-# If a prior NotesCTL install preserved a command with this name and the user
-# subsequently replaced our alias, stop before touching the installation. Both
-# the live command and its saved predecessor must remain recoverable.
-for cli_alias in $CLI_ALIASES
-do
-  alias_path="$BIN_DIR/$cli_alias"
-  backup_path="$ALIAS_BACKUP_DIR/$cli_alias"
-  if { [ -e "$alias_path" ] || [ -L "$alias_path" ]; } && ! is_notesctl_alias "$alias_path" && \
-     { [ -e "$backup_path" ] || [ -L "$backup_path" ]; }; then
-    fail alias_conflict "cannot install alias $cli_alias: both $alias_path and its NotesCTL backup already exist."
-  fi
-done
+# What an install from before 1.2.0 left behind: private files among the commands
+# (marked by .notesctl-lib-dir, or by a launcher without its library's path), and
+# the folder that marker names.
+OLD_LIB_DIR=$(sed -n '1p' "$BIN_DIR/.notesctl-lib-dir" 2>/dev/null) || OLD_LIB_DIR=
+OLD_COMMANDS_FOLDER=
+if [ -f "$BIN_DIR/.notesctl-lib-dir" ] || \
+    { is_our_launcher "$BIN_DIR/notesctl" && ! grep -q '^INSTALLED_LIBRARY = ' "$BIN_DIR/notesctl"; }; then
+  OLD_COMMANDS_FOLDER=$BIN_DIR
+fi
+case "$OLD_LIB_DIR" in
+  /*) ;;
+  *) OLD_LIB_DIR="$PREFIX/.local/share/notesctl" ;;
+esac
+if [ "$OLD_LIB_DIR" -ef "$LIB_DIR" ] || [ "$OLD_LIB_DIR" = "$LIB_DIR" ] || \
+    ! { [ -e "$OLD_LIB_DIR/notesctl/cli.py" ] || [ -e "$OLD_LIB_DIR/uninstall.sh" ] || [ -d "$OLD_LIB_DIR/runtime" ]; }; then
+  OLD_LIB_DIR=
+fi
 
-mkdir -p "$BIN_DIR" "$LIB_DIR" "$APP_DIR"
+[ -d "$BIN_DIR" ] || BIN_DIR_CREATED=1
+for install_folder in "$BIN_DIR" "$LIB_DIR" "$APP_DIR"
+do
+  { mkdir -p "$install_folder" 2>/dev/null && [ -w "$install_folder" ]; } || \
+    fail folder_not_writable "NotesCTL can't write to $install_folder, so nothing was changed. Check that folder's permissions, then run the installer again."
+done
 
 # Job labels are shared by every NotesCTL install on this account. A job is
 # this install's only when launchd loaded it from this install's plist, so a
@@ -439,19 +538,17 @@ stop_editor_agent() {
   fi
 }
 
+# A name that belongs to something else stays with it.
 install_cli_alias() {
-  cli_alias=$1
-  alias_path="$BIN_DIR/$cli_alias"
-  backup_path="$ALIAS_BACKUP_DIR/$cli_alias"
+  alias_path="$BIN_DIR/$1"
   if is_notesctl_alias "$alias_path"; then
-    return
+    INSTALLED_ALIASES="$INSTALLED_ALIASES $1"
+  elif [ -e "$alias_path" ] || [ -L "$alias_path" ]; then
+    printf 'Left %s alone: it belongs to something else. Use notesctl instead of %s.\n' "$alias_path" "$1"
+  else
+    ln -s "notesctl" "$alias_path"
+    INSTALLED_ALIASES="$INSTALLED_ALIASES $1"
   fi
-  if [ -e "$alias_path" ] || [ -L "$alias_path" ]; then
-    mkdir -p "$ALIAS_BACKUP_DIR"
-    mv "$alias_path" "$backup_path"
-    printf 'Preserved existing %s command at %s\n' "$cli_alias" "$backup_path"
-  fi
-  ln -s "notesctl" "$alias_path"
 }
 
 # --add-to-path appends two lines to the login shell's profile: a marker
@@ -507,8 +604,8 @@ add_bin_dir_to_path() {
 BIN_BUILD_DIR=$(mktemp -d "$BIN_DIR/.notesctl-build.XXXXXX")
 LIB_BUILD_DIR=$(mktemp -d "$LIB_DIR/.notesctl-build.XXXXXX")
 APP_BUILD_DIR=$(mktemp -d "$APP_DIR/.notesctl-build.XXXXXX")
-STAGED_BIN_DIR="$BIN_BUILD_DIR/publish"
-mkdir -p "$STAGED_BIN_DIR"
+STAGED_PRIVATE_DIR="$LIB_BUILD_DIR/private"
+mkdir -p "$STAGED_PRIVATE_DIR"
 STAGED_HOST_APP="$APP_BUILD_DIR/NotesCTL Capability Host.app"
 STAGED_LINK_SERVICE_APP="$APP_BUILD_DIR/NotesCTL Link Service.app"
 STAGED_LINK_SETUP_APP="$APP_BUILD_DIR/NotesCTL Resilient Links.app"
@@ -527,7 +624,7 @@ done
 for payload_helper in "$PAYLOAD_DIR/prebuilt/bin/"* "$PAYLOAD_DIR/prebuilt/bin/$BUILD_REPORT_NAME"
 do
   [ -f "$payload_helper" ] && [ ! -L "$payload_helper" ] || continue
-  /usr/bin/ditto --noqtn "$payload_helper" "$STAGED_BIN_DIR/$(basename "$payload_helper")"
+  /usr/bin/ditto --noqtn "$payload_helper" "$STAGED_PRIVATE_DIR/$(basename "$payload_helper")"
 done
 /usr/bin/ditto --noqtn "$PAYLOAD_DIR/uninstall.sh" "$LIB_BUILD_DIR/uninstall.sh"
 chmod 0755 "$LIB_BUILD_DIR/uninstall.sh"
@@ -539,7 +636,7 @@ fi
   fail payload_incomplete "The payload has no Capability Host or Link Service."
 # ditto --noqtn skips a disk image's inherited quarantine but keeps a file's
 # own attribute. The verified generation must not carry either.
-for staged_root in "$LIB_BUILD_DIR" "$APP_BUILD_DIR" "$STAGED_BIN_DIR"
+for staged_root in "$LIB_BUILD_DIR" "$APP_BUILD_DIR" "$STAGED_PRIVATE_DIR"
 do
   /usr/bin/xattr -dr com.apple.quarantine "$staged_root" 2>/dev/null || true
 done
@@ -566,7 +663,7 @@ if [ -d "$STAGED_LINK_SETUP_APP" ]; then
   verify_staged_code "$STAGED_LINK_SETUP_APP" net.macstories.notesctl.link-setup || \
     fail staged_signature "The staged Resilient Links app failed code-signature verification."
 fi
-for staged_helper in "$STAGED_BIN_DIR"/notesctl-*
+for staged_helper in "$STAGED_PRIVATE_DIR"/notesctl-*
 do
   [ -f "$staged_helper" ] || continue
   staged_name=$(basename "$staged_helper")
@@ -592,8 +689,8 @@ if [ "$PYTHON_RUNTIME" = bundled-cpython ]; then
     fail runtime_probe "The staged command-line Python could not start."
   # The installer's own Python runs from a private copy: the staged runtime
   # is renamed into place while the publish transaction runs.
-  /usr/bin/ditto --noqtn "$LIB_BUILD_DIR/runtime" "$BIN_BUILD_DIR/installer-runtime"
-  PYTHON_PATH="$BIN_BUILD_DIR/installer-runtime/bin/python$RUNTIME_SERIES"
+  /usr/bin/ditto --noqtn "$LIB_BUILD_DIR/runtime" "$LIB_BUILD_DIR/installer-runtime"
+  PYTHON_PATH="$LIB_BUILD_DIR/installer-runtime/bin/python$RUNTIME_SERIES"
   # Resolve only the installation root. An old runtime may contain symlinks that
   # the new generation replaces, so it must not influence the pinned executable.
   CLI_PYTHON_PATH=$("$PYTHON_PATH" -I -S -c \
@@ -610,16 +707,14 @@ fi
 # adjacent string literals before continuing with the original source. This
 # removes all runtime PATH dependence without introducing another mutable
 # bootstrap. Permission apps use their own fixed entry points.
+# The command also carries the private folder's path, so ~/.local/bin holds no
+# file but the command itself.
 stage_python_launcher() {
-  launcher_name=$1
-  "$PYTHON_PATH" -I -S - \
-    "$PAYLOAD_DIR/bin/$launcher_name" \
-    "$STAGED_BIN_DIR/$launcher_name" \
-    "$CLI_PYTHON_PATH" <<'PY'
+  "$PYTHON_PATH" -I -S - "$PAYLOAD_DIR/bin/$1" "$2" "$CLI_PYTHON_PATH" "$LIB_DIR" <<'PY'
 import os
 import sys
 
-source_path, destination_path, python_path = sys.argv[1:]
+source_path, destination_path, python_path, library = sys.argv[1:]
 with open(source_path, "r", encoding="utf-8", newline="") as handle:
     source = handle.read()
 shebang, separator, body = source.partition("\n")
@@ -661,7 +756,10 @@ prelude = (
     "#!/bin/sh\n"
     f'"exec" {quoted_python} "-I" "-S" "$0" "$@"\n'
 )
-installed = prelude + body
+placeholder = '\nINSTALLED_LIBRARY = ""\n'
+if os.path.basename(destination_path) == "notesctl" and body.count(placeholder) != 1:
+    raise SystemExit(f"{source_path} has no place for the library path")
+installed = prelude + body.replace(placeholder, f"\nINSTALLED_LIBRARY = {os.path.abspath(library)!a}\n")
 compile(installed, destination_path, "exec")
 descriptor = os.open(
     destination_path,
@@ -686,12 +784,15 @@ except Exception:
     raise
 PY
 }
-for python_launcher in notesctl notesctl-editor
-do
-  stage_python_launcher "$python_launcher"
-done
-printf '%s\n' "$LIB_DIR" > "$STAGED_BIN_DIR/.notesctl-lib-dir"
-"$PYTHON_PATH" -I -S - "$BIN_BUILD_DIR/runtime-paths.json" "$LINK_SETUP_APP" "$RESILIENT_CONFIG" \
+stage_python_launcher notesctl "$BIN_BUILD_DIR/notesctl"
+# macOS shows these two file names to people: the editor's in the notice about
+# background items, the setup window's in the Dock.
+stage_python_launcher notesctl-editor "$STAGED_PRIVATE_DIR/NotesCTL Editor"
+[ ! -f "$STAGED_PRIVATE_DIR/notesctl-permissions" ] || \
+  mv "$STAGED_PRIVATE_DIR/notesctl-permissions" "$STAGED_PRIVATE_DIR/NotesCTL Setup"
+BIN_DIR_CHOSEN=0
+[ "$BIN_DIR" = "$PREFIX/.local/bin" ] || BIN_DIR_CHOSEN=1
+"$PYTHON_PATH" -I -S - "$STAGED_PRIVATE_DIR/$RUNTIME_PATHS_NAME" "$BIN_DIR" "$BIN_DIR_CHOSEN" "$LINK_SETUP_APP" "$RESILIENT_CONFIG" \
   "$RESOLVER_ACTIVE" "$RESOLVER_AGENT" "$CAPABILITY_HOST_APP" "$LINK_SERVICE_APP" \
   "$EDITOR_ACTIVE" "$EDITOR_AGENT" "$PREFERENCES_FILE" \
   "$READ_BROKER_AGENT" "$READ_BROKER_SOCKET" <<'PY'
@@ -701,6 +802,8 @@ import sys
 
 (
     destination,
+    bin_dir,
+    bin_dir_chosen,
     link_setup_app,
     resilient_config,
     resolver_active,
@@ -719,6 +822,8 @@ def absolute(path):
 
 payload = {
     "version": 3,
+    "binDir": absolute(bin_dir),
+    "binDirChosen": bin_dir_chosen == "1",
     "paths": {
         "NOTESCTL_EDITOR_ACTIVE_MARKER": absolute(editor_active),
         "NOTESCTL_EDITOR_LAUNCH_AGENT": absolute(editor_agent),
@@ -743,26 +848,38 @@ with open(destination, "w", encoding="utf-8") as handle:
     json.dump(payload, handle, indent=2, sort_keys=True)
     handle.write("\n")
 PY
-install -m 0644 "$BIN_BUILD_DIR/runtime-paths.json" "$STAGED_BIN_DIR/.notesctl-runtime-paths.json"
-printf '%s\n' "$CAPABILITY_HOST_APP" > "$STAGED_BIN_DIR/.notesctl-url-handler-app"
-printf '%s\n' "$LINK_SERVICE_APP" > "$STAGED_BIN_DIR/.notesctl-link-service-app"
+chmod 0644 "$STAGED_PRIVATE_DIR/$RUNTIME_PATHS_NAME"
+printf '%s\n' "$CAPABILITY_HOST_APP" > "$STAGED_PRIVATE_DIR/.notesctl-url-handler-app"
+printf '%s\n' "$LINK_SERVICE_APP" > "$STAGED_PRIVATE_DIR/.notesctl-link-service-app"
 STAGED_LINK_SETUP=-
 if [ -d "$STAGED_LINK_SETUP_APP" ]; then
   STAGED_LINK_SETUP=$STAGED_LINK_SETUP_APP
-  printf '%s\n' "$LINK_SETUP_APP" > "$STAGED_BIN_DIR/.notesctl-link-setup-app"
+  printf '%s\n' "$LINK_SETUP_APP" > "$STAGED_PRIVATE_DIR/.notesctl-link-setup-app"
 fi
 # A source build remembers its identity so the next build signs the same way.
 # An installer app's identity is its publisher's; remembering it would make a
 # later source build fail to find that certificate.
 if [ -z "$PREBUILT_APP" ] && [ "$REMEMBER_IDENTITY" -eq 1 ]; then
   remembered_identity=$(distribution_value signingIdentity || true)
-  (umask 077 && printf '%s\n' "$remembered_identity" > "$STAGED_BIN_DIR/.notesctl-url-handler-signing-identity")
+  (umask 077 && printf '%s\n' "$remembered_identity" > "$STAGED_PRIVATE_DIR/.notesctl-url-handler-signing-identity")
 fi
 printf 'Staged notesctl launcher for %s\n' "$BIN_DIR/notesctl"
 
+# Commands that an earlier NotesCTL moved aside for its own short names. They
+# stay available to the uninstaller, which puts them back.
+STAGED_ALIAS_BACKUPS=-
+if [ -n "$OLD_LIB_DIR" ] && [ -d "$OLD_LIB_DIR/alias-backups" ]; then
+  if [ -e "$ALIAS_BACKUP_DIR" ]; then
+    printf 'Left %s in place: %s already exists.\n' "$OLD_LIB_DIR/alias-backups" "$ALIAS_BACKUP_DIR" >&2
+  else
+    STAGED_ALIAS_BACKUPS="$LIB_BUILD_DIR/alias-backups"
+    cp -Rp "$OLD_LIB_DIR/alias-backups" "$STAGED_ALIAS_BACKUPS"
+  fi
+fi
+
 STAGED_AGENT_DIR="$APP_BUILD_DIR/LaunchAgents"
 mkdir -p "$STAGED_AGENT_DIR"
-"$PYTHON_PATH" -I -S - "$PAYLOAD_DIR" "$STAGED_AGENT_DIR" "$CAPABILITY_HOST_APP" "$LINK_SERVICE_APP" "$READ_BROKER_SOCKET" "$RESOLVER_ACTIVE" "$EDITOR_ACTIVE" "$BIN_DIR/notesctl-editor" <<'PY'
+"$PYTHON_PATH" -I -S - "$PAYLOAD_DIR" "$STAGED_AGENT_DIR" "$CAPABILITY_HOST_APP" "$LINK_SERVICE_APP" "$READ_BROKER_SOCKET" "$RESOLVER_ACTIVE" "$EDITOR_ACTIVE" "$LIB_DIR/NotesCTL Editor" <<'PY'
 import plistlib, sys
 from pathlib import Path
 source, out, host_app, link_app, sock, resolver_marker, editor_marker, editor = sys.argv[1:]
@@ -891,12 +1008,12 @@ if [ "${NOTESCTL_SKIP_LAUNCHSERVICES:-0}" != "1" ] && job_is_ours "$URL_HANDLER_
 fi
 
 step install
-if ! "$PYTHON_PATH" -I -S - "$LIB_BUILD_DIR/notesctl" "$LIB_DIR/notesctl" \
+if ! "$PYTHON_PATH" -I -S - "$LIB_BUILD_DIR" "$LIB_DIR" "$BIN_BUILD_DIR/notesctl" "$BIN_DIR/notesctl" \
   "$STAGED_HOST_APP" "$CAPABILITY_HOST_APP" \
   "$STAGED_LINK_SERVICE_APP" "$LINK_SERVICE_APP" \
   "$STAGED_LINK_SETUP" "$LINK_SETUP_APP" \
-  "$STAGED_BIN_DIR" "$BIN_DIR" "$LIB_DIR" "$STAGED_AGENT_DIR" "$LAUNCH_AGENT_DIR" "$LIB_BUILD_DIR/runtime" \
-  "$LIB_BUILD_DIR/uninstall.sh" "$LEGACY_HOST_APP" "$URL_HANDLER_AGENT" <<'PY'
+  "$STAGED_AGENT_DIR" "$LAUNCH_AGENT_DIR" "$STAGED_ALIAS_BACKUPS" \
+  "$LEGACY_HOST_APP" "$URL_HANDLER_AGENT" "${OLD_COMMANDS_FOLDER:--}" "${OLD_LIB_DIR:--}" <<'PY'
 import os
 import shutil
 import signal
@@ -905,33 +1022,50 @@ from pathlib import Path
 
 # A closed Terminal window must not stop the swap halfway.
 signal.signal(signal.SIGHUP, signal.SIG_IGN)
-package, package_dst, app, app_dst, service, service_dst, link, link_dst, staged_bin, bin_dst, lib_dst, staged_agents, agent_dst, runtime_source, uninstaller, legacy_app, retired_agent = sys.argv[1:]
-pairs = [
-    (Path(package), Path(package_dst)),
-    (Path(app), Path(app_dst)),
-    (Path(service), Path(service_dst)),
-]
-pairs.append((None if link == "-" else Path(link), Path(link_dst)))
-# A listed name with no staged file is removed when this generation commits.
-# That retires notesctl-resolver and notesctl-read-broker (launchers that earlier
-# builds installed but nothing ran) and the old standalone notesctl-link-setup.
-bin_names = ("notesctl", "notesctl-link-setup", "notesctl-resolver", "notesctl-read-broker", "notesctl-editor", "notesctl-bridge", "notesctl-permissions", "notesctl-pasteboard", "notesctl-transcribe", "notesctl-private", "notesctl-pencilkit", "notesctl-paper", "notesctl-paperkit-decode", "notesctl-paperkit-create", ".notesctl-lib-dir", ".notesctl-runtime-paths.json", ".notesctl-build-report.json", ".notesctl-link-setup-app", ".notesctl-url-handler-app", ".notesctl-link-service-app", ".notesctl-url-handler-signing-identity")
-for name in bin_names:
-    source = Path(staged_bin, name)
-    pairs.append((source if source.exists() else None, Path(bin_dst, name)))
-# Remove the retired unsafe authoring dylib from older installations as part of
-# the same rollback-safe generation transaction. No new dylib is published.
-pairs.append((None, Path(lib_dst, "libnotesctl-paperkit-create.dylib")))
-runtime = Path(runtime_source)
-pairs.append((runtime if runtime.exists() else None, Path(lib_dst, "runtime")))
-pairs.append((Path(uninstaller), Path(lib_dst, "uninstall.sh")))
+
+
+def terminated(_number, _frame):
+    raise KeyboardInterrupt("terminated")
+
+
+# kill undoes the swap the same way Control-C does.
+signal.signal(signal.SIGTERM, terminated)
+staged_lib, lib_dst, launcher, launcher_dst, app, app_dst, service, service_dst, link, link_dst, staged_agents, agent_dst, alias_backups, legacy_app, retired_agent, old_commands, old_lib = (
+    None if value == "-" else Path(value) for value in sys.argv[1:]
+)
+helpers = ("notesctl-bridge", "notesctl-pasteboard", "notesctl-transcribe", "notesctl-private", "notesctl-pencilkit", "notesctl-paper", "notesctl-paperkit-decode", "notesctl-paperkit-create")
+records = (".notesctl-runtime-paths.json", ".notesctl-build-report.json", ".notesctl-link-setup-app", ".notesctl-url-handler-app", ".notesctl-link-service-app", ".notesctl-url-handler-signing-identity")
+# (new file or None, destination). A destination with no new file is removed when
+# this generation commits.
+pairs = [(staged_lib / "notesctl", lib_dst / "notesctl"), (app, app_dst), (service, service_dst), (link, link_dst)]
+for name in (*helpers, "NotesCTL Editor", "NotesCTL Setup", *records):
+    source = staged_lib / "private" / name
+    pairs.append((source if source.exists() else None, lib_dst / name))
+runtime = staged_lib / "runtime"
+pairs.append((runtime if runtime.exists() else None, lib_dst / "runtime"))
+pairs.append((staged_lib / "uninstall.sh", lib_dst / "uninstall.sh"))
+# An unsafe authoring library that builds before 1.0 installed.
+pairs.append((None, lib_dst / "libnotesctl-paperkit-create.dylib"))
+if alias_backups is not None:
+    pairs.append((alias_backups, lib_dst / "alias-backups"))
 # The host folder was renamed; the old one leaves with this generation and a
 # rollback restores it together with the LaunchAgent that points into it.
-pairs.append((None, Path(legacy_app)))
+pairs.append((None, legacy_app))
 # The login job of earlier versions leaves the same way.
-pairs.append((None, Path(retired_agent)))
-for source in sorted(Path(staged_agents).iterdir()):
-    pairs.append((source, Path(agent_dst, source.name)))
+pairs.append((None, retired_agent))
+for source in sorted(staged_agents.iterdir()):
+    pairs.append((source, agent_dst / source.name))
+pairs.append((launcher, launcher_dst))
+# Before 1.2.0 the private files were among the commands. The last three names
+# are programs that even older builds installed.
+if old_commands is not None:
+    for name in (*helpers, "notesctl-editor", "notesctl-permissions", ".notesctl-lib-dir", *records, "notesctl-link-setup", "notesctl-resolver", "notesctl-read-broker"):
+        old = old_commands / name
+        if old.is_symlink() or not old.is_dir():
+            pairs.append((None, old))
+if old_lib is not None:
+    names = ["notesctl", "runtime", "uninstall.sh", "libnotesctl-paperkit-create.dylib"]
+    pairs += [(None, old_lib / name) for name in (*names, *(["alias-backups"] if alias_backups else []))]
 
 
 def transaction_backup(destination):
@@ -973,16 +1107,21 @@ try:
             raise OSError("injected NotesCTL publish failure")
         if source is not None:
             os.replace(source, destination)
+    (staged_lib / "committed").touch()
 except BaseException:
-    # Roll back after any failure, Control-C (KeyboardInterrupt) included.
+    # Roll back after any failure, Control-C (KeyboardInterrupt) included. A
+    # second Control-C must not stop that halfway.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     for destination, backup, existed in reversed(applied):
         if destination.exists() or destination.is_symlink():
             shutil.rmtree(destination) if destination.is_dir() and not destination.is_symlink() else destination.unlink()
         if existed and (backup.exists() or backup.is_symlink()):
             os.replace(backup, destination)
     raise
-# The new generation is in place, so Control-C no longer rolls back.
+# The new generation is in place, so a signal no longer rolls back.
 signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
 cleanup_fail_at = int(os.environ.get("NOTESCTL_TEST_BACKUP_CLEANUP_FAIL_AT", "0") or 0)
 for index, (_destination, backup, existed) in enumerate(applied, 1):
     if not existed:
@@ -993,15 +1132,35 @@ for index, (_destination, backup, existed) in enumerate(applied, 1):
         shutil.rmtree(backup) if backup.is_dir() and not backup.is_symlink() else backup.unlink()
     except OSError as exc:
         print(f"WARNING: committed NotesCTL generation but could not remove transaction backup {backup}: {exc}", file=sys.stderr)
+# Stage folders of an installer that was killed before it could clean up.
+for folder in filter(None, (old_commands, old_lib)):
+    for stage in folder.glob(".notesctl-build.??????"):
+        shutil.rmtree(stage, ignore_errors=True)
+if old_lib is not None:
+    (old_lib / ".DS_Store").unlink(missing_ok=True)
+    try:
+        old_lib.rmdir()
+    except OSError:
+        if old_lib.is_dir():
+            kept = ", ".join(sorted(entry.name for entry in old_lib.iterdir())) or "it is a link"
+            print(f"Left {old_lib} in place, because NotesCTL did not put everything there: {kept}.", file=sys.stderr)
 PY
 then
   fail publish_failed "Installing the new generation failed; the previous one was restored."
 fi
+INSTALLED_ALIASES=
 for cli_alias in $CLI_ALIASES
 do
   install_cli_alias "$cli_alias"
 done
-printf 'Installed aliases: %s\n' "$CLI_ALIASES"
+for cli_alias in $OLD_CLI_ALIASES
+do
+  ! is_notesctl_alias "$BIN_DIR/$cli_alias" || INSTALLED_ALIASES="$INSTALLED_ALIASES $cli_alias"
+done
+printf 'Installed aliases:%s\n' "${INSTALLED_ALIASES:- none}"
+if [ -n "$OLD_COMMANDS_FOLDER$OLD_LIB_DIR" ]; then
+  printf 'Moved NotesCTL'"'"'s own files into %s. The commands in %s work as before.\n' "$LIB_DIR" "$BIN_DIR"
+fi
 if [ "${NOTESCTL_SKIP_LAUNCHSERVICES:-0}" != "1" ] && [ -x "$LSREGISTER" ]; then
   "$LSREGISTER" -u "$CAPABILITY_HOST_APP" >/dev/null 2>&1 || true
   "$LSREGISTER" -u "$LEGACY_HOST_APP" >/dev/null 2>&1 || true

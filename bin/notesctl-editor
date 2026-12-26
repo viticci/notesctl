@@ -19,13 +19,8 @@ script = Path(__file__).resolve()
 candidates = []
 if os.environ.get("NOTESCTL_LIB_DIR"):
     candidates.append(Path(os.environ["NOTESCTL_LIB_DIR"]).expanduser())
-try:
-    configured = script.with_name(".notesctl-lib-dir").read_text(encoding="utf-8").strip()
-except OSError:
-    configured = ""
-if configured:
-    candidates.append(Path(configured).expanduser())
-candidates.extend([script.parent.parent, Path.home() / ".local/share/notesctl"])
+# Installed as "NotesCTL Editor" beside the package; in a checkout the package is one folder up.
+candidates.extend([script.parent, script.parent.parent])
 for library in candidates:
     if (library / "notesctl/template_editor.py").is_file():
         sys.path.insert(0, str(library))

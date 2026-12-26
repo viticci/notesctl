@@ -311,6 +311,10 @@ def test_installed_smoke_rejects_inconsistent_runtime_version() -> None:
         installed_smoke._validate_feature_matrix(capabilities)
 
 
+def _private_dir(cli: Path) -> Path:
+    return cli.parent / "Client"
+
+
 def _fake_cli(tmp_path: Path) -> tuple[Path, Path]:
     script = tmp_path / "notesctl"
     log = tmp_path / "calls.jsonl"
@@ -507,22 +511,19 @@ else:
         encoding="utf-8",
     )
     script.chmod(0o755)
-    for name in ("notesctl-editor",):
-        _write_executable(
-            script.with_name(name),
-            _polyglot_source(
-                "import argparse\n"
-                "parser = argparse.ArgumentParser()\n"
-                "parser.parse_args()\n"
-            ),
-        )
-    for name in ("notectl", "notes", "applenotes", "nctl"):
-        script.with_name(name).symlink_to("notesctl")
-    library_dir = tmp_path / "share/notesctl"
-    library_dir.mkdir(parents=True)
-    script.with_name(".notesctl-lib-dir").write_text(
-        f"{library_dir}\n", encoding="utf-8"
+    private_dir = _private_dir(script)
+    private_dir.mkdir()
+    script.write_text(f"{script.read_text(encoding='utf-8')}\nINSTALLED_LIBRARY = {str(private_dir)!r}\n", encoding="utf-8")
+    _write_executable(
+        private_dir / "NotesCTL Editor",
+        _polyglot_source(
+            "import argparse\n"
+            "parser = argparse.ArgumentParser()\n"
+            "parser.parse_args()\n"
+        ),
     )
+    for name in ("notes", "nctl"):
+        script.with_name(name).symlink_to("notesctl")
     return script, log
 
 
@@ -572,15 +573,15 @@ def test_installed_smoke_uses_only_documented_read_commands(
     assert "a" * 40 not in output
     assert "b" * 40 not in output
     assert str(tmp_path / "Applications") not in output
-    assert calls[:6] == [["--version"]] * 6
-    assert calls[6:9] == [
+    assert calls[:4] == [["--version"]] * 4
+    assert calls[4:7] == [
         ["doctor", "--verbose", "--json"],
         ["url-handler", "--json"],
         ["capabilities", "--json"],
     ]
-    assert calls[9][:2] == ["paper", "--analyze-svg"]
-    assert calls[9][-1] == "--json"
-    assert calls[10][:6] == [
+    assert calls[7][:2] == ["paper", "--analyze-svg"]
+    assert calls[7][-1] == "--json"
+    assert calls[8][:6] == [
         "export",
         "--limit",
         "0",
@@ -588,10 +589,10 @@ def test_installed_smoke_uses_only_documented_read_commands(
         "markdown",
         "--output",
     ]
-    assert calls[10][-1] == "--json"
-    assert calls[11][:4] == ["attachments", "--note-id", "0", "--export-dir"]
-    assert calls[11][-1] == "--json"
-    assert calls[12][:6] == [
+    assert calls[8][-1] == "--json"
+    assert calls[9][:4] == ["attachments", "--note-id", "0", "--export-dir"]
+    assert calls[9][-1] == "--json"
+    assert calls[10][:6] == [
         "export",
         "--note",
         "0",
@@ -599,8 +600,8 @@ def test_installed_smoke_uses_only_documented_read_commands(
         "markdown",
         "--output",
     ]
-    assert calls[12][-1] == "--json"
-    assert calls[13:] == [
+    assert calls[10][-1] == "--json"
+    assert calls[11:] == [
         ["recent", "--limit", "1", "--json"],
         ["show", "NOTE-UUID", "--json"],
     ]
@@ -1027,10 +1028,7 @@ def test_installed_smoke_rejects_retired_paperkit_library(
 ) -> None:
     cli, log = _fake_cli(tmp_path)
     if location == "public":
-        library_dir = Path(
-            cli.with_name(".notesctl-lib-dir").read_text(encoding="utf-8").strip()
-        )
-        retired = library_dir / installed_smoke.RETIRED_PAPERKIT_LIBRARY
+        retired = _private_dir(cli) / installed_smoke.RETIRED_PAPERKIT_LIBRARY
     else:
         retired = (
             tmp_path
@@ -1368,8 +1366,8 @@ def _layout_install(tmp_path: Path, *, socket: str = "portable-user") -> Path:
     cli, _log = _fake_cli(tmp_path)
     host = tmp_path / "Applications" / "NotesCTL Capability Host.app"
     link = tmp_path / "Applications" / "NotesCTL Link Service.app"
-    cli.with_name(".notesctl-url-handler-app").write_text(f"{host}\n", encoding="utf-8")
-    cli.with_name(".notesctl-link-service-app").write_text(f"{link}\n", encoding="utf-8")
+    (_private_dir(cli) / ".notesctl-url-handler-app").write_text(f"{host}\n", encoding="utf-8")
+    (_private_dir(cli) / ".notesctl-link-service-app").write_text(f"{link}\n", encoding="utf-8")
     for app, resources in (
         (host, ("notesctl-read-broker-socket-path",)),
         (link, ("notesctl-read-broker-socket-path", "notesctl-resolver-active-marker-path")),
