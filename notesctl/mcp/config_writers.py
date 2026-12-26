@@ -363,6 +363,13 @@ def _toml_line_state(line: str, string: str | None, depth: int) -> tuple[str | N
     return string, depth
 
 
+def _toml_lines(text: str) -> list[str]:
+    """``text`` split after each newline. ``str.splitlines`` also splits at characters such as
+    U+2028, which TOML allows inside a string."""
+
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
 def _split_toml_blocks(text: str) -> list[tuple[tuple[str, ...] | None, str]]:
     """Split TOML text at table headers into ``(key path, text)`` blocks; the preamble has no path.
 
@@ -377,7 +384,7 @@ def _split_toml_blocks(text: str) -> list[tuple[tuple[str, ...] | None, str]]:
     current: list[str] = []
     string: str | None = None
     depth = 0
-    for line in text.splitlines(keepends=True):
+    for line in _toml_lines(text):
         if string is None and depth == 0 and line.lstrip().startswith("["):
             if current:
                 blocks.append((current_path, current))
@@ -405,7 +412,7 @@ def _leading_comment_of_next(block: str) -> str:
     They describe that next table, so they stay when ``block`` is removed or replaced.
     """
 
-    lines = block.splitlines(keepends=True)
+    lines = _toml_lines(block)
     outside: list[bool] = []  # whether each line starts outside a multi-line string or array
     string: str | None = None
     depth = 0
@@ -505,7 +512,7 @@ def set_toml_table_keys(text: str, table: str, values: dict[str, str]) -> str | 
     position = next((index for index, (name, _block) in enumerate(blocks) if name == path), None)
     if position is None:
         return None
-    header, *lines = blocks[position][1].splitlines(keepends=True)
+    header, *lines = _toml_lines(blocks[position][1])
     pending = dict(values)
     kept: list[str] = []
     string: str | None = None

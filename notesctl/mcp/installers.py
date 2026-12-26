@@ -422,20 +422,18 @@ def uninstall_file_client(
     """Remove this notesctl from every settings file the client reads, not only its preferred one."""
 
     spec = spec_for(str(entry["client"]))
-    removed: list[Path] = []
-    other: str | None = None
-    for path, command in _configured_entries(spec.id):
-        if command != str(entry["command"]):
-            other = other or command
-            continue
-        if spec.format == "toml":
-            config_writers.remove_toml_server(path, dry_run=dry_run)
-        else:
-            config_writers.remove_json_server(path, root_key=spec.root_key or "mcpServers", dry_run=dry_run)
-        removed.append(path)
-    if not removed:
-        return _nothing_to_remove(entry, other)
-    entry.update(ok=True, changed=True, configPath=str(removed[0]))
+    entries = list(_configured_entries(spec.id))
+    ours = [path for path, command in entries if command == str(entry["command"])]
+    if not ours:
+        return _nothing_to_remove(entry, entries[0][1] if entries else None)
+    # Try every file before changing the first: one that can't be edited then leaves them all alone.
+    for trial in (True,) if dry_run else (True, False):
+        for path in ours:
+            if spec.format == "toml":
+                config_writers.remove_toml_server(path, dry_run=trial)
+            else:
+                config_writers.remove_json_server(path, root_key=spec.root_key or "mcpServers", dry_run=trial)
+    entry.update(ok=True, changed=True, configPath=str(ours[0]))
     if not dry_run:
         preferences.remove_mcp_client(spec.id)
     return entry

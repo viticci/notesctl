@@ -263,7 +263,8 @@ def test_decode_preserves_line_breaks_before_italic_caption(separator, expected_
     assert [block["lineBreaksBefore"] for block in note.blocks] == [0, expected_breaks]
     assert note.blocks[0]["runs"][0]["attachmentIdentifier"] == attachment_id
     assert note.blocks[1]["text"] == caption
-    assert "".join(run["text"] for run in note.blocks[1]["runs"] if run.get("italic") is True) == caption
+    assert "".join(run["text"] for run in note.blocks[1]["runs"]) == caption
+    assert all(run.get("italic") is True for run in note.blocks[1]["runs"])
 
 
 def test_decode_preserves_blank_line_count_across_attribute_run_boundary():
@@ -282,7 +283,8 @@ def test_decode_preserves_blank_line_count_across_attribute_run_boundary():
 
     assert [block["lineBreaksBefore"] for block in note.blocks] == [0, 2]
     assert note.blocks[1]["text"] == caption
-    assert "".join(run["text"] for run in note.blocks[1]["runs"] if run.get("italic") is True) == caption
+    assert "".join(run["text"] for run in note.blocks[1]["runs"]) == caption
+    assert all(run.get("italic") is True for run in note.blocks[1]["runs"])
 
 
 def test_first_emitted_block_has_zero_line_breaks_before_after_leading_blank_lines():

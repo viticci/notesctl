@@ -330,6 +330,22 @@ def test_uninstall_clears_every_settings_file_an_app_reads(client, files, tmp_pa
     assert {path for path in env["home"].rglob("*") if path.is_file()} - before == {path.with_name(path.name + ".bak") for path in paths}
 
 
+def test_uninstall_changes_no_file_when_one_of_them_cannot_be_edited(tmp_path, monkeypatch, capsys):
+    env = _install_env(tmp_path, monkeypatch)
+    command = json.dumps(str(env["launcher"]))
+    files = {
+        env["home"] / ".grok/config.toml": f"[mcp_servers.notesctl]\ncommand = {command}\n",
+        env["home"] / ".config/grok/config.toml": f"mcp_servers.notesctl.command = {command}\n",
+    }
+    for path, text in files.items():
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8")
+
+    assert notesctl_main(["mcp", "uninstall", "grok", "--yes", "--json"]) == 1
+    assert "nothing was changed" in capsys.readouterr().out
+    assert {path: path.read_text(encoding="utf-8") for path in files} == files
+
+
 @pytest.mark.parametrize("quoted_name", ["notesctl", '"notesctl"', "'notesctl'"])
 @pytest.mark.parametrize("layout", ["table", "inline", "dotted", "root-dotted"])
 def test_codex_uninstall_without_its_command_removes_the_entry_or_says_it_did_not(

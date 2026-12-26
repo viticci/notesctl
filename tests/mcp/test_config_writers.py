@@ -105,6 +105,28 @@ def test_unusual_launcher_paths_come_back_unchanged_from_toml(folder, tmp_path):
         assert config_writers.read_toml_server(path, strict=True) == expected
 
 
+@pytest.mark.parametrize("character", ["\u0085", "\u2028", "\u2029"])
+def test_a_unicode_line_separator_in_the_launcher_path_is_not_a_line_end(character, tmp_path):
+    """TOML ends lines at a newline only. Read as a line end, the rest of the path looked like a table."""
+
+    command = f"/Users/x/a{character}[b/notesctl"
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[mcp_servers.notesctl]\ncommand = "old"\n\n[mcp_servers.other]\ncommand = "/opt/other"\n\n'
+        '[projects.demo]\ntrust_level = "trusted"\n',
+        encoding="utf-8",
+    )
+    others = {"mcp_servers": {"other": {"command": "/opt/other"}}, "projects": {"demo": {"trust_level": "trusted"}}}
+
+    for _ in range(2):  # the second write reads the path back
+        config_writers.merge_toml_server(path, command=command, args=["mcp"])
+        written = tomllib.loads(path.read_text(encoding="utf-8"))
+        assert written["mcp_servers"].pop("notesctl") == {"command": command, "args": ["mcp"]}
+        assert written == others
+    config_writers.remove_toml_server(path)
+    assert tomllib.loads(path.read_text(encoding="utf-8")) == others
+
+
 def test_toml_dry_run_does_not_create_file(tmp_path):
     path = tmp_path / "config.toml"
     config_writers.merge_toml_server(
