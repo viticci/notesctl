@@ -3753,7 +3753,8 @@ def emit_url_handler_status(data: dict) -> None:
     print(color(f"NotesCTL Link Service: {'ready' if data.get('available') else 'unavailable'}"))
     print(f"  App: {safe_display(data.get('appPath') or '')}")
     print(f"  Scheme: {'notesctl' if 'notesctl' in data.get('schemes', []) else 'missing'}")
-    print(f"  LaunchServices: {'registered' if data.get('registered') else 'not registered'}")
+    registration = {True: "registered", None: "unknown"}.get(data.get("registered", False), "not registered")
+    print(f"  LaunchServices: {registration}")
     print(
         "  Resolver executable: "
         f"{'ready' if data.get('resolverExecutableReady') else 'missing'}"

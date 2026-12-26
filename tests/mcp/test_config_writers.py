@@ -87,6 +87,24 @@ def test_toml_merge_round_trips_and_preserves_unrelated_tables(tmp_path):
     assert again["changed"] is False or tomllib.loads(path.read_text())["mcp_servers"]["notesctl"]["args"] == args
 
 
+@pytest.mark.parametrize(
+    "folder", ['Jean "JJ"', "back\\nslash", "\U0001f4f7", "Caf\u00e9", "tab\there", "delete\x7f"],
+    ids=["quote", "backslash-n", "emoji", "accent", "tab", "delete"],
+)
+def test_unusual_launcher_paths_come_back_unchanged_from_toml(folder, tmp_path):
+    command = f"/Users/me/{folder}/notesctl"
+    args = ["mcp", "serve", "--client", folder]
+    expected = {"command": command, "args": args}
+    snippet = config_writers.render_notesctl_toml_table(command, args)
+    assert tomllib.loads(snippet)["mcp_servers"]["notesctl"] == expected
+    # A new table and an existing one take different routes.
+    for before in ("", '[mcp_servers.notesctl]\ncommand = "/old"\nargs = []\n'):
+        path = tmp_path / "config.toml"
+        path.write_text(before, encoding="utf-8")
+        config_writers.merge_toml_server(path, command=command, args=args)
+        assert config_writers.read_toml_server(path, strict=True) == expected
+
+
 def test_toml_dry_run_does_not_create_file(tmp_path):
     path = tmp_path / "config.toml"
     config_writers.merge_toml_server(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+import tomllib
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -274,6 +275,104 @@ def test_uninstalling_a_named_app_leaves_remote_access_running(tmp_path, monkeyp
     assert notesctl_main(["mcp", "uninstall", "--all", "--yes", "--json"]) == 0
     assert "tailscale" in [item["client"] for item in json.loads(capsys.readouterr().out)["clients"]]
     assert removed == ["tailscale"]
+
+
+def test_uninstalling_detected_apps_when_none_is_found_removes_nothing(tmp_path, monkeypatch, capsys):
+    env = _install_env(tmp_path, monkeypatch, claude=False, codex=False)
+    for app in env["apps"].iterdir():
+        app.rmdir()
+    (env["home"] / ".cursor").rmdir()
+    preferences.add_mcp_client("gemini")
+    monkeypatch.setattr(clients, "detect_codex_plugin", lambda: {
+        "id": "codex-plugin", "configured": True, "detected": False, "marketplace": "A", "marketplaceSource": "A",
+    })
+    monkeypatch.setattr(installers.tailscale, "overview", lambda: {"configured": True})
+    removed: list[str] = []
+    monkeypatch.setattr(installers, "uninstall_one", lambda client, **_: removed.append(client) or {"client": client, "ok": True})
+    assert clients.detected_ids() == []
+
+    assert notesctl_main(["mcp", "uninstall", "--detected", "--yes", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert (removed, payload["clients"]) == ([], [])
+    assert "nothing was removed" in payload["message"]
+    # A full uninstall still finds the remembered app, the plugin, and the endpoint.
+    for full in ([], ["--all"]):
+        removed.clear()
+        assert notesctl_main(["mcp", "uninstall", *full, "--yes", "--json"]) == 0
+        capsys.readouterr()
+        assert removed == ["gemini", "codex-plugin", "tailscale"]
+
+
+_OTHER_SERVER = {"command": "/opt/other", "args": ["run"]}
+
+
+@pytest.mark.parametrize(
+    ("client", "files"),
+    [
+        ("cline", [".cline/mcp.json"]),
+        ("cline", [".cline/data/settings/cline_mcp_settings.json", ".cline/mcp.json"]),
+        ("grok", [".config/grok/config.toml"]),
+        ("grok", [".grok/config.toml", ".config/grok/config.toml"]),
+    ],
+)
+def test_uninstall_clears_every_settings_file_an_app_reads(client, files, tmp_path, monkeypatch, capsys):
+    env = _install_env(tmp_path, monkeypatch)
+    ours = {"command": str(env["launcher"]), "args": ["mcp", "serve"]}
+    paths = [env["home"] / name for name in files]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.suffix == ".toml":
+            path.write_text("".join(
+                f"[mcp_servers.{name}]\ncommand = {json.dumps(server['command'])}\nargs = {json.dumps(server['args'])}\n"
+                for name, server in (("notesctl", ours), ("other", _OTHER_SERVER))
+            ), encoding="utf-8")
+        else:
+            path.write_text(json.dumps({"mcpServers": {"notesctl": ours, "other": _OTHER_SERVER}}), encoding="utf-8")
+    preferences.add_mcp_client(client)
+    before = {path for path in env["home"].rglob("*") if path.is_file()}
+
+    assert notesctl_main(["mcp", "uninstall", client, "--yes", "--json"]) == 0
+    (row,) = json.loads(capsys.readouterr().out)["clients"]
+    assert (row["changed"], row["configPath"]) == (True, str(paths[0]))
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        parsed = tomllib.loads(text)["mcp_servers"] if path.suffix == ".toml" else json.loads(text)["mcpServers"]
+        assert parsed == {"other": _OTHER_SERVER}
+    assert client not in preferences.mcp_installed_clients()
+    # Only the backups are new: no preferred file appears for a client that keeps its settings elsewhere.
+    assert {path for path in env["home"].rglob("*") if path.is_file()} - before == {path.with_name(path.name + ".bak") for path in paths}
+
+
+@pytest.mark.parametrize("quoted_name", ["notesctl", '"notesctl"', "'notesctl'"])
+@pytest.mark.parametrize("layout", ["table", "inline", "dotted", "root-dotted"])
+def test_codex_uninstall_without_its_command_removes_the_entry_or_says_it_did_not(
+    layout, quoted_name, tmp_path, monkeypatch, capsys
+):
+    env = _install_env(tmp_path, monkeypatch, codex=False)
+    command = json.dumps(str(env["launcher"]))
+    text = {
+        "table": f"[mcp_servers.{quoted_name}]\ncommand = {command}\n\n[mcp_servers.other]\ncommand = '/opt/other'\n",
+        "inline": f"[mcp_servers]\n{quoted_name} = {{ command = {command} }}\nother = {{ command = '/opt/other' }}\n",
+        "dotted": f"[mcp_servers]\n{quoted_name}.command = {command}\nother.command = '/opt/other'\n",
+        "root-dotted": f"mcp_servers.{quoted_name}.command = {command}\nmcp_servers.other.command = '/opt/other'\n",
+    }[layout]
+    config = env["home"] / ".codex/config.toml"
+    config.parent.mkdir()
+    config.write_text(text, encoding="utf-8")
+    preferences.add_mcp_client("codex")
+
+    code = notesctl_main(["mcp", "uninstall", "codex", "--yes", "--json"])
+    (row,) = json.loads(capsys.readouterr().out)["clients"]
+    servers = tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"]
+    assert servers["other"] == {"command": "/opt/other"}
+    if layout == "table":
+        assert (code, row["ok"], list(servers)) == (0, True, ["other"])
+        assert "codex" not in preferences.mcp_installed_clients()
+    else:
+        assert (code, row["ok"]) == (1, False)
+        assert "Delete the notesctl entry" in row["error"] and str(config) in row["error"]
+        assert config.read_text(encoding="utf-8") == text
+        assert "codex" in preferences.mcp_installed_clients()
 
 
 def test_uninstall_without_the_claude_command_is_not_a_removal(tmp_path, monkeypatch, capsys):

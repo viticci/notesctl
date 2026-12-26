@@ -2,6 +2,14 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## Unreleased
+
+- `notesctl mcp uninstall --detected` removes nothing when it finds no app. It disconnected everything instead, including the ChatGPT plugin and remote access through Tailscale.
+- Uninstalling NotesCTL from Cline or Grok clears every settings file those apps read. An entry in the second file stayed, and NotesCTL still said it was removed.
+- Without the `codex` command, uninstalling from Codex says so when the entry is written in a form NotesCTL doesn't edit, and leaves the file alone. It reported success with the entry still there.
+- Connecting Codex or Grok works when the path to `notesctl` has an emoji in it. The settings NotesCTL prints for you to paste are valid there too.
+- `notesctl doctor` and `notesctl url-handler` ask macOS which app opens `notesctl://` links. They only checked that the app was on your Mac, so they couldn't tell when links had stopped working.
+
 ## 1.1.0
 
 ### AI apps

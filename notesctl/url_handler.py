@@ -122,6 +122,28 @@ def app_path() -> Path:
     return Path.home() / "Applications" / LINK_SERVICE_APP_NAME
 
 
+def scheme_handler(scheme: str) -> Path | None:
+    """The app macOS opens for ``scheme://`` links, or None when it knows of none. Opens nothing.
+
+    ``open -Ra <app>`` cannot answer this: it succeeds even for an app that does not exist.
+    Raises OSError or subprocess.SubprocessError when macOS does not answer.
+    """
+
+    script = (
+        'ObjC.import("AppKit"); function run(argv) {'
+        " const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString(argv[0]));"
+        ' return app.isNil() ? "" : ObjC.unwrap(app.path); }'
+    )
+    answer = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", script, f"{scheme}://"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=True,
+    ).stdout.strip()
+    return Path(answer) if answer else None
+
+
 def status() -> dict:
     app = app_path()
     executable = app / "Contents/MacOS" / LINK_SERVICE_EXECUTABLE_NAME
@@ -130,22 +152,17 @@ def status() -> dict:
     for entry in payload.get("CFBundleURLTypes", []) if isinstance(payload, dict) else []:
         if isinstance(entry, dict):
             schemes.extend(str(value) for value in entry.get("CFBundleURLSchemes", []))
-    registered = False
+    registered: bool | None = False  # None: macOS did not answer, which is not a broken link service.
     registration_error = None
     if app.is_dir():
         try:
-            probe = subprocess.run(
-                ["/usr/bin/open", "-Ra", str(app)],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            registered = probe.returncode == 0
+            handler = scheme_handler("notesctl")
+            registered = handler is not None and _bundle_identifier(handler) == LINK_SERVICE_BUNDLE_ID
             if not registered:
-                registration_error = (probe.stderr or probe.stdout or "not registered").strip()
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            registration_error = str(exc)
+                registration_error = f"macOS opens notesctl:// links with {handler or 'no app'}"
+        except (OSError, subprocess.SubprocessError) as exc:
+            registered = None
+            registration_error = f"could not ask macOS which app opens notesctl:// links ({type(exc).__name__})"
     scheme_declared = "notesctl" in schemes
     identity_ready = payload.get("CFBundleIdentifier") == LINK_SERVICE_BUNDLE_ID
     executable_ready = executable.is_file() and os.access(executable, os.X_OK)
@@ -157,7 +174,7 @@ def status() -> dict:
         "bundleIdentifier": payload.get("CFBundleIdentifier"),
         "declared": scheme_declared,
         "registered": registered,
-        "ready": bool(identity_ready and scheme_declared and registered),
+        "ready": bool(identity_ready and scheme_declared and registered is not False),
     }
     healthy = bool(
         app.is_dir()
@@ -165,7 +182,7 @@ def status() -> dict:
         and identity_ready
         and runtime["ready"]
         and scheme_declared
-        and registered
+        and registered is not False
     )
     return {
         "status": "ok" if healthy else "error",

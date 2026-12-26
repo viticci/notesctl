@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .. import VERSION, preferences
 from ..colors import C
@@ -353,7 +353,10 @@ def uninstall_codex(
 ) -> dict[str, Any]:
     binary = which("codex")
     path = Path(str(entry["configPath"]))
-    if binary and not dry_run:
+    if binary and dry_run:  # Codex removes its own entry, however it is written.
+        entry.update(ok=True, changed=True)
+        return entry
+    if binary:
         _run([binary, *launcher_mod.codex_remove_argv()[1:]], runner=runner)
     removed = config_writers.remove_toml_server(path, dry_run=dry_run)
     entry["ok"] = True
@@ -411,22 +414,40 @@ def install_json_client(
     return entry
 
 
-def uninstall_json_client(
+def uninstall_file_client(
     entry: dict[str, Any],
     *,
     dry_run: bool,
 ) -> dict[str, Any]:
+    """Remove this notesctl from every settings file the client reads, not only its preferred one."""
+
     spec = spec_for(str(entry["client"]))
-    path = Path(str(entry["configPath"]))
-    removed = config_writers.remove_json_server(
-        path,
-        root_key=spec.root_key or "mcpServers",
-        dry_run=dry_run,
-    )
-    entry["ok"] = True
-    entry["changed"] = bool(removed.get("changed"))
+    removed: list[Path] = []
+    other: str | None = None
+    for path, command in _configured_entries(spec.id):
+        if command != str(entry["command"]):
+            other = other or command
+            continue
+        if spec.format == "toml":
+            config_writers.remove_toml_server(path, dry_run=dry_run)
+        else:
+            config_writers.remove_json_server(path, root_key=spec.root_key or "mcpServers", dry_run=dry_run)
+        removed.append(path)
+    if not removed:
+        return _nothing_to_remove(entry, other)
+    entry.update(ok=True, changed=True, configPath=str(removed[0]))
     if not dry_run:
-        preferences.remove_mcp_client(str(entry["client"]))
+        preferences.remove_mcp_client(spec.id)
+    return entry
+
+
+def _nothing_to_remove(entry: dict[str, Any], configured: str | None) -> dict[str, Any]:
+    """The row for a client that has no notesctl entry, or one that runs another notesctl."""
+
+    note = "NotesCTL was not configured." if configured is None else (
+        f"Left in place: it points at {configured}, not this notesctl. Run notesctl mcp doctor --fix to repoint it first."
+    )
+    entry.update(ok=True, changed=False, note=note)
     return entry
 
 
@@ -551,11 +572,10 @@ def install_codex_plugin(*, dry_run: bool, runner: RunProc | None) -> dict[str, 
         return {**entry, "ok": False, "error": "Codex did not confirm the plugin is enabled. The existing MCP connection was kept."}
     preferences.add_mcp_client(clients_mod.CODEX_PLUGIN_CLIENT)
     try:
-        configured = _configured_command("codex")
+        if _configured_command("codex") == str(launcher_mod.launcher_path()):
+            entry["removedCodexServer"] = bool(uninstall_codex(plan_entry("codex"), dry_run=False, runner=runner)["ok"])
     except (OSError, ValueError):
-        configured = None
-    if configured is not None and configured == str(launcher_mod.launcher_path()):
-        entry["removedCodexServer"] = bool(uninstall_codex(plan_entry("codex"), dry_run=False, runner=runner)["ok"])
+        pass  # The plugin is connected either way; `mcp status` still lists the plain entry.
     entry["note"] = "Start a new conversation in ChatGPT and open Notes in the sidebar."
     return entry
 
@@ -715,8 +735,8 @@ def _install_one(
     return install_json_client(entry, dry_run=dry_run, restart_claude=restart_claude)
 
 
-def _configured_command(client_id: str) -> str | None:
-    """The command a client's config currently runs for notesctl, or None when absent.
+def _configured_entries(client_id: str) -> Iterator[tuple[Path, str]]:
+    """Each settings file that has a notesctl entry, and the command it runs, preferred file first.
 
     Raises ValueError or OSError when a config file cannot be read, so it is not mistaken for absent.
     """
@@ -732,8 +752,14 @@ def _configured_command(client_id: str) -> str | None:
             command = server.get("command")
             if isinstance(command, list) and command:
                 command = command[0]
-            return str(command) if command else None
-    return None
+            if command:
+                yield path, str(command)
+
+
+def _configured_command(client_id: str) -> str | None:
+    """The command a client's config currently runs for notesctl, or None when absent."""
+
+    return next((command for _path, command in _configured_entries(client_id)), None)
 
 
 def uninstall_one(
@@ -787,35 +813,17 @@ def _uninstall_one(
         return {**entry, "ok": True, "changed": True, "strategy": clients_mod.STRATEGY_CLAUDE_PLUGIN}
     # Only remove entries that point at this notesctl. A config that points at another
     # install (a different prefix, or a test prefix) is someone else's connection.
-    if client_id != "generic":
+    if client_id in ("claude-code", "codex"):
         configured = _configured_command(client_id)
-        if configured is None:
-            entry.update(ok=True, changed=False, note="NotesCTL was not configured.")
-            return entry
         if configured != str(entry["command"]):
-            entry.update(
-                ok=True,
-                changed=False,
-                note=f"Left in place: it points at {configured}, not this notesctl. Run notesctl mcp doctor --fix to repoint it first.",
-            )
-            return entry
-    if client_id == "claude-code":
-        return uninstall_claude_code(entry, dry_run=dry_run, runner=runner)
-    if client_id == "codex":
-        return uninstall_codex(entry, dry_run=dry_run, runner=runner)
+            return _nothing_to_remove(entry, configured)
+        remove = uninstall_claude_code if client_id == "claude-code" else uninstall_codex
+        return remove(entry, dry_run=dry_run, runner=runner)
     if client_id == "generic":
         entry["ok"] = True
         entry["note"] = "Nothing to remove for generic snippets."
         return entry
-    if spec_for(client_id).format == "toml":
-        path = Path(str(entry["configPath"]))
-        removed = config_writers.remove_toml_server(path, dry_run=dry_run)
-        entry["ok"] = True
-        entry["changed"] = bool(removed.get("changed"))
-        if not dry_run:
-            preferences.remove_mcp_client(client_id)
-        return entry
-    return uninstall_json_client(entry, dry_run=dry_run)
+    return uninstall_file_client(entry, dry_run=dry_run)
 
 
 def install_clients(
@@ -875,13 +883,15 @@ def install_clients(
 
 
 def uninstall_clients(
-    client_ids: list[str],
+    client_ids: list[str] | None,
     *,
     yes: bool,
     dry_run: bool,
     runner: RunProc | None = None,
 ) -> dict[str, Any]:
-    if not client_ids:
+    """Disconnect the named clients. None means a full uninstall; an empty list removes nothing."""
+
+    if client_ids is None:
         remembered = preferences.mcp_installed_clients()
         configured = [item["id"] for item in clients_mod.detect_clients() if item.get("detected")]
         client_ids = list(dict.fromkeys([*remembered, *configured]))
@@ -898,6 +908,14 @@ def uninstall_clients(
         # Only a full uninstall stops remote access; a named app leaves it running.
         if TAILSCALE_CLIENT not in client_ids and tailscale.overview()["configured"]:
             client_ids.append(TAILSCALE_CLIENT)
+    if not client_ids:
+        return {
+            "status": "ok",
+            "action": "uninstall",
+            "dryRun": dry_run,
+            "clients": [],
+            "message": "No supported AI app was detected, so nothing was removed. Name an app, or use --all.",
+        }
     if not dry_run and not yes and not _confirm(
         f"Remove NotesCTL MCP from {', '.join(client_ids)}? [Y/n] ",
         yes=yes,

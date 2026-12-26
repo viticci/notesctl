@@ -3,6 +3,7 @@ import json
 import plistlib
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -660,7 +661,7 @@ def test_url_handler_status_validates_bundle_scheme_resources_and_registration(
     monkeypatch.setattr(
         url_handler.subprocess,
         "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, "", ""),
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, f"{app}\n", ""),
     )
 
     result = url_handler.status()
@@ -679,6 +680,31 @@ def test_url_handler_status_validates_bundle_scheme_resources_and_registration(
     assert result["unprivileged"] is True
     assert result["runtime"]["ready"] is True
     assert "launchAgent" not in result
+
+    def status_when(handler) -> dict:
+        monkeypatch.setattr(url_handler, "scheme_handler", handler)
+        return url_handler.status()
+
+    def no_answer(_scheme: str) -> None:
+        raise subprocess.TimeoutExpired("osascript", 5)
+
+    # The app is in place, but macOS has forgotten it, or opens the links with something else.
+    forgotten = status_when(lambda _scheme: None)
+    assert (forgotten["status"], forgotten["registered"]) == ("error", False)
+    assert "no app" in forgotten["registrationError"]
+    other = status_when(lambda _scheme: Path("/Applications/Other.app"))
+    assert (other["status"], other["registered"]) == ("error", False)
+    assert "/Applications/Other.app" in other["registrationError"]
+    # A question macOS did not answer is not a broken link service.
+    unknown = status_when(no_answer)
+    assert (unknown["status"], unknown["registered"]) == ("ok", None)
+    assert unknown["registrationError"]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks Launch Services")
+def test_the_handler_question_tells_a_known_scheme_from_an_unknown_one():
+    assert url_handler.scheme_handler("https").suffix == ".app"
+    assert url_handler.scheme_handler("notesctl-no-such-scheme") is None
 
 
 def test_private_helper_and_handler_sources_expose_only_bounded_anchor_actions():

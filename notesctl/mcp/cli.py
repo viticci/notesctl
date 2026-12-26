@@ -525,7 +525,7 @@ def run_uninstall(args: argparse.Namespace, json_mode: bool) -> int:
     requested = _requested_clients(args)
     detected = bool(getattr(args, "detected", False))
     try:
-        client_ids = installers.resolve_client_ids(requested, detected=detected) if (requested or detected) else []
+        client_ids = installers.resolve_client_ids(requested, detected=detected) if (requested or detected) else None
     except ValueError as exc:
         return _usage_error(str(exc), json_mode)
     payload = installers.uninstall_clients(

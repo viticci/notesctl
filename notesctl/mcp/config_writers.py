@@ -440,6 +440,17 @@ def _drop_table(
     return kept, position
 
 
+def _toml_string(value: str) -> str:
+    """``value`` as a TOML basic string. JSON's rules fit, except that TOML refuses surrogate-pair
+    escapes, so characters such as emoji stay as they are, and refuses a raw DEL."""
+
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def _toml_strings(values: list[str]) -> str:
+    return f"[{', '.join(map(_toml_string, values))}]"
+
+
 def render_notesctl_toml_table(
     command: str,
     args: list[str],
@@ -448,8 +459,8 @@ def render_notesctl_toml_table(
 ) -> str:
     return (
         f"[{table}]\n"
-        f"command = {json.dumps(command)}\n"
-        f"args = {json.dumps(args)}\n"
+        f"command = {_toml_string(command)}\n"
+        f"args = {_toml_strings(args)}\n"
     )
 
 
@@ -544,7 +555,7 @@ def merge_toml_server(
         raise ValueError(f"{path} is not valid TOML: {exc}") from exc
     after = None
     if keep_other_keys:
-        after = set_toml_table_keys(before, table, {"command": json.dumps(command), "args": json.dumps(args)})
+        after = set_toml_table_keys(before, table, {"command": _toml_string(command), "args": _toml_strings(args)})
     if after is None:
         after = upsert_toml_table(before, table, render_notesctl_toml_table(command, args, table=table))
     parsed = tomllib.loads(after)
@@ -594,10 +605,21 @@ def remove_toml_server(
     backup_suffix: str | None = ".bak",
     dry_run: bool = False,
 ) -> dict[str, Any]:
+    """Remove ``[mcp_servers.<name>]``. TOML also allows an entry as dotted keys or an inline table,
+    which this module does not edit: that raises, with the file untouched, instead of reporting a removal."""
+
+    import tomllib
+
     if not path.exists():
         return {"path": str(path), "written": False, "changed": False}
     before = _read_text(path)
     after = remove_toml_table(before, f"mcp_servers.{server_name}")
+    servers = tomllib.loads(after).get("mcp_servers")
+    if isinstance(servers, dict) and server_name in servers:
+        raise ValueError(
+            f"{path} has the {server_name} entry in a form NotesCTL does not edit, so nothing was changed. "
+            f"Delete the {server_name} entry under mcp_servers yourself."
+        )
     backup = None
     if not dry_run and before != after:
         backup = atomic_write_text(path, after, backup_suffix=backup_suffix)
