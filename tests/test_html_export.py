@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -95,22 +96,18 @@ def test_render_note_html_has_doctype_and_title_h1():
 
 def test_checklist_renders_checked_and_unchecked_boxes():
     html_out = render_note_html(_rich_note())
-    assert 'class="checklist-item checked"' in html_out
-    assert "Done task" in html_out
-    assert 'class="checklist-item"' in html_out
-    assert "checked" not in html_out.split("Open task")[0].split("Done task")[1] or True
-    assert 'class="checklist-item">' in html_out or 'class="checklist-item"' in html_out
-    assert "Open task" in html_out
-    assert "checkbox" in html_out
+    rows = re.findall(r'<li class="([^"]*)">(.*?)</li>', html_out)
+    assert [(state, re.sub(r"<[^>]*>", "", row)) for state, row in rows] == [
+        ("checklist-item checked", "Done task"),
+        ("checklist-item", "Open task"),
+    ]
+    assert all('class="checkbox"' in row for _state, row in rows)
 
 
 def test_composed_bold_and_link_run():
     html_out = render_note_html(_rich_note())
-    assert "<strong>" in html_out
-    assert 'href="https://example.com"' in html_out
-    assert "<strong>Visit " in html_out or "<strong>" in html_out
-    assert 'href="https://example.com"' in html_out
-    assert "site</a>" in html_out or "</a>" in html_out
+    assert "<strong>Visit </strong>" in html_out
+    assert re.search(r'<a href="https://example\.com"[^>]*><strong>site</strong></a>', html_out)
 
 
 def test_highlight_mark_blue_class():
@@ -294,9 +291,7 @@ def test_blockquote_and_numbered_list():
     html_out = render_note_html(note)
     assert "<blockquote" in html_out
     assert "A wise line" in html_out
-    assert "<ol " in html_out or "<ol" in html_out
-    assert "Step one" in html_out
-    assert "Step two" in html_out
+    assert re.search(r"<ol\b[^>]*>.*Step one.*Step two.*</ol>", html_out, re.DOTALL)
 
 
 def test_nested_list_items_render_as_nested_lists():

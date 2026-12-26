@@ -4269,7 +4269,7 @@ def test_native_boolean_fields_reject_numbers_and_pin_readback_is_idempotent(
         proc, rejected = _helper_json(payload, copy_store.env)
         assert proc.returncode != 0
         assert rejected["code"] == "invalid_request"
-        assert "boolean" in rejected["message"] or "booleans" in rejected["message"]
+        assert "boolean" in rejected["message"]
 
     first = copy_store.call(
         {"action": "set_pinned", "identifier": note_id, "pinned": True}

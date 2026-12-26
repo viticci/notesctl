@@ -83,8 +83,8 @@ def test_toml_merge_round_trips_and_preserves_unrelated_tables(tmp_path):
     assert result["server"]["command"] == command
 
     again = config_writers.merge_toml_server(path, command=command, args=args)
-    assert tomllib.loads(path.read_text(encoding="utf-8"))["mcp_servers"]["other"]["command"] == "foo"
-    assert again["changed"] is False or tomllib.loads(path.read_text())["mcp_servers"]["notesctl"]["args"] == args
+    assert again["changed"] is False
+    assert path.read_text(encoding="utf-8") == text
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.mcp.client import ALL_PROTOCOL_VERSIONS, ENVELOPE_KEYS, envelope_from_tool_payload, tools_from_list_result
-from tests.mcp.contract import MCP_TOOL_NAMES, arguments_for_tool
+from tests.mcp.contract import CHEAP_READ_TOOLS, MCP_TOOL_NAMES, arguments_for_tool
 from tests.mcp.schema import validate_jsonschema
 
 # Era only changes the result wrapper, so the per-tool matrix runs on one version per era.
@@ -26,13 +26,21 @@ def test_every_tool_call_matches_its_output_schema(protocol_version: str, tool_n
     client = live_mcp_clients[protocol_version]
     tool = next(item for item in tools_from_list_result(client.list_tools()) if item["name"] == tool_name)
     payload = client.call_tool(tool_name, arguments_for_tool(tool_name, tool["inputSchema"], mcp_note_refs), timeout=8.0)
-    if "error" in payload:
-        assert "code" in payload["error"]  # mutating tools called without arguments are refused before the CLI runs
+    if tool_name not in CHEAP_READ_TOOLS:  # called without arguments, so refused before the CLI runs
+        missing = tool["inputSchema"]["required"][0]
+        assert payload.get("error") == {"code": -32602, "message": f"Missing required argument: {missing}"}
         return
+    assert "error" not in payload, payload
     envelope = envelope_from_tool_payload(payload)
     assert envelope is not None, f"{tool_name} returned no envelope: {payload}"
     assert envelope["tool"] == tool_name
     assert not validate_jsonschema({key: envelope[key] for key in ENVELOPE_KEYS}, tool["outputSchema"])
+    if tool_name == "notesctl_transcribe":  # asked for a note that does not exist
+        assert envelope["result"]["message"] == "No active note found: note-missing-transcribe"
+    elif tool_name == "notesctl_capabilities":  # its exit code says whether this Mac has the native helper
+        assert "features" in envelope["result"]
+    else:
+        assert envelope["succeeded"] is True, envelope
     if protocol_version == "2026-07-28":
         assert payload["result"]["resultType"] == "complete"
     else:

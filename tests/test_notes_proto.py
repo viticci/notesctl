@@ -263,7 +263,7 @@ def test_decode_preserves_line_breaks_before_italic_caption(separator, expected_
     assert [block["lineBreaksBefore"] for block in note.blocks] == [0, expected_breaks]
     assert note.blocks[0]["runs"][0]["attachmentIdentifier"] == attachment_id
     assert note.blocks[1]["text"] == caption
-    assert all(run.get("italic") is True for run in note.blocks[1]["runs"])
+    assert "".join(run["text"] for run in note.blocks[1]["runs"] if run.get("italic") is True) == caption
 
 
 def test_decode_preserves_blank_line_count_across_attribute_run_boundary():
@@ -282,7 +282,7 @@ def test_decode_preserves_blank_line_count_across_attribute_run_boundary():
 
     assert [block["lineBreaksBefore"] for block in note.blocks] == [0, 2]
     assert note.blocks[1]["text"] == caption
-    assert all(run.get("italic") is True for run in note.blocks[1]["runs"])
+    assert "".join(run["text"] for run in note.blocks[1]["runs"] if run.get("italic") is True) == caption
 
 
 def test_first_emitted_block_has_zero_line_breaks_before_after_leading_blank_lines():
@@ -842,7 +842,7 @@ def test_decode_link_with_highlight_metadata():
     runs = [build_attribute_run(len(text), link="https://a.test", highlight=3)]
     note = decode_note(_gz(build_note_store_proto(text, runs)))
     assert note.links[0]["highlight"] == "Orange"
-    assert "==link==" in note.markdown or "[==link==]" in note.markdown
+    assert "[==link==](https://a.test)" in note.markdown
 
 
 # ── UTF-16 attribute-run lengths (emoji offsets) ─────────────────────────────

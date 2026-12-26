@@ -97,6 +97,8 @@ def arguments_for_tool(name: str, schema: dict | None, note_refs: dict[str, str]
             if spec.get("type") == "integer" and isinstance(value, str):
                 value = int(value)
             filled[key] = value
+    if name == "notesctl_links":
+        del filled["folder"]  # one note or one folder, not both
     if name == "notesctl_transcribe":
         filled["note_id"] = "note-missing-transcribe"
     return filled

@@ -149,9 +149,10 @@ def test_export_attachment_no_path_traversal(basic_store, tmp_path, monkeypatch)
         written = store.export_attachment("att-evil", out_dir)
     assert written is not None
     # Written file must live inside out_dir, not outside via traversal.
-    assert out_dir in (out_dir / "PWNED").parents or (out_dir / "PWNED").exists()
+    exported = Path(written).resolve()
+    assert exported.is_relative_to(out_dir.resolve())
+    assert exported.read_bytes() == b"data"
     assert (tmp_path / "PWNED").exists() is False
-    assert str(out_dir) in written
 
 
 def test_candidate_asset_paths_keeps_legitimate_assets(tmp_path):
