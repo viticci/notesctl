@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,32 @@ def test_a_copy_left_by_a_killed_server_is_removed_after_a_day(tmp_path: Path, m
     os.utime(old, (0, 0))
     with staged_attachment({"data_base64": base64.b64encode(b"hello").decode(), "filename": "hello.txt"}):
         assert not old.exists() and recent.exists()
+
+
+def test_mac_path_gives_up_when_macos_is_waiting_for_an_answer(root: Path, monkeypatch) -> None:
+    file = root / "photo.png"
+    file.write_bytes(b"picture")
+    answered, closed = threading.Event(), threading.Event()
+    real_open, real_close = os.open, os.close
+    late: list[int] = []
+
+    def blocking_open(path, flags, *args, **kwargs):
+        if path != str(file):
+            return real_open(path, flags, *args, **kwargs)
+        answered.wait(10)
+        late.append(real_open(path, flags, *args, **kwargs))
+        return late[-1]
+
+    def recording_close(descriptor):
+        real_close(descriptor)
+        if descriptor in late:
+            closed.set()
+
+    monkeypatch.setattr(attachments.os, "open", blocking_open)
+    monkeypatch.setattr(attachments.os, "close", recording_close)
+    monkeypatch.setattr(attachments, "OPEN_TIMEOUT", 0.2)
+
+    # The body never runs, so nothing is written, however late the answer comes.
+    _rejected({"mac_path": str(file)}, "Click Allow there, then try again")
+    answered.set()
+    assert closed.wait(10)

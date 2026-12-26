@@ -21,8 +21,9 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,12 @@ STAGING_PREFIX = "notesctl-mcp-attach-"
 MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024
 MAX_UPLOAD_BYTES = 3 * 1024 * 1024  # inside one call, as base64; jsonrpc.MAX_MESSAGE_BYTES leaves room for it
 UPLOADED_FILE = "_uploaded_file"  # set by uploads.py, never by a client (schemas reject unknown keys)
+# How long a file may take to open before the call gives up on it.
+OPEN_TIMEOUT = 15.0
+OPEN_TIMED_OUT = (
+    "The Mac did not open the file in time, and nothing was changed. macOS is probably asking on that Mac's screen "
+    "whether NotesCTL (shown as python3.13) may access files in that folder. Click Allow there, then try again."
+)
 ONE_SOURCE = "Pass exactly one file source: mac_path, data_base64, or file"
 _CHUNK = 1024 * 1024
 _MAXPATHLEN = 1024
@@ -89,6 +96,43 @@ def _check_allowed(real_path: str, label: str = "mac_path", *, folder: bool = Fa
     )
 
 
+def _within_deadline(work: Callable[[], Any], discard: Callable[[Any], None] = lambda _result: None) -> Any:
+    """Return ``work()``, or stop waiting for it after ``OPEN_TIMEOUT`` seconds.
+
+    macOS can ask, once per folder, whether this program may open files in
+    Desktop, Documents, or Downloads. Until someone answers, the first open
+    there blocks and cannot be cancelled, so it runs on its own thread. A
+    result that arrives after the deadline goes to ``discard`` and nowhere else.
+    """
+
+    lock = threading.Lock()
+    finished = threading.Event()
+    state: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome = {"result": work()}
+        except BaseException as exc:  # noqa: BLE001 - raised again in the caller
+            outcome = {"error": exc}
+        with lock:
+            if not state.get("abandoned"):
+                state.update(outcome)
+                finished.set()
+                return
+        if "result" in outcome:
+            discard(outcome["result"])
+
+    threading.Thread(target=run, name="notesctl-mcp-open", daemon=True).start()
+    finished.wait(OPEN_TIMEOUT)
+    with lock:
+        if not finished.is_set():
+            state["abandoned"] = True
+            raise _invalid(OPEN_TIMED_OUT)
+    if "error" in state:
+        raise state["error"]
+    return state["result"]
+
+
 def check_run_path(value: str, label: str, *, folder: bool = False) -> None:
     """Refuse a notesctl_run file or folder argument outside mcp.attach-roots.
 
@@ -99,23 +143,27 @@ def check_run_path(value: str, label: str, *, folder: bool = False) -> None:
 
     if not value or not os.path.isabs(value):
         raise _invalid(f"{label} must be an absolute path inside the mcp.attach-roots folders")
-    _check_allowed(os.path.realpath(value), label, folder=folder)
+    _within_deadline(lambda: _check_allowed(os.path.realpath(value), label, folder=folder))
 
 
-def _read_mac_path(path: str) -> bytes:
-    if not os.path.isabs(path):
-        raise _invalid("mac_path must be an absolute path on the Mac that runs NotesCTL")
+def _open_mac_path(path: str) -> int:
     # Check the folder before opening, so a path outside the allowed folders gets
     # one answer whether or not it exists. The last part is not resolved: the
     # open below refuses a symbolic link, and the open file is checked again.
     _check_allowed(os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)))
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        descriptor = os.open(path, flags)
+        return os.open(path, flags)
     except OSError as exc:
         if exc.errno == errno.ELOOP:
             raise _invalid("mac_path must not be a symbolic link") from exc
         raise _invalid(f"Cannot open mac_path: {exc.strerror or exc}") from exc
+
+
+def _read_mac_path(path: str) -> bytes:
+    if not os.path.isabs(path):
+        raise _invalid("mac_path must be an absolute path on the Mac that runs NotesCTL")
+    descriptor = _within_deadline(lambda: _open_mac_path(path), discard=os.close)
     try:
         before = os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):
