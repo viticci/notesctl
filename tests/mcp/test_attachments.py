@@ -139,3 +139,21 @@ def test_mac_path_gives_up_when_macos_is_waiting_for_an_answer(root: Path, monke
     _rejected({"mac_path": str(file)}, "Click Allow there, then try again")
     answered.set()
     assert closed.wait(10)
+
+
+def test_mac_path_opens_only_the_allowed_folder_the_file_is_in(root: Path, tmp_path: Path, monkeypatch) -> None:
+    # Opening a folder is what makes macOS ask about it, so one attach must not touch the others.
+    others = [tmp_path / name for name in ("first", "last")]
+    for folder in others:
+        folder.mkdir()
+    monkeypatch.setattr(attachments.preferences, "get", lambda _key: [str(others[0]), str(root), str(others[1])])
+    file = root / "photo.png"
+    file.write_bytes(b"picture")
+    opened: list[str] = []
+    real_open = os.open
+    monkeypatch.setattr(attachments.os, "open", lambda path, *args, **kw: opened.append(str(path)) or real_open(path, *args, **kw))
+
+    with staged_attachment({"mac_path": str(file)}):
+        pass
+    assert str(root) in opened
+    assert not {str(folder) for folder in others} & set(opened)

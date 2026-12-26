@@ -57,12 +57,18 @@ def _descriptor_path(descriptor: int) -> str:
     return os.fsdecode(buffer.split(b"\0", 1)[0])
 
 
-def allowed_roots() -> list[str]:
-    """Resolved paths of the mcp.attach-roots folders that exist, spelled as macOS stores them."""
+def allowed_roots(near: str) -> Iterator[str]:
+    """Resolved paths of the mcp.attach-roots folders that exist, spelled as macOS stores them.
 
-    roots = []
-    for entry in preferences.get(preferences.MCP_ATTACH_ROOTS) or []:
-        expanded = os.path.expanduser(str(entry))
+    Opening a folder is what makes macOS ask about it, so each one is opened
+    only when the caller gets to it, and the folders that contain ``near`` come first.
+    """
+
+    def is_elsewhere(root: str) -> bool:
+        return not f"{near}/".casefold().startswith(f"{root.rstrip('/')}/".casefold())
+
+    expanded_roots = [os.path.expanduser(str(entry)) for entry in preferences.get(preferences.MCP_ATTACH_ROOTS) or []]
+    for expanded in sorted(expanded_roots, key=is_elsewhere):
         if not os.path.isabs(expanded):
             continue
         try:
@@ -73,15 +79,14 @@ def allowed_roots() -> list[str]:
             real = _descriptor_path(descriptor)
         finally:
             os.close(descriptor)
-        if real and real != os.sep and real not in roots:
-            roots.append(real)
-    return roots
+        if real and real != os.sep:
+            yield real
 
 
 def _check_allowed(real_path: str, label: str = "mac_path", *, folder: bool = False) -> None:
     """Refuse a path outside mcp.attach-roots; a ``folder`` may be one of the roots itself."""
 
-    for root in allowed_roots():
+    for root in allowed_roots(real_path):
         if os.path.commonpath([real_path, root]) != root or (real_path == root and not folder):
             continue
         relative = os.path.relpath(real_path, root)
