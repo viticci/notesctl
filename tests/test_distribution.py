@@ -196,7 +196,7 @@ def test_a_closed_terminal_window_leaves_no_transaction_backup(tmp_path, signed_
     assert list(home.rglob("*.notesctl-transaction-backup")) == []
 
 
-@pytest.mark.parametrize("number", [signal.SIGHUP, signal.SIGINT])
+@pytest.mark.parametrize("number", [signal.SIGHUP, signal.SIGINT, signal.SIGTERM])
 def test_a_second_signal_does_not_cut_the_installer_cleanup_short(tmp_path, signed_installer, number):
     """A closing window can send HUP twice, and people press Control-C twice."""
     env, home = _simulated_env(tmp_path)
@@ -255,7 +255,7 @@ def test_uninstall_stops_when_remote_access_cannot_be_removed(tmp_path):
     assert launcher.is_file() and config.is_file()
 
     # A command that no longer runs cannot hold the uninstall back.
-    launcher.write_text("#!/bin/sh\nexit 1\n")
+    launcher.write_text("#!/bin/sh\n# NOTESCTL_LIB_DIR\nexit 1\n")
     assert subprocess.run(uninstall, env=env, capture_output=True).returncode == 0
     assert not launcher.exists() and not config.exists()
 
@@ -344,7 +344,7 @@ def test_an_ad_hoc_old_host_has_no_identity_to_keep(tmp_path, local_installer):
 
 def test_local_certificate_signs_source_builds_and_is_remembered(tmp_path):
     compiler = "#!/bin/sh\noutput=\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = -o ]; then shift; output=$1; fi; shift; done\nprintf 'new\\n' > \"$output\"\n"
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, _bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     signing = tmp_path / "NotesCTL Signing"
     env["NOTESCTL_SIGNING_DIRECTORY"] = str(signing)
     host = tmp_path / "prefix/Applications/NotesCTL Capability Host.app"
@@ -369,7 +369,7 @@ def test_local_certificate_signs_source_builds_and_is_remembered(tmp_path):
     # Signing borrows a spot on the search list (macOS 26 needs it) and gives it back.
     assert subprocess.run(["/usr/bin/security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == search_list
     identity = json.loads((signing / "identity.json").read_text(encoding="utf-8"))["identity"]
-    assert (bin_dir / ".notesctl-url-handler-signing-identity").read_text() == f"{identity}\n"
+    assert (lib_dir / ".notesctl-url-handler-signing-identity").read_text() == f"{identity}\n"
     assert f'certificate leaf = H"{identity.lower()}"' in first
     # The next build reuses the same certificate, so the requirement holds and
     # the continuity check passes without --migrate-signing.
@@ -540,8 +540,11 @@ def test_add_to_path_leaves_a_profile_that_already_has_the_folder(tmp_path, loca
 def _plugin_cleanup(tmp_path: Path, client: str, marketplace_root: str) -> list[str]:
     """Run uninstall.sh's launcher-less plugin cleanup against a fake `codex` or `claude`."""
     uninstall = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
-    start = uninstall.index("remove_plugin_marketplace() {")
-    end = uninstall.index("\n}\n", start) + 3
+
+    def function(name: str) -> str:
+        start = uninstall.index(f"\n{name}() {{")
+        return uninstall[start : uninstall.index("\n}\n", start) + 3]
+
     applications = tmp_path / "Applications"
     log = tmp_path / f"{client}.log"
     fake_bin = tmp_path / "fake-bin"
@@ -568,9 +571,11 @@ def _plugin_cleanup(tmp_path: Path, client: str, marketplace_root: str) -> list[
     script.write_text(
         "#!/bin/sh\nset -eu\n"
         f"LIB_DIR={shlex.quote(str(tmp_path / 'lib'))}\n"
+        f"OLD_LIB_DIR={shlex.quote(str(tmp_path / 'old-lib'))}\n"
         f"CAPABILITY_HOST_APP={shlex.quote(str(applications / 'NotesCTL Capability Host.app'))}\n"
         f"LEGACY_HOST_APP={shlex.quote(str(applications / 'NotesCTL URL Handler.app'))}\n"
-        + uninstall[start:end]
+        + function("find_python")
+        + function("remove_plugin_marketplace")
         + f"remove_plugin_marketplace {client}\n",
         encoding="utf-8",
     )

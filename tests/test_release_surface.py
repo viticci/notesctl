@@ -6,6 +6,7 @@ import pwd
 import re
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -872,7 +873,7 @@ def test_stable_signing_failure_preserves_existing_host(tmp_path):
     (old_app / "old-generation").write_text("old host\n", encoding="utf-8")
     bin_dir.mkdir(parents=True)
     old_launcher = bin_dir / "notesctl"
-    old_launcher.write_text("old launcher\n", encoding="utf-8")
+    old_launcher.write_text(f"{OUR_LAUNCHER}old launcher\n", encoding="utf-8")
 
     result = subprocess.run(
         ["/bin/sh", str(ROOT / "install.sh")],
@@ -885,12 +886,12 @@ def test_stable_signing_failure_preserves_existing_host(tmp_path):
     assert result.returncode != 0
     assert "stable Capability Host signing failed" in result.stderr
     assert (old_app / "old-generation").read_text(encoding="utf-8") == "old host\n"
-    assert old_launcher.read_text(encoding="utf-8") == "old launcher\n"
+    assert old_launcher.read_text(encoding="utf-8") == f"{OUR_LAUNCHER}old launcher\n"
 
 
 def test_broken_remembered_identity_shows_codesign_reason_and_both_overrides(tmp_path):
     compiler = "#!/bin/sh\noutput=\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = -o ]; then shift; output=$1; fi; shift; done\nprintf 'new helper\\n' > \"$output\"\n"
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     env.pop("NOTESCTL_CODESIGN_IDENTITY", None)
     identity = "Apple Development: Test Person (TEAMID1234)"
     # Only ad-hoc signing works: the remembered identity matches two keychain
@@ -912,6 +913,7 @@ def test_broken_remembered_identity_shows_codesign_reason_and_both_overrides(tmp
     (old_app / "old-generation").write_text("old host\n", encoding="utf-8")
     bin_dir.mkdir(parents=True)
     remembered = bin_dir / ".notesctl-url-handler-signing-identity"
+    (bin_dir / ".notesctl-lib-dir").touch()
     remembered.write_text(f"{identity}\n", encoding="utf-8")
 
     failed = subprocess.run(
@@ -942,7 +944,8 @@ def test_broken_remembered_identity_shows_codesign_reason_and_both_overrides(tmp
 
     assert recovered.returncode == 0, recovered.stderr
     assert not (old_app / "old-generation").exists()
-    assert remembered.read_text(encoding="utf-8") == "-\n"
+    assert not remembered.exists()
+    assert (lib_dir / remembered.name).read_text(encoding="utf-8") == "-\n"
 
 
 def test_ad_hoc_upgrade_prints_how_to_renew_full_disk_access(tmp_path):
@@ -1219,7 +1222,7 @@ def test_installed_launchers_quote_a_hostile_python_path_and_fail_closed(tmp_pat
         "printf 'fresh helper\\n' > \"$output\"\n"
     )
     python_directory = "Python Runtime's $cash `ticks` \\ Unicode π"
-    env, bin_dir, _lib_dir = _fake_installer_env(
+    env, bin_dir, lib_dir = _fake_installer_env(
         tmp_path,
         compiler,
         python_directory_name=python_directory,
@@ -1370,6 +1373,8 @@ def test_tahoe_install_omits_failed_golden_gate_vector_helpers(tmp_path):
         stale.parent.mkdir(parents=True, exist_ok=True)
         stale.write_text("stale vector artifact\n", encoding="utf-8")
 
+    (bin_dir / ".notesctl-lib-dir").touch()
+
     result = subprocess.run(
         ["/bin/sh", str(ROOT / "install.sh")],
         check=False,
@@ -1394,7 +1399,7 @@ def test_tahoe_install_omits_failed_golden_gate_vector_helpers(tmp_path):
     assert not (sealed_runtime / "bin/notesctl-paperkit-create").exists()
     assert not (sealed_runtime / "lib/libnotesctl-paperkit-create.dylib").exists()
     build_report = json.loads(
-        (bin_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
+        (lib_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
     )
     assert build_report["paperkit"]["toolchain"]["selection"] == "none"
     assert build_report["paperkit"]["helpers"]["decode"]["reason"] == (
@@ -1429,7 +1434,7 @@ def test_installer_uses_compatible_alternate_xcode_only_for_paperkit(tmp_path):
         "fi\n"
         "if [ -n \"$output\" ]; then printf '#!/bin/sh\\nexit 0\\n' > \"$output\"; chmod 0755 \"$output\"; fi\n"
     )
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, _bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     fake_bin = Path(env["PATH"].split(":", 1)[0])
     xcode_root = Path(env["NOTESCTL_XCODE_SEARCH_ROOTS"])
     alternate = xcode_root / "Xcode 27 Beta.app/Contents/Developer"
@@ -1481,7 +1486,7 @@ def test_installer_uses_compatible_alternate_xcode_only_for_paperkit(tmp_path):
 
     assert result.returncode == 0, result.stderr
     report = json.loads(
-        (bin_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
+        (lib_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
     )["paperkit"]
     assert report["toolchain"]["selection"] == "alternate"
     assert report["toolchain"]["selected"]["developerDir"] == str(alternate)
@@ -1592,7 +1597,7 @@ def test_installer_omits_helper_when_runtime_self_test_fails(tmp_path):
         "esac\n"
         "chmod 0755 \"$output\"\n"
     )
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, _bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     env["NOTESCTL_TEST_PAPERKIT_SELF_TEST"] = "1"
 
     result = subprocess.run(
@@ -1605,7 +1610,7 @@ def test_installer_omits_helper_when_runtime_self_test_fails(tmp_path):
 
     assert result.returncode == 0, result.stderr
     report = json.loads(
-        (bin_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
+        (lib_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
     )["paperkit"]["helpers"]
     assert report["decode"] == {
         "reason": "runtime_self_test_failed",
@@ -1615,8 +1620,8 @@ def test_installer_omits_helper_when_runtime_self_test_fails(tmp_path):
     }
     assert report["create"]["status"] == "built"
     assert report["create"]["selfTest"] == {"reason": None, "status": "passed"}
-    assert not (bin_dir / "notesctl-paperkit-decode").exists()
-    assert (bin_dir / "notesctl-paperkit-create").exists()
+    assert not (lib_dir / "notesctl-paperkit-decode").exists()
+    assert (lib_dir / "notesctl-paperkit-create").exists()
 
 
 def test_installer_times_out_and_reaps_a_hung_paperkit_self_test(tmp_path):
@@ -1648,7 +1653,7 @@ def test_installer_times_out_and_reaps_a_hung_paperkit_self_test(tmp_path):
         "esac\n"
         "chmod 0755 \"$output\"\n"
     )
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, _bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     env.update(
         {
             "NOTESCTL_TEST_PAPERKIT_SELF_TEST": "1",
@@ -1672,7 +1677,7 @@ def test_installer_times_out_and_reaps_a_hung_paperkit_self_test(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "self-test timed out after 0.5 seconds" in result.stderr
     report = json.loads(
-        (bin_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
+        (lib_dir / ".notesctl-build-report.json").read_text(encoding="utf-8")
     )["paperkit"]["helpers"]
     assert report["decode"] == {
         "reason": "runtime_self_test_failed",
@@ -1681,7 +1686,7 @@ def test_installer_times_out_and_reaps_a_hung_paperkit_self_test(tmp_path):
         "toolchain": "active",
     }
     assert report["create"]["status"] == "built"
-    assert not (bin_dir / "notesctl-paperkit-decode").exists()
+    assert not (lib_dir / "notesctl-paperkit-decode").exists()
     for pid_file in (helper_pid, child_pid):
         pid = int(pid_file.read_text(encoding="utf-8"))
         with pytest.raises(ProcessLookupError):
@@ -1699,7 +1704,7 @@ def test_custom_prefix_installed_cli_uses_its_own_link_assets_at_runtime(tmp_pat
         "[ -n \"$output\" ] || exit 2\n"
         "printf 'fresh helper\\n' > \"$output\"\n"
     )
-    env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
+    env, bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     install_result = subprocess.run(
         ["/bin/sh", str(ROOT / "install.sh")],
         check=False,
@@ -1768,7 +1773,7 @@ def test_custom_prefix_installed_cli_uses_its_own_link_assets_at_runtime(tmp_pat
     assert handler["unprivileged"] is True
 
     for name in ("notesctl-bridge", "notesctl-private"):
-        (bin_dir / name).chmod(0o644)
+        (lib_dir / name).chmod(0o644)
     doctor_result = subprocess.run(
         [str(bin_dir / "notesctl"), "doctor", "--verbose", "--json"],
         check=False,
@@ -1831,7 +1836,8 @@ def test_installer_removes_stale_native_outputs_when_compilers_fail(tmp_path):
     setup_app.mkdir(parents=True)
     (setup_app / "old-generation").write_text("old setup\n", encoding="utf-8")
     launch_agents.mkdir(parents=True)
-    resolver_marker.parent.mkdir(parents=True)
+    resolver_marker.parent.mkdir(parents=True, exist_ok=True)
+    (bin_dir / ".notesctl-lib-dir").touch()
     url_agent.write_text("stale agent\n", encoding="utf-8")
     resolver_agent.write_text("stale agent\n", encoding="utf-8")
     resolver_marker.write_text("active\n", encoding="utf-8")
@@ -1876,7 +1882,10 @@ def test_installer_removes_stale_native_outputs_when_compilers_fail(tmp_path):
     assert not list(lib_dir.glob(".notesctl-build.*"))
 
 
-PUBLISH_PAIRS = 33
+# The steps of an upgrade from 1.1.2's layout, in order: the private folder's
+# files and the apps, the jobs, the launcher, then the old files that leave.
+LAUNCHER_PAIR = 29
+PUBLISH_PAIRS = 53
 
 
 def build_local_installer(tmp_path_factory) -> Path:
@@ -1913,7 +1922,7 @@ def _prebuilt_env(tmp_path: Path, labels: tuple[str, ...]) -> tuple[dict[str, st
     return env, home, state
 
 
-@pytest.mark.parametrize("fail_at", range(1, PUBLISH_PAIRS + 1))
+@pytest.mark.parametrize("fail_at", (1, LAUNCHER_PAIR, PUBLISH_PAIRS))
 def test_publish_failure_restores_the_complete_old_generation(tmp_path, fail_at, local_installer):
     labels = (
         "net.macstories.notesctl.read-broker",
@@ -1934,11 +1943,12 @@ def test_publish_failure_restores_the_complete_old_generation(tmp_path, fail_at,
     old_uninstaller.write_text("old uninstaller\n", encoding="utf-8")
     bin_dir.mkdir(parents=True, exist_ok=True)
     old_launchers = {
-        bin_dir / name: f"old {name} launcher\n"
+        bin_dir / name: f"{OUR_LAUNCHER}old {name} launcher\n"
         for name in (*CLIENT_LAUNCHERS, *RETIRED_LAUNCHERS)
     }
     for old_launcher, content in old_launchers.items():
         old_launcher.write_text(content, encoding="utf-8")
+    (bin_dir / ".notesctl-lib-dir").write_text(f"{lib_dir}\n", encoding="utf-8")
     applications = prefix / "Applications"
     old_apps = tuple(
         applications / name
@@ -1986,15 +1996,8 @@ def test_publish_failure_restores_the_complete_old_generation(tmp_path, fail_at,
     assert all((launchctl_state / label).exists() for label in labels)
     assert all(marker.read_text(encoding="utf-8") == "active\n" for marker in markers)
     assert not list(prefix.rglob("*.notesctl-transaction-backup"))
-
-
-def test_publish_transaction_covers_every_published_path():
-    source = _publish_transaction_source()
-    names = source.split("bin_names = (", 1)[1].split(")", 1)[0].count('"')
-    # package, host, Link Service, Resilient Links; each bin name; the retired
-    # dylib, runtime, uninstall.sh, the renamed host folder, the retired link
-    # registration job; three LaunchAgents.
-    assert 4 + names // 2 + 5 + 3 == PUBLISH_PAIRS
+    assert not list(prefix.rglob(".notesctl-build.*"))
+    assert not (prefix / PRIVATE_FOLDER).exists()
 
 
 def test_upgrade_retires_the_link_registration_job(tmp_path, local_installer):
@@ -2055,93 +2058,107 @@ def test_control_c_after_quiesce_restores_the_prior_service_markers(tmp_path):
 
 def _publish_transaction_source() -> str:
     install = (ROOT / "install.sh").read_text(encoding="utf-8")
-    arguments = install.index("package, package_dst, app, app_dst, service, service_dst,")
+    arguments = install.index("staged_lib, lib_dst, launcher, launcher_dst,")
     start = install.rindex("<<'PY'\n", 0, arguments) + len("<<'PY'\n")
     return install[start : install.index("\nPY\n", start) + 1]
 
 
-@pytest.mark.parametrize("interrupt_at", [1, 9, 16])
-def test_publish_transaction_rolls_back_after_control_c(tmp_path, interrupt_at):
-    stage = tmp_path / "stage"
-    live = tmp_path / "live"
-    arguments = {
-        "package": stage / "notesctl",
-        "package_dst": live / "lib/notesctl",
-        "app": stage / "NotesCTL Capability Host.app",
-        "app_dst": live / "Applications/NotesCTL Capability Host.app",
-        "service": stage / "NotesCTL Link Service.app",
-        "service_dst": live / "Applications/NotesCTL Link Service.app",
-        "link": "-",
-        "link_dst": live / "Applications/NotesCTL Resilient Links.app",
-        "staged_bin": stage / "bin",
-        "bin_dst": live / "bin",
-        "lib_dst": live / "lib",
-        "staged_agents": stage / "LaunchAgents",
-        "agent_dst": live / "LaunchAgents",
-        "runtime_source": stage / "runtime",
-        "uninstaller": stage / "uninstall.sh",
-        "legacy_app": live / "Applications/NotesCTL URL Handler.app",
-        "retired_agent": live / "LaunchAgents/retired.plist",
+def _tree(root: Path) -> dict[str, str | None]:
+    return {
+        str(path.relative_to(root)): f"-> {path.readlink()}" if path.is_symlink()
+        else path.read_bytes().decode(errors="replace") if path.is_file() else None
+        for path in root.rglob("*")
     }
-    replaced_directories = ("package", "app", "service", "runtime_source")
-    for name in replaced_directories:
-        (arguments[name] / "generation").parent.mkdir(parents=True)
-        (arguments[name] / "generation").write_text("new\n", encoding="utf-8")
-    for directory in ("staged_bin", "staged_agents"):
-        arguments[directory].mkdir(parents=True)
-    (arguments["staged_bin"] / "notesctl").write_text("new\n", encoding="utf-8")
-    arguments["uninstaller"].write_text("new\n", encoding="utf-8")
-    (arguments["staged_agents"] / "agent.plist").write_text("new\n", encoding="utf-8")
-    old_files = [
-        arguments["package_dst"] / "generation",
-        arguments["app_dst"] / "generation",
-        arguments["service_dst"] / "generation",
-        arguments["link_dst"] / "generation",
-        arguments["bin_dst"] / "notesctl",
-        arguments["lib_dst"] / "runtime/generation",
-        arguments["legacy_app"] / "generation",
-        arguments["retired_agent"],
-        arguments["agent_dst"] / "agent.plist",
+
+
+def _write(root: Path, names: tuple[str, ...], text: str) -> None:
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+PRIVATE_HELPERS = tuple(
+    f"notesctl-{name}"
+    for name in ("bridge", "pasteboard", "transcribe", "private", "pencilkit", "paper", "paperkit-decode", "paperkit-create")
+)
+PRIVATE_RECORDS = (
+    ".notesctl-runtime-paths.json", ".notesctl-build-report.json", ".notesctl-link-setup-app",
+    ".notesctl-url-handler-app", ".notesctl-link-service-app",
+)
+APPS = ("NotesCTL Capability Host.app", "NotesCTL Link Service.app", "NotesCTL Resilient Links.app")
+JOBS = tuple(f"net.macstories.notesctl.{name}.plist" for name in ("editor", "read-broker", "resolver"))
+
+
+def _transaction_stage(root: Path) -> tuple[Path, list[str]]:
+    """A home with 1.1.2's layout, and the new generation staged next to it."""
+    stage, home = root / "stage", root / "home"
+    library = home / OLD_LIBRARY
+    _write(stage / "lib", ("notesctl/cli.py", "runtime/bin/python3", "uninstall.sh"), "new\n")
+    _write(stage / "lib/private", (*PRIVATE_HELPERS, *PRIVATE_RECORDS, "NotesCTL Editor", "NotesCTL Setup"), "new\n")
+    _write(stage, ("notesctl", *(f"{app}/generation" for app in APPS), *(f"jobs/{job}" for job in JOBS)), "new\n")
+    _write(library, ("notesctl/cli.py", "runtime/bin/python3", "uninstall.sh"), "old\n")
+    _write(home / ".local/bin", (
+        "notesctl", *PRIVATE_HELPERS, *PRIVATE_RECORDS, "notesctl-editor", "notesctl-permissions", ".notesctl-lib-dir",
+    ), "old\n")
+    _write(home / "Applications", tuple(f"{app}/generation" for app in (*APPS, "NotesCTL URL Handler.app")), "old\n")
+    _write(home / "Library/LaunchAgents", (*JOBS, "retired.plist"), "old\n")
+    _write(home / "Library/Application Support/NotesCTL", ("preferences.json",), "old\n")
+    (home / PRIVATE_FOLDER).mkdir(parents=True)
+    arguments = [
+        stage / "lib", home / PRIVATE_FOLDER, stage / "notesctl", home / ".local/bin/notesctl",
+        *(path for app in APPS for path in (stage / app, home / "Applications" / app)),
+        stage / "jobs", home / "Library/LaunchAgents", "-",
+        home / "Applications/NotesCTL URL Handler.app", home / "Library/LaunchAgents/retired.plist",
+        home / ".local/bin", library,
     ]
-    for old_file in old_files:
-        old_file.parent.mkdir(parents=True, exist_ok=True)
-        old_file.write_text("old\n", encoding="utf-8")
+    return home, [str(value) for value in arguments]
+
+
+def test_an_interrupted_upgrade_puts_the_old_layout_back_from_every_step(tmp_path):
+    """Control-C or kill before each rename of the swap, and one after the last."""
     transaction = tmp_path / "publish-transaction.py"
     transaction.write_text(_publish_transaction_source(), encoding="utf-8")
-    # Deliver Control-C at the Nth rename: the first backup, the new launcher,
-    # or the final LaunchAgent. The 16 renames are the backup and publish of
-    # each destination, in order (the old host folder and the retired job are
-    # only backed up, and the new uninstaller only published).
     driver = (
-        "import os, sys\n"
+        "import os, signal, sys\n"
         "real_replace = os.replace\n"
+        "path, interrupt_at, number = sys.argv.pop(1), int(sys.argv.pop(1)), int(sys.argv.pop(1))\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
         "calls = 0\n"
         "def interrupted_replace(source, destination):\n"
         "    global calls\n"
         "    calls += 1\n"
-        f"    if calls == {interrupt_at}:\n"
-        "        raise KeyboardInterrupt\n"
+        "    if calls == interrupt_at:\n"
+        "        os.kill(os.getpid(), number)\n"
         "    real_replace(source, destination)\n"
         "os.replace = interrupted_replace\n"
-        "path = sys.argv.pop(1)\n"
         "exec(compile(open(path, encoding='utf-8').read(), path, 'exec'), {'__name__': '__main__'})\n"
+        "print(calls)\n"
     )
 
-    result = subprocess.run(
-        [
-            sys.executable, "-I", "-S", "-c", driver, str(transaction),
-            *(str(value) for value in arguments.values()),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    def run(name: str, interrupt_at: int, number: int = signal.SIGINT) -> tuple[Path, dict, subprocess.CompletedProcess]:
+        home, arguments = _transaction_stage(tmp_path / name)
+        before = _tree(home)
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", driver, str(transaction), str(interrupt_at), str(int(number)), *arguments],
+            capture_output=True, text=True, timeout=30,
+        )
+        return home, before, result
 
-    assert result.returncode != 0
-    assert "KeyboardInterrupt" in result.stderr
-    for old_file in old_files:
-        assert old_file.read_text(encoding="utf-8") == "old\n", old_file
-    assert not list(live.rglob("*.notesctl-transaction-backup"))
+    home, _before, result = run("uninterrupted", 0)
+    assert result.returncode == 0, result.stderr
+    renames = int(result.stdout)
+    assert sorted(path.name for path in (home / ".local/bin").iterdir()) == ["notesctl"]
+    assert not (home / OLD_LIBRARY).exists()
+    assert set(_tree(home).values()) == {"new\n", "old\n", None}
+    assert [name for name, text in _tree(home).items() if text == "old\n"] == [
+        "Library/Application Support/NotesCTL/preferences.json"
+    ]
+
+    for step in range(1, renames + 1):
+        number = signal.SIGTERM if step % 2 else signal.SIGINT
+        home, before, result = run(f"step-{step}", step, number)
+        assert result.returncode != 0, step
+        assert _tree(home) == before, (step, number)
 
 
 def test_backup_cleanup_failure_keeps_committed_generation_and_recovery_copy(tmp_path):
@@ -2149,9 +2166,8 @@ def test_backup_cleanup_failure_keeps_committed_generation_and_recovery_copy(tmp
     env, bin_dir, _lib_dir = _fake_installer_env(tmp_path, compiler)
     bin_dir.mkdir(parents=True)
     old_launcher = bin_dir / "notesctl"
-    old_launcher.write_text("old launcher\n", encoding="utf-8")
-    # Package, Capability Host, Link Service, and setup app precede notesctl.
-    env["NOTESCTL_TEST_BACKUP_CLEANUP_FAIL_AT"] = "5"
+    old_launcher.write_text(f"{OUR_LAUNCHER}old launcher\n", encoding="utf-8")
+    env["NOTESCTL_TEST_BACKUP_CLEANUP_FAIL_AT"] = str(LAUNCHER_PAIR)
 
     result = subprocess.run(
         ["/bin/sh", str(ROOT / "install.sh")],
@@ -2161,9 +2177,9 @@ def test_backup_cleanup_failure_keeps_committed_generation_and_recovery_copy(tmp
         env=env,
     )
 
-    assert old_launcher.read_text(encoding="utf-8") != "old launcher\n"
+    assert old_launcher.read_text(encoding="utf-8") != f"{OUR_LAUNCHER}old launcher\n"
     backup = bin_dir / "notesctl.notesctl-transaction-backup"
-    assert backup.read_text(encoding="utf-8") == "old launcher\n"
+    assert backup.read_text(encoding="utf-8") == f"{OUR_LAUNCHER}old launcher\n"
     assert "committed NotesCTL generation but could not remove transaction backup" in result.stderr
 
 
@@ -2174,7 +2190,7 @@ def test_stale_transaction_backup_fails_closed_without_erasing_it(tmp_path):
     _executable(Path(env["PATH"].split(":", 1)[0]) / "codesign", "#!/bin/sh\nexit 0\n")
     bin_dir.mkdir(parents=True)
     old_launcher = bin_dir / "notesctl"
-    old_launcher.write_text("old launcher\n", encoding="utf-8")
+    old_launcher.write_text(f"{OUR_LAUNCHER}old launcher\n", encoding="utf-8")
     stale = bin_dir / "notesctl.notesctl-transaction-backup"
     stale.write_text("recovery generation\n", encoding="utf-8")
     old_package = lib_dir / "notesctl"
@@ -2193,7 +2209,7 @@ def test_stale_transaction_backup_fails_closed_without_erasing_it(tmp_path):
     )
 
     assert result.returncode != 0
-    assert old_launcher.read_text(encoding="utf-8") == "old launcher\n"
+    assert old_launcher.read_text(encoding="utf-8") == f"{OUR_LAUNCHER}old launcher\n"
     assert stale.read_text(encoding="utf-8") == "recovery generation\n"
     assert (old_package / "old-generation").read_text(encoding="utf-8") == "old package\n"
     assert (stale_app / "old-generation").read_text(encoding="utf-8") == "recovery app\n"
@@ -2368,7 +2384,8 @@ def test_signed_capability_host_rejects_a_tampered_sealed_resource(tmp_path):
     app = prefix / "Applications/NotesCTL Capability Host.app"
     _assert_installed_client_launchers(
         prefix / ".local/bin",
-        expected_python=(prefix / ".local/share/notesctl/runtime/bin/python3").resolve(),
+        prefix / PRIVATE_FOLDER,
+        expected_python=(prefix / PRIVATE_FOLDER / "runtime/bin/python3").resolve(),
         hostile_cwd=tmp_path / "unrelated command folder",
     )
     cli = prefix / ".local/bin/notesctl"
@@ -2429,7 +2446,7 @@ def test_signed_capability_host_rejects_a_tampered_sealed_resource(tmp_path):
 
 
     subprocess.run(["/bin/sh", str(ROOT / "uninstall.sh")], env=env, check=True, capture_output=True)
-    assert not (prefix / ".local/share/notesctl/runtime").exists()
+    assert not (prefix / PRIVATE_FOLDER).exists()
 
 
 def test_runtime_resolves_helpers_from_custom_bin_without_path_lookup(tmp_path, monkeypatch):
@@ -2548,6 +2565,7 @@ def test_uninstall_removes_owned_files_and_preserves_user_templates(tmp_path):
     broker_socket.touch()
     for executable in executables:
         (bin_dir / executable).touch()
+    (bin_dir / "notesctl").write_text(OUR_LAUNCHER, encoding="utf-8")
     legacy_notes = bin_dir / "legacy-notes"
     legacy_notes.touch()
     for alias in aliases:

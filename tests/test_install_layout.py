@@ -1,0 +1,246 @@
+"""Where an install puts its files, and what an upgrade does with an older layout.
+
+Only commands belong in the commands folder. NotesCTL's own files live in one
+private folder. Every install here runs in a temporary home and never talks to
+launchd.
+"""
+
+from __future__ import annotations
+
+import plistlib
+import shutil
+import signal
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.test_release_surface import (
+    JOBS,
+    OLD_LIBRARY,
+    OUR_LAUNCHER,
+    PRIVATE_FOLDER,
+    PRIVATE_HELPERS,
+    PRIVATE_RECORDS,
+    _executable,
+    _prebuilt_env,
+    _tree,
+    _write,
+    build_local_installer,
+)
+
+SUPPORT = "Library/Application Support/NotesCTL"
+
+
+@pytest.fixture(scope="module")
+def installer(tmp_path_factory) -> Path:
+    return build_local_installer(tmp_path_factory)
+
+
+@pytest.fixture
+def account(tmp_path) -> tuple[Path, dict[str, str]]:
+    env, home, _state = _prebuilt_env(tmp_path, ())
+    env["NOTESCTL_SKIP_LAUNCHSERVICES"] = "1"
+    for name in ("NOTESCTL_BIN_DIR", "NOTESCTL_LIB_DIR", "NOTESCTL_APP_DIR", "NOTESCTL_LAUNCH_AGENT_DIR"):
+        env.pop(name, None)
+    home.mkdir(parents=True)
+    return home, env
+
+
+def _install(installer: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    script = installer / "Contents/Resources/Payload/install.sh"
+    return subprocess.run(
+        ["/bin/sh", str(script), "--prebuilt", str(installer), "--allow-local-build"],
+        capture_output=True, text=True, env=env, timeout=120,
+    )
+
+
+def _old_install(home: Path, bin_dir: Path | None = None, lib_dir: Path | None = None) -> Path:
+    """The files 1.1.2 leaves, in its folders or the ones someone chose."""
+    bin_dir = bin_dir or home / ".local/bin"
+    lib_dir = lib_dir or home / OLD_LIBRARY
+    _write(lib_dir, ("notesctl/cli.py", "runtime/bin/python3", "uninstall.sh"), "old\n")
+    _write(bin_dir, (*PRIVATE_HELPERS, *PRIVATE_RECORDS, "notesctl-editor", "notesctl-permissions"), "old\n")
+    _executable(bin_dir / "notesctl", f"#!/bin/sh\n{OUR_LAUNCHER}echo old\n")
+    (bin_dir / ".notesctl-lib-dir").write_text(f"{lib_dir}\n", encoding="utf-8")
+    for name in ("notes", "nctl", "notectl", "applenotes"):
+        (bin_dir / name).symlink_to("notesctl")
+    _write(home / "Applications", ("NotesCTL Link Service.app/generation",), "old\n")
+    agents = home / "Library/LaunchAgents"
+    _write(agents, JOBS, "old\n")
+    (agents / JOBS[0]).write_bytes(plistlib.dumps({"ProgramArguments": [str(bin_dir / "notesctl-editor"), "--port", "9393"]}))
+    _write(home / SUPPORT, ("preferences.json", "editor-token", "templates/mine.json"), "mine\n")
+    return bin_dir
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir())
+
+
+def _assert_new_layout(home: Path, bin_dir: Path, lib_dir: Path, commands: list[str]) -> None:
+    assert _names(bin_dir) == sorted(commands)
+    assert {"notesctl", "runtime", "uninstall.sh", "NotesCTL Editor", "notesctl-bridge"} & set(_names(lib_dir)) >= {
+        "notesctl", "uninstall.sh", "NotesCTL Editor"
+    }
+    editor = plistlib.loads((home / "Library/LaunchAgents" / JOBS[0]).read_bytes())
+    assert editor["Label"] == "net.macstories.notesctl.editor"
+    assert editor["ProgramArguments"] == [str(lib_dir / "NotesCTL Editor"), "--port", "9393"]
+    version = subprocess.run(
+        [str(bin_dir / "notesctl"), "--version"], capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}
+    )
+    assert version.stdout.startswith("notesctl "), version.stderr
+    assert not list(home.rglob(".notesctl-build.*")) and not list(home.rglob("*.notesctl-transaction-backup"))
+
+
+def test_a_new_install_puts_only_commands_in_the_commands_folder(account, installer):
+    home, env = account
+
+    result = _install(installer, env)
+
+    assert result.returncode == 0, result.stderr
+    _assert_new_layout(home, home / ".local/bin", home / PRIVATE_FOLDER, ["notesctl", "notes", "nctl"])
+    assert not (home / ".local/share").exists()
+    assert "Moved" not in result.stdout
+
+
+def test_an_upgrade_moves_the_private_files_and_keeps_every_command_and_setting(account, installer):
+    home, env = account
+    bin_dir = _old_install(home)
+    # A command 1.0 moved aside for its own short name, and a stage left by a killed installer.
+    _write(home / OLD_LIBRARY, ("alias-backups/notes",), "theirs\n")
+    _write(bin_dir, (".notesctl-build.abc123/notesctl", "other-tool"), "x\n")
+
+    result = _install(installer, env)
+
+    assert result.returncode == 0, result.stderr
+    private = home / PRIVATE_FOLDER
+    _assert_new_layout(home, bin_dir, private, ["notesctl", "notes", "nctl", "notectl", "applenotes", "other-tool"])
+    assert not (home / OLD_LIBRARY).exists()
+    assert (private / "alias-backups/notes").read_text() == "theirs\n"
+    assert f"Moved NotesCTL's own files into {private}. The commands in {bin_dir} work as before." in result.stdout
+    for name in ("preferences.json", "editor-token", "templates/mine.json"):
+        assert (home / SUPPORT / name).read_text() == "mine\n"
+
+    again = _install(installer, env)
+
+    assert again.returncode == 0 and "Moved" not in again.stdout
+    removed = subprocess.run(["/bin/sh", str(private / "uninstall.sh")], capture_output=True, text=True, env=env)
+
+    assert removed.returncode == 0, removed.stderr
+    # The command that was moved aside is back; what the user made stays.
+    assert _names(bin_dir) == ["notes", "other-tool"] and (bin_dir / "notes").read_text() == "theirs\n"
+    assert not private.exists() and not (home / OLD_LIBRARY).exists()
+    assert (home / SUPPORT / "templates/mine.json").is_file()
+    assert _names(home / "Library/LaunchAgents") == [] and _names(home / "Applications") == []
+
+
+def test_an_upgrade_keeps_the_folders_someone_chose(account, installer):
+    home, env = account
+    bin_dir, lib_dir = home / "bin", home / "tools/notesctl-files"
+    _old_install(home, bin_dir, lib_dir)
+
+    # The second upgrade reads the folders from the new record, not the old marker.
+    for _ in range(2):
+        result = _install(installer, env)
+        assert result.returncode == 0, result.stderr
+        _assert_new_layout(home, bin_dir, lib_dir, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
+        assert not (home / ".local").exists() and not (home / PRIVATE_FOLDER).exists()
+
+    removed = subprocess.run(["/bin/sh", str(lib_dir / "uninstall.sh")], capture_output=True, text=True, env=env)
+
+    assert removed.returncode == 0, removed.stderr
+    assert _names(bin_dir) == [] and not lib_dir.exists()
+
+
+@pytest.mark.parametrize("shape", ["command", "folder", "same-folder"])
+def test_an_upgrade_follows_links_between_command_folders(account, installer, shape):
+    home, env = account
+    linked = home / ".local/bin"
+    linked.parent.mkdir()
+    if shape == "command":  # ~/.local/bin/notesctl -> ~/bin/notesctl
+        bin_dir = _old_install(home, home / "bin")
+        linked.mkdir()
+        (linked / "notesctl").symlink_to(bin_dir / "notesctl")
+        (home / "Library/LaunchAgents" / JOBS[0]).unlink()
+    elif shape == "folder":  # ~/.local/bin -> ~/bin
+        (home / "bin").mkdir()
+        linked.symlink_to(home / "bin")
+        bin_dir = _old_install(home)
+    else:  # ~/bin -> ~/.local/bin
+        bin_dir = _old_install(home)
+        (home / "bin").symlink_to(linked)
+
+    result = _install(installer, env)
+
+    assert result.returncode == 0, result.stderr
+    _assert_new_layout(home, bin_dir, home / PRIVATE_FOLDER, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
+    assert linked.is_symlink() == (shape == "folder")
+    for folder in (home / "bin", linked):
+        version = subprocess.run([str(folder / "notesctl"), "--version"], capture_output=True, text=True, env=env)
+        assert version.stdout.startswith("notesctl "), version.stderr
+
+
+def test_a_command_or_file_that_is_not_ours_is_left_alone(account, installer):
+    home, env = account
+    bin_dir = _old_install(home)
+    (bin_dir / "notes").unlink()
+    _write(bin_dir, ("notes",), "theirs\n")
+    _write(home / OLD_LIBRARY, ("my-notes.txt",), "theirs\n")
+
+    result = _install(installer, env)
+
+    assert result.returncode == 0, result.stderr
+    _assert_new_layout(home, bin_dir, home / PRIVATE_FOLDER, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
+    assert (bin_dir / "notes").read_text() == "theirs\n"
+    assert f"Left {bin_dir / 'notes'} alone" in result.stdout
+    assert _names(home / OLD_LIBRARY) == ["my-notes.txt"]
+    assert f"Left {home / OLD_LIBRARY} in place" in result.stderr
+
+
+@pytest.mark.parametrize("problem", ["foreign", "foreign-link", "unwritable"])
+def test_an_install_that_cannot_place_its_command_changes_nothing(account, installer, problem):
+    home, env = account
+    bin_dir = _old_install(home)
+    command = bin_dir / "notesctl"
+    if problem == "unwritable":
+        bin_dir.chmod(0o555)
+        error = f"folder_not_writable NotesCTL can't write to {bin_dir}"
+    else:
+        command.unlink()
+        _write(home, ("theirs/notesctl",), "#!/bin/sh\necho theirs\n")
+        if problem == "foreign":
+            shutil.copy(home / "theirs/notesctl", command)
+        else:
+            command.symlink_to(home / "theirs/notesctl")
+        error = f"launcher_conflict {command} is not NotesCTL's command, so nothing was changed"
+    before = _tree(home)
+
+    try:
+        result = _install(installer, env)
+    finally:
+        bin_dir.chmod(0o755)
+
+    assert result.returncode == 1
+    assert f"@@notesctl error {error}" in result.stdout
+    assert _tree(home) == before
+
+
+@pytest.mark.parametrize(("number", "status"), [(signal.SIGINT, 130), (signal.SIGTERM, 143)])
+def test_a_stopped_install_reports_it_and_puts_the_old_one_back(tmp_path, account, installer, number, status):
+    """A signal that arrives between two steps used to look like a success."""
+    home, env = account
+    _old_install(home)
+    marker = home / SUPPORT / "editor-active"
+    marker.write_text("active\n", encoding="utf-8")
+    before = _tree(home)
+    # Signal only the installer, right after its last service stops. The step itself succeeds.
+    _executable(
+        Path(env["PATH"].split(":", 1)[0]) / "rm",
+        f'#!/bin/sh\n/bin/rm "$@" || exit\n[ "$*" != "-f {marker}" ] || kill -{int(number)} "$PPID"\n',
+    )
+
+    result = _install(installer, env)
+
+    assert result.returncode == status
+    assert "@@notesctl error interrupted Stopped. Nothing was installed" in result.stdout
+    assert _tree(home) == before
