@@ -33,6 +33,7 @@ INSTALLER_SOURCE_FILES = (
     "notesctl-bridge.swift",
     "notesctl-private.m",
     "notesctl-permissions.swift",
+    "notesctl-permissions-Info.plist",
     "notesctl-pasteboard.swift",
     "notesctl-transcribe.swift",
     "notesctl-url-handler.swift",
@@ -434,6 +435,13 @@ def test_common_native_apps_declare_the_tahoe_minimum():
         with (ROOT / relative_path).open("rb") as handle:
             payload = plistlib.load(handle)
         assert payload["LSMinimumSystemVersion"] == "26.0"
+
+
+def test_the_setup_window_embeds_its_menu_bar_name_and_no_identifier():
+    # With an identifier, macOS could take the helper for a different program than before.
+    with (ROOT / "notesctl-permissions-Info.plist").open("rb") as handle:
+        assert plistlib.load(handle) == {"CFBundleName": "NotesCTL"}
+    assert '__info_plist -Xlinker "$SOURCE_DIR/notesctl-permissions-Info.plist"' in _build_source()
 
 
 def test_documentation_states_the_current_private_helper_protocol_version():
@@ -1155,6 +1163,9 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     editor_marker = support_dir / "editor-active"
     assert "RunAtLoad" not in editor_payload
     assert editor_payload["KeepAlive"] == {"PathState": {str(editor_marker): True}}
+    # macOS shows this app's name for the background item instead of the script's.
+    with (ROOT / "notesctl-url-handler-Info.plist").open("rb") as handle:
+        assert editor_payload["AssociatedBundleIdentifiers"] == plistlib.load(handle)["CFBundleIdentifier"]
     # The editor never reads the Notes database, so it must not run from the
     # Full Disk Access URL-handler app.
     assert str(handler) not in editor_payload["ProgramArguments"][0]

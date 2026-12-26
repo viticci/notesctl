@@ -133,6 +133,7 @@ jobs:
                   "notesctl-bridge.swift",
                   "notesctl-private.m",
                   "notesctl-permissions.swift",
+                  "notesctl-permissions-Info.plist",
                   "notesctl-pasteboard.swift",
                   "notesctl-transcribe.swift",
                   "notesctl-url-handler.swift",

@@ -14,6 +14,7 @@ include notesctl-paperkit-decode.swift
 include notesctl-pencilkit-Info.plist
 include notesctl-pencilkit.m
 include notesctl-permissions.swift
+include notesctl-permissions-Info.plist
 include notesctl-installer.swift
 include notesctl-installer-Info.plist
 include notesctl-pasteboard.swift

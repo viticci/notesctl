@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
     <key>Label</key><string>net.macstories.notesctl.editor</string>
+    <!-- macOS names this script's background item after the app. -->
+    <key>AssociatedBundleIdentifiers</key><string>net.macstories.notesctl.url-handler</string>
     <key>LimitLoadToSessionType</key><string>Aqua</string>
     <key>ProcessType</key><string>Interactive</string>
     <key>ProgramArguments</key><array>

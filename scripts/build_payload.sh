@@ -413,6 +413,7 @@ for required_path in \
   "$SOURCE_DIR/bin/notesctl-editor" \
   "$SOURCE_DIR/notesctl-bridge.swift" \
   "$SOURCE_DIR/notesctl-permissions.swift" \
+  "$SOURCE_DIR/notesctl-permissions-Info.plist" \
   "$SOURCE_DIR/notesctl-pasteboard.swift" \
   "$SOURCE_DIR/notesctl-transcribe.swift" \
   "$SOURCE_DIR/notesctl-url-handler.swift" \
@@ -715,7 +716,9 @@ if command -v swiftc >/dev/null 2>&1; then
     printf 'WARNING: failed to compile notesctl-bridge; it will be omitted from the new generation, so plain create will fall back to osascript and other public writes will be unavailable.\n' >&2
   fi
   # --- Setup window (SwiftUI) ---
-  if swiftc -target "$COMMON_MACOS_TARGET" -O -framework SwiftUI -framework AppKit -framework Security -o "$WORK_DIR/notesctl-permissions" "$SOURCE_DIR/notesctl-permissions.swift"; then
+  if swiftc -target "$COMMON_MACOS_TARGET" -O -framework SwiftUI -framework AppKit -framework Security \
+      -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$SOURCE_DIR/notesctl-permissions-Info.plist" \
+      -o "$WORK_DIR/notesctl-permissions" "$SOURCE_DIR/notesctl-permissions.swift"; then
     stage_helper "$WORK_DIR/notesctl-permissions" notesctl-permissions
     printf 'Compiled notesctl-permissions\n'
   else
