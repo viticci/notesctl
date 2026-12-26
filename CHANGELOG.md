@@ -2,6 +2,11 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## 1.2.0
+
+- NotesCTL uses the Codex settings folder that `CODEX_HOME` names. It read `~/.codex` while the `codex` command changed the other folder, so uninstalling could remove another copy's connection there.
+- Uninstalling NotesCTL removes its ChatGPT plugin also when the plugin is turned off, or when only its source is still registered in Codex.
+
 ## 1.1.2
 
 - Protected commands such as `notesctl recent` work on Intel Macs. They failed because the Python that NotesCTL installs there lacks a time zone function. Thanks to @zirition for the fix (#2).

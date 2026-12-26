@@ -628,7 +628,7 @@ def uninstall_codex_plugin(*, dry_run: bool, runner: RunProc | None) -> dict[str
         return entry
     binary = info.get("codex")
     commands: list[list[str]] = []
-    if binary and info["configured"]:
+    if binary and source is not None and info["installed"]:
         commands.append([str(binary), "plugin", "remove", clients_mod.CODEX_PLUGIN_SELECTOR])
     if binary and source is not None:
         commands.append([str(binary), "plugin", "marketplace", "remove", clients_mod.CODEX_PLUGIN_MARKETPLACE])
@@ -920,11 +920,11 @@ def uninstall_clients(
         client_ids = list(dict.fromkeys([*remembered, *configured]))
         if not client_ids:
             client_ids = list(PRIMARY_CLIENTS)
-        # A plugin registered from this host's marketplace would outlive the host.
+        # A plugin or marketplace registered from this host would outlive it, even while turned off.
         plugin = clients_mod.detect_codex_plugin()
         if (
             clients_mod.CODEX_PLUGIN_CLIENT not in client_ids
-            and plugin["configured"]
+            and plugin["marketplaceSource"] is not None
             and _is_our_marketplace(plugin)
         ):
             client_ids.append(clients_mod.CODEX_PLUGIN_CLIENT)

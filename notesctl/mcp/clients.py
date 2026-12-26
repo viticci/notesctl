@@ -330,9 +330,18 @@ def claude_config_dir() -> Path:
     return Path(override).expanduser() if override else home_dir() / ".claude"
 
 
+def codex_config_path() -> Path:
+    """The config.toml the codex command reads and writes, which CODEX_HOME moves out of ~/.codex."""
+
+    override = os.environ.get("CODEX_HOME")
+    return (Path(override) if override else home_dir() / ".codex") / "config.toml"
+
+
 def resolve_config(relative: str) -> Path:
     """A client config file's path. Claude Code moves .claude.json into CLAUDE_CONFIG_DIR when that is set."""
 
+    if relative == ".codex/config.toml":
+        return codex_config_path()
     if relative == ".claude.json" and os.environ.get("CLAUDE_CONFIG_DIR"):
         return claude_config_dir() / relative
     return home_dir() / relative
@@ -443,7 +452,7 @@ def detect_codex() -> dict[str, object]:
         "detected": detected,
         "detail": binary or (str(app) if app else "codex CLI not on PATH"),
         "strategy": strategy,
-        "configPath": str(home_dir() / ".codex/config.toml"),
+        "configPath": str(codex_config_path()),
     }
 
 
@@ -548,9 +557,8 @@ def claude_plugin_info() -> dict[str, object]:
 def _codex_config() -> dict[str, object]:
     import tomllib
 
-    path = home_dir() / ".codex/config.toml"
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8-sig"))
+        return tomllib.loads(codex_config_path().read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 
@@ -583,9 +591,10 @@ def detect_codex_plugin() -> dict[str, object]:
         "detected": has_marketplace and binary is not None,
         "available": has_marketplace and binary is not None,
         "configured": configured,
+        "installed": isinstance(plugin, dict),  # also when it is turned off in Codex
         "detail": detail,
         "strategy": STRATEGY_CODEX_PLUGIN,
-        "configPath": str(home_dir() / ".codex/config.toml"),
+        "configPath": str(codex_config_path()),
         "marketplace": str(marketplace),
         "marketplaceSource": registered.get("source") if isinstance(registered, dict) else None,
         "codex": binary,

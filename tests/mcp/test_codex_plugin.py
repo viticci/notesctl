@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from notesctl import preferences
 from notesctl.cli import main as notesctl_main
 from notesctl.mcp import clients
@@ -22,7 +24,7 @@ home = Path(os.environ["HOME"])
 args = sys.argv[1:]
 with (home / "codex-argv.jsonl").open("a") as log:
     log.write(json.dumps(args) + "\\n")
-config = home / ".codex/config.toml"
+config = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"
 config.parent.mkdir(parents=True, exist_ok=True)
 text = config.read_text() if config.exists() else ""
 
@@ -159,6 +161,49 @@ def test_uninstall_leaves_a_plugin_that_belongs_to_another_notesctl(tmp_path, mo
             assert "Left in place" in row["note"] and "/other/Contents/Resources" in row["note"]
     assert _codex_calls(env["home"]) == []
     assert config.read_text(encoding="utf-8") == before
+
+
+def test_uninstall_acts_on_the_codex_settings_that_codex_home_names(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    ours = (
+        f'[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "{env["resources"]}"\n\n'
+        '[plugins."notesctl@notesctl-local"]\nenabled = true\n'
+    )
+    # ~/.codex holds this copy's plugin; the folder codex really uses holds another copy's.
+    (env["home"] / ".codex/config.toml").write_text(ours, encoding="utf-8")
+    custom = tmp_path / "codex-home/config.toml"
+    custom.parent.mkdir()
+    theirs = ours.replace(str(env["resources"]), "/other/Contents/Resources")
+    custom.write_text(theirs, encoding="utf-8")
+    monkeypatch.setenv("CODEX_HOME", str(custom.parent))
+
+    _, payload = _run(capsys, "mcp", "uninstall", "codex-plugin", "--yes", "--json")
+    assert "Left in place" in payload["clients"][0]["note"]
+    assert _codex_calls(env["home"]) == []
+    assert custom.read_text(encoding="utf-8") == theirs
+
+    server = f'[mcp_servers.notesctl]\ncommand = "{env["launcher"]}"\nargs = ["mcp", "serve", "--client", "codex"]\n'
+    custom.write_text(server, encoding="utf-8")
+    _, status = _run(capsys, "mcp", "status", "--json")
+    row = next(item for item in status["clients"] if item["client"] == "codex")
+    assert (row["configured"], row["configPath"]) == (True, str(custom))
+
+
+@pytest.mark.parametrize(
+    "plugin", ["", '[plugins."notesctl@notesctl-local"]\nenabled = false\n'], ids=["source-only", "turned-off"]
+)
+def test_a_full_uninstall_removes_its_own_plugin_when_it_is_not_in_use(tmp_path, monkeypatch, capsys, plugin):
+    env = _env(tmp_path, monkeypatch)
+    config = env["home"] / ".codex/config.toml"
+    config.write_text(
+        f'[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "{env["resources"]}"\n\n{plugin}', encoding="utf-8"
+    )
+
+    _, payload = _run(capsys, "mcp", "uninstall", "--all", "--yes", "--json")
+
+    row = next((item for item in payload["clients"] if item["client"] == "codex-plugin"), None)
+    assert row and row["ok"] and row["changed"]
+    assert "notesctl-local" not in config.read_text(encoding="utf-8")
 
 
 def test_uninstall_knows_its_own_plugin_under_another_spelling_of_the_path(tmp_path, monkeypatch, capsys):

@@ -47,6 +47,7 @@ def default_claude_profile(monkeypatch):
     """Ignore the Claude Code profile of whoever (or whatever agent) runs the suite."""
 
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
 
 
 @pytest.fixture

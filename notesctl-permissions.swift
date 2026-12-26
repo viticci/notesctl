@@ -170,7 +170,7 @@ enum Command {
 /// The environment every child gets: only the variables setup needs.
 func baseEnvironment(home: URL) -> [String: String] {
     let inherited = ProcessInfo.processInfo.environment
-    return [
+    var environment = [
         "HOME": home.path,
         "USER": inherited["USER"] ?? NSUserName(),
         "LOGNAME": inherited["LOGNAME"] ?? NSUserName(),
@@ -178,6 +178,9 @@ func baseEnvironment(home: URL) -> [String: String] {
         "LANG": inherited["LANG"] ?? "en_US.UTF-8",
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
     ]
+    // Where the codex command keeps its settings, when that isn't ~/.codex.
+    environment["CODEX_HOME"] = inherited["CODEX_HOME"]
+    return environment
 }
 
 /// PATH for commands that must find AI apps' own CLIs (claude, codex). Apps
