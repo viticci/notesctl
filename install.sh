@@ -73,50 +73,84 @@ is_our_launcher() {
   [ -f "$1" ] && grep -q NOTESCTL_LIB_DIR "$1" 2>/dev/null
 }
 
+# The account's own home, from its directory record rather than $HOME.
+ACCOUNT_HOME=$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p' || true)
+
 # When nothing in the environment says where to install, an upgrade stays where
-# an earlier install was put. The background jobs name its folders. Sets
-# FOUND_BIN, FOUND_LIB, and FOUND_APPS, each empty when there is nothing to keep.
+# the earlier install is. FOUND_* are its folders, each empty when it is the
+# default one. A record that names a host app that is not there (a migrated
+# account, say) is not used.
 RUNTIME_PATHS_NAME=.notesctl-runtime-paths.json
+FOUND_PREFIX=
 FOUND_BIN=
 FOUND_LIB=
 FOUND_APPS=
+FOUND_AGENTS=
+adopt_install() {
+  is_our_launcher "$1/notesctl" || return 1
+  found_command=$(/usr/bin/readlink -f "$1/notesctl") || return 1
+  FOUND_BIN=${found_command%/*}
+  # The launcher names the private folder. Before 1.2.0 its files were beside it,
+  # with the library's folder in .notesctl-lib-dir. A checkout has neither.
+  found_private=$(sed -n "s/^INSTALLED_LIBRARY = ['\"]\(.*\)['\"]\$/\1/p" "$found_command")
+  FOUND_LIB=$found_private
+  if [ -z "$found_private" ]; then
+    [ -f "$FOUND_BIN/.notesctl-lib-dir" ] || { FOUND_BIN=; return 1; }
+    found_private=$FOUND_BIN
+    FOUND_LIB=$(sed -n '1p' "$FOUND_BIN/.notesctl-lib-dir")
+  fi
+  recorded_path() {
+    /usr/bin/plutil -extract "paths.$1" raw -o - "$found_private/$RUNTIME_PATHS_NAME" 2>/dev/null || true
+  }
+  found_host=$(recorded_path NOTESCTL_CAPABILITY_HOST_APP)
+  if [ -d "$found_host" ]; then
+    FOUND_APPS=${found_host%/*}
+    found_agent=$(recorded_path NOTESCTL_READ_BROKER_LAUNCH_AGENT)
+    FOUND_AGENTS=${found_agent%/*}
+    found_preferences=$(recorded_path NOTESCTL_PREFERENCES)
+    case "$found_preferences" in
+      /*"/Library/Application Support/NotesCTL/preferences.json")
+        FOUND_PREFIX=${found_preferences%"/Library/Application Support/NotesCTL/preferences.json"}
+        ;;
+    esac
+  fi
+  # ~/.local/share/notesctl was the default before 1.2.0, not a choice, so it moves.
+  { [ -f "$FOUND_LIB/notesctl/cli.py" ] && ! [ "$FOUND_LIB" -ef "${FOUND_PREFIX:-$HOME}/.local/share/notesctl" ]; } || FOUND_LIB=
+  ! [ "$FOUND_BIN" -ef "${FOUND_PREFIX:-$HOME}/.local/bin" ] || FOUND_BIN=
+}
 find_existing_install() {
-  editor_job="$HOME/Library/LaunchAgents/net.macstories.notesctl.editor.plist"
-  host_job="$HOME/Library/LaunchAgents/net.macstories.notesctl.read-broker.plist"
-  editor_program=$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$editor_job" 2>/dev/null) || editor_program=
+  # The editor's job is installed always, and names a file beside the others.
+  editor_program=$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - \
+    "$HOME/Library/LaunchAgents/net.macstories.notesctl.editor.plist" 2>/dev/null) || editor_program=
   case "$editor_program" in
     /*"/NotesCTL Editor")
-      FOUND_LIB=${editor_program%/*}
-      FOUND_BIN=$(/usr/bin/plutil -extract binDir raw -o - "$FOUND_LIB/$RUNTIME_PATHS_NAME" 2>/dev/null) || FOUND_BIN=
+      editor_bin=$(/usr/bin/plutil -extract binDir raw -o - "${editor_program%/*}/$RUNTIME_PATHS_NAME" 2>/dev/null) || editor_bin=
       ;;
-    /*/notesctl-editor) FOUND_BIN=${editor_program%/*} ;;
+    /*/notesctl-editor) editor_bin=${editor_program%/*} ;;
+    *) editor_bin= ;;
   esac
-  # A link in ~/.local/bin that leads into another commands folder.
-  if ! is_our_launcher "$FOUND_BIN/notesctl" && [ -L "$HOME/.local/bin/notesctl" ] && is_our_launcher "$HOME/.local/bin/notesctl"; then
-    linked_command=$(/usr/bin/readlink -f "$HOME/.local/bin/notesctl" 2>/dev/null) || linked_command=
-    [ ! -f "${linked_command%/*}/.notesctl-lib-dir" ] || FOUND_BIN=${linked_command%/*}
-  fi
-  if ! is_our_launcher "$FOUND_BIN/notesctl"; then
-    FOUND_BIN=
-    FOUND_LIB=
-    return 0
-  fi
-  [ -n "$FOUND_LIB" ] || FOUND_LIB=$(sed -n '1p' "$FOUND_BIN/.notesctl-lib-dir" 2>/dev/null) || FOUND_LIB=
-  # ~/.local/share/notesctl was the default before 1.2.0, not a choice, so it moves.
-  { [ -f "$FOUND_LIB/notesctl/cli.py" ] && ! [ "$FOUND_LIB" -ef "$HOME/.local/share/notesctl" ]; } || FOUND_LIB=
-  ! [ "$FOUND_BIN" -ef "$HOME/.local/bin" ] || FOUND_BIN=
-  host_program=$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$host_job" 2>/dev/null) || host_program=
-  case "$host_program" in
-    /*"/NotesCTL Capability Host.app/Contents/MacOS/"*) FOUND_APPS=${host_program%"/NotesCTL Capability Host.app/Contents/MacOS/"*} ;;
-    /*"/NotesCTL URL Handler.app/Contents/MacOS/"*) FOUND_APPS=${host_program%"/NotesCTL URL Handler.app/Contents/MacOS/"*} ;;
-  esac
-  [ -d "$FOUND_APPS" ] || FOUND_APPS=
+  adopt_install "$editor_bin" && return 0
+  # An install with its own PREFIX keeps its jobs there; its command may be linked or on PATH.
+  # With another account's or a test's HOME, PATH can lead to someone else's install.
+  path_separators=$IFS
+  IFS=:
+  set -f
+  for path_folder in "$HOME/.local/bin" ${PATH:-}
+  do
+    case "$path_folder" in
+      "$HOME"/*) ;;
+      /*) [ "$HOME" = "$ACCOUNT_HOME" ] || continue ;;
+      *) continue ;;
+    esac
+    ! adopt_install "$path_folder" || break
+  done
+  set +f
+  IFS=$path_separators
 }
-if [ "${PREFIX:-$HOME}" = "$HOME" ] && \
-    [ -z "${NOTESCTL_BIN_DIR:-}${NOTESCTL_LIB_DIR:-}${NOTESCTL_APP_DIR:-}${NOTESCTL_LAUNCH_AGENT_DIR:-}" ]; then
+if [ -z "${PREFIX:-}${NOTESCTL_BIN_DIR:-}${NOTESCTL_LIB_DIR:-}${NOTESCTL_APP_DIR:-}${NOTESCTL_LAUNCH_AGENT_DIR:-}" ]; then
   find_existing_install
 fi
-PREFIX="${PREFIX:-$HOME}"
+PREFIX="${PREFIX:-${FOUND_PREFIX:-$HOME}}"
 BIN_DIR="${NOTESCTL_BIN_DIR:-${FOUND_BIN:-$PREFIX/.local/bin}}"
 if [ "$PRINT_BIN_DIR" -eq 1 ]; then
   printf '%s\n' "$BIN_DIR"
@@ -140,7 +174,7 @@ LINK_SETUP_APP="$APP_DIR/NotesCTL Resilient Links.app"
 SIGNING_IDENTITY_FILE="$LIB_DIR/.notesctl-url-handler-signing-identity"
 [ -f "$SIGNING_IDENTITY_FILE" ] || [ ! -f "$BIN_DIR/.notesctl-url-handler-signing-identity" ] || \
   SIGNING_IDENTITY_FILE="$BIN_DIR/.notesctl-url-handler-signing-identity"
-LAUNCH_AGENT_DIR="${NOTESCTL_LAUNCH_AGENT_DIR:-$PREFIX/Library/LaunchAgents}"
+LAUNCH_AGENT_DIR="${NOTESCTL_LAUNCH_AGENT_DIR:-${FOUND_AGENTS:-$PREFIX/Library/LaunchAgents}}"
 # Earlier versions registered the Link Service at every login with this job.
 # macOS remembers the registration, so an upgrade removes the job.
 URL_HANDLER_AGENT_LABEL="net.macstories.notesctl.url-handler-registration"
@@ -195,8 +229,6 @@ fail() {
   fail_with 1 "$@"
 }
 
-# The account's own home, from its directory record rather than $HOME.
-ACCOUNT_HOME=$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p' || true)
 # A simulated install writes only below a temporary prefix or home and never
 # talks to launchd or LaunchServices; tests and CI use it. Nothing it installs
 # can run as this account, so it may also accept an ad-hoc local installer.
@@ -358,6 +390,8 @@ if [ -n "$PREBUILT_APP" ]; then
     trap - 0
     exec /bin/sh "$PAYLOAD_DIR/install.sh" --prebuilt "$PREBUILT_APP" "$@"
   fi
+  [ "$PREFIX" = "$HOME" ] || [ -z "$FOUND_PREFIX" ] || \
+    fail prefix_not_home "NotesCTL is already installed in $PREFIX, and this installer works only in your home folder. Update that copy from its source code, or remove it first with $LIB_DIR/uninstall.sh."
   [ "$PREFIX" = "$HOME" ] || fail prefix_not_home "An installer app installs into your home folder; unset PREFIX (it is $PREFIX)."
   [ -z "${NOTESCTL_BIN_DIR:-}" ] || [ "$BIN_DIR" = "$HOME/.local/bin" ] || \
     fail bin_dir_custom "An installer app installs commands into ~/.local/bin; unset NOTESCTL_BIN_DIR."
@@ -759,7 +793,7 @@ prelude = (
 placeholder = '\nINSTALLED_LIBRARY = ""\n'
 if os.path.basename(destination_path) == "notesctl" and body.count(placeholder) != 1:
     raise SystemExit(f"{source_path} has no place for the library path")
-installed = prelude + body.replace(placeholder, f"\nINSTALLED_LIBRARY = {os.path.abspath(library)!a}\n")
+installed = prelude + body.replace(placeholder, f"\nINSTALLED_LIBRARY = {os.path.abspath(library)!r}\n")
 compile(installed, destination_path, "exec")
 descriptor = os.open(
     destination_path,

@@ -200,7 +200,7 @@ def sign_app(app: Path, signing: Signing, *, release: bool) -> None:
 
 
 def sign_client_helpers(payload: Path, signing: Signing, *, release: bool) -> None:
-    """Sign the helpers published to ~/.local/bin.
+    """Sign the helpers published to NotesCTL's private folder.
 
     A helper the Capability Host also seals is replaced by that already-signed
     copy, so both places hold byte-identical code. The rest (the pasteboard and

@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "notesctl": {
-      "command": "${HOME}/.local/bin/notesctl",
-      "args": ["mcp", "serve", "--client", "claude-code"]
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "for cli in \"$NOTESCTL_BIN_DIR/notesctl\" \"$HOME/.local/bin/notesctl\" \"$HOME/bin/notesctl\"; do [ -f \"$cli\" ] && [ -x \"$cli\" ] && exec \"$cli\" mcp serve --client claude-code; done; cli=\"$(command -v notesctl)\" && exec \"$cli\" mcp serve --client claude-code; echo \"NotesCTL is not installed. Get it from https://github.com/viticci/notesctl/releases\" >&2; exit 127"
+      ]
     }
   }
 }

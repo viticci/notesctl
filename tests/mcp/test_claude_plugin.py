@@ -176,7 +176,26 @@ def test_native_plugin_has_matching_version_and_portable_mcp_contract():
     assert manifest["version"] == VERSION
     assert not any(name in manifest for name in ("types", "mod", "hooks"))
     assert (plugin / "skills/notes/SKILL.md").is_file()
-    config = json.loads((plugin / ".mcp.json").read_text())
-    assert config["mcpServers"]["notesctl"] == {
-        "command": "${HOME}/.local/bin/notesctl", "args": ["mcp", "serve", "--client", "claude-code"]
-    }
+
+
+@pytest.mark.parametrize("manifest", ["plugins/claude-code/.mcp.json", "plugins/notesctl/mcp.json"])
+def test_the_plugins_find_the_command_wherever_it_is_installed(tmp_path, manifest):
+    server = json.loads((Path(__file__).parents[2] / manifest).read_text())["mcpServers"]["notesctl"]
+    home, on_path = tmp_path / "home", tmp_path / "elsewhere"
+    env = {"HOME": str(home), "PATH": f"{on_path}:/usr/bin:/bin"}
+
+    def start() -> subprocess.CompletedProcess[str]:
+        return subprocess.run([server["command"], *server["args"]], env=env, capture_output=True, text=True)
+
+    nothing = start()
+    assert nothing.returncode == 127 and "NotesCTL is not installed" in nothing.stderr
+
+    client = " --client claude-code" if "claude" in manifest else ""
+    env["NOTESCTL_BIN_DIR"] = str(tmp_path / "chosen")
+    # Each folder wins over the ones added before it.
+    for folder in (on_path, home / "bin", home / ".local/bin", tmp_path / "chosen"):
+        folder.mkdir(parents=True)
+        command = folder / "notesctl"
+        command.write_text('#!/bin/sh\necho "$0 $*"\n')
+        command.chmod(0o755)
+        assert start().stdout == f"{command} mcp serve{client}\n"

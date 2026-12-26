@@ -14,13 +14,13 @@ permissions.
 
 | Piece | What it is | Permissions |
 | --- | --- | --- |
-| `notesctl` | The command-line tool, written in Python, in `~/.local/bin` and `~/.local/share/notesctl` | None |
+| `notesctl` | The command-line tool, written in Python. The command is in `~/.local/bin`; its library, helpers, and Python are in [the private folder](install.md#what-gets-installed) | None |
 | NotesCTL Capability Host | A signed app in `~/Applications` that runs protected commands for every local program | Full Disk Access, Automation for Notes, Speech Recognition |
 | `notesctl-bridge` | A Swift helper that sends AppleScript to Notes.app for public writes | Used through the host |
 | `notesctl-private` | An Objective-C helper that uses Apple's private NotesShared framework for deep writes | Used through the host |
 | NotesCTL Link Service | A signed app that opens `notesctl://` paragraph links and runs the link resolver | None |
 | NotesCTL Resilient Links | The setup app for self-healing paragraph links | None |
-| `notesctl-permissions` | The native setup window for Permissions, AI Apps, and Done | None |
+| NotesCTL Setup | The native setup window for Permissions, AI Apps, and Done, built from `notesctl-permissions.swift` | None |
 | MCP server | `notesctl mcp serve`, which AI apps start to call NotesCTL's tools | None |
 
 The other helpers are `notesctl-transcribe` (offline transcription),

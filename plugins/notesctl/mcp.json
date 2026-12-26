@@ -6,7 +6,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "exec \"$HOME/.local/bin/notesctl\" mcp serve"
+        "for cli in \"$NOTESCTL_BIN_DIR/notesctl\" \"$HOME/.local/bin/notesctl\" \"$HOME/bin/notesctl\"; do [ -f \"$cli\" ] && [ -x \"$cli\" ] && exec \"$cli\" mcp serve; done; cli=\"$(command -v notesctl)\" && exec \"$cli\" mcp serve; echo \"NotesCTL is not installed. Get it from https://github.com/viticci/notesctl/releases\" >&2; exit 127"
       ],
       "env": {
         "NOTESCTL_PLUGIN": "1",

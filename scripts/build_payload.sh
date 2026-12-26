@@ -14,7 +14,7 @@
 #   install.sh, uninstall.sh, distribution.json, bin/ (source launchers),
 #   notesctl/ (the package), notesctl-*-launchagent.plist (templates),
 #   prebuilt/runtime   the signed CLI runtime (managed Python only)
-#   prebuilt/bin       signed helpers and the build report for ~/.local/bin
+#   prebuilt/bin       signed helpers and the build report for the private folder
 #   prebuilt/apps      the signed Capability Host, Link Service, Resilient Links
 #
 # A payload whose apps may be installed by any account (--portable, or a build

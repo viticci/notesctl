@@ -2,7 +2,8 @@
 
 This is the command reference for NotesCTL, a command-line tool that reads and
 writes Apple Notes on macOS. Examples use `notesctl`. The installed aliases
-`notectl`, `notes`, `applenotes`, and `nctl` run the same CLI.
+`notes` and `nctl` run the same CLI. A Mac upgraded from a version before 1.2.0
+also keeps `notectl` and `applenotes`.
 
 `notesctl help` lists the commands. `notesctl help <command>` (or
 `notesctl <command> --help`) shows one command's flags, a few notes, and

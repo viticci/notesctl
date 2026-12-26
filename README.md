@@ -92,7 +92,7 @@ echo '{"mode":"create","title":"Review","blocks":[
 
 ![A search by tag, then one note exported as Markdown with its table and checklist](assets/readme/terminal-commands.jpg)
 
-Every read command has `--json`, and every note has a numeric `id`, specific to this Mac, and a Notes UUID. `notectl`, `notes`, `applenotes`, and `nctl` work as aliases. [Everyday commands](docs/everyday.md) walks through reading, searching, exporting, and writing; the [command reference](docs/commands.md) has every flag.
+Every read command has `--json`, and every note has a numeric `id`, specific to this Mac, and a Notes UUID. `notes` and `nctl` are short names for the same command. [Everyday commands](docs/everyday.md) walks through reading, searching, exporting, and writing; the [command reference](docs/commands.md) has every flag.
 
 ## Use it in Claude and other AI apps
 
@@ -133,7 +133,7 @@ Read [SKILL.md](SKILL.md). Prefer the dedicated `notesctl_*` MCP tools when they
 Run `notesctl onboard` and choose 'Uninstall NotesCTL…' from the setup app's menu, or run the uninstaller from Terminal:
 
 ```bash
-~/.local/share/notesctl/uninstall.sh
+~/"Library/Application Support/NotesCTL/Client/uninstall.sh"
 ```
 
 It disconnects your AI apps, removes the ChatGPT plugin, stops the Capability Host, and removes the apps, the `notesctl` command, its background services, and your preferences. It keeps your saved Markdown templates, paragraph links, and saved searches, doesn't touch your notes, and doesn't revoke macOS permissions.

@@ -38,7 +38,9 @@ CAPABILITY_HOST_APP="$APP_DIR/NotesCTL Capability Host.app"
 LEGACY_HOST_APP="$APP_DIR/NotesCTL URL Handler.app"
 LINK_SERVICE_APP="$APP_DIR/NotesCTL Link Service.app"
 LINK_SETUP_APP="$APP_DIR/NotesCTL Resilient Links.app"
-LAUNCH_AGENT_DIR="${NOTESCTL_LAUNCH_AGENT_DIR:-$PREFIX/Library/LaunchAgents}"
+RECORDED_AGENT=$(recorded_path paths.NOTESCTL_READ_BROKER_LAUNCH_AGENT "$LIB_DIR")
+RECORDED_AGENT_DIR=${RECORDED_AGENT%/*}
+LAUNCH_AGENT_DIR="${NOTESCTL_LAUNCH_AGENT_DIR:-${RECORDED_AGENT_DIR:-$PREFIX/Library/LaunchAgents}}"
 # Only earlier versions installed this job.
 URL_HANDLER_AGENT_LABEL="net.macstories.notesctl.url-handler-registration"
 URL_HANDLER_AGENT="$LAUNCH_AGENT_DIR/$URL_HANDLER_AGENT_LABEL.plist"
@@ -66,6 +68,29 @@ PATH_MARKER='# Added by NotesCTL (install.sh --add-to-path)'
 is_our_launcher() {
   [ -f "$BIN_DIR/notesctl" ] && grep -q NOTESCTL_LIB_DIR "$BIN_DIR/notesctl" 2>/dev/null
 }
+
+# Check every folder first. Stopping halfway would leave a command without its app.
+# must_be_writable FOLDER FILE...: only when one of our files is in it.
+must_be_writable() {
+  checked_folder=$1
+  shift
+  for checked_file in "$@"
+  do
+    if { [ -e "$checked_file" ] || [ -L "$checked_file" ]; } && [ ! -w "$checked_folder" ]; then
+      printf 'Nothing was removed, because NotesCTL has files in %s and that folder is read-only for you. Check its permissions, then uninstall again.\n' "$checked_folder" >&2
+      exit 1
+    fi
+  done
+}
+! is_our_launcher || must_be_writable "$BIN_DIR" "$BIN_DIR/notesctl"
+must_be_writable "$BIN_DIR" "$BIN_DIR/.notesctl-lib-dir"
+for checked_library in "$LIB_DIR" "$OLD_LIB_DIR"
+do
+  must_be_writable "$checked_library" "$checked_library/notesctl" "$checked_library/uninstall.sh"
+done
+must_be_writable "$APP_DIR" "$CAPABILITY_HOST_APP" "$LEGACY_HOST_APP" "$LINK_SERVICE_APP" "$LINK_SETUP_APP"
+must_be_writable "$LAUNCH_AGENT_DIR" "$READ_BROKER_AGENT" "$RESOLVER_AGENT" "$EDITOR_AGENT" "$URL_HANDLER_AGENT" "$MCP_HTTP_AGENT"
+must_be_writable "$PREFIX/Library/Application Support/NotesCTL" "$PREFERENCES_FILE" "$EDITOR_TOKEN" "$READ_BROKER_SOCKET"
 
 # A Python for the steps below: NotesCTL's own, or whatever the Mac has.
 find_python() {

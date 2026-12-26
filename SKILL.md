@@ -11,7 +11,7 @@ NotesCTL reads and writes Apple Notes on this Mac. It has three parts:
 - The NotesCTL Capability Host, a signed app at `~/Applications/NotesCTL Capability Host.app`. It holds the macOS permissions (Full Disk Access, Notes Automation, Speech Recognition), so terminals and AI apps need none. Protected commands run through it on their own.
 - A local MCP server with 36 `notesctl_*` tools. MCP (Model Context Protocol) is the standard AI apps use to call local tools.
 
-Write `notesctl` in instructions. The aliases `notectl`, `notes`, `applenotes`, and `nctl` run the same tool for people at a terminal.
+Write `notesctl` in instructions. The short names `notes` and `nctl` run the same tool for people at a terminal.
 
 `notesctl help` lists every command, and `notesctl help <command>` shows one command's flags, notes, and examples. Read it before you use a command for the first time. This file covers what help does not: which tool to pick, which ID to pass, how to write safely, and what to do when a write fails.
 

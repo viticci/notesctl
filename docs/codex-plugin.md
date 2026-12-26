@@ -130,7 +130,7 @@ The build also updates `NOTESCTL_PLUGIN_BUILD` in `plugins/notesctl/mcp.json`. T
 
 ### What the plugin adds to the MCP server
 
-The plugin starts the ordinary MCP server, `~/.local/bin/notesctl mcp serve`, with the environment variable `NOTESCTL_PLUGIN=1`. Only then does the server add:
+The plugin starts the ordinary MCP server, `notesctl mcp serve`, with the first `notesctl` it finds in `~/.local/bin`, `~/bin`, or your `PATH` (`NOTESCTL_BIN_DIR` names another folder). It sets the environment variable `NOTESCTL_PLUGIN=1`, and only then does the server add:
 
 - **The workspace**, an MCP Apps resource named `ui://notesctl/workspace-<build>.html`. The name changes with every build, so ChatGPT never pairs a cached copy with a newer server.
 - **Eleven plugin tools.** Only `open_workspace` is offered to the model. The rest are marked `visibility: ["app"]`: the workspace and ChatGPT's own interface call them.

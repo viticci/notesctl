@@ -451,7 +451,7 @@ def test_plugin_package_matches_the_release_and_launches_without_absolute_paths(
 
     server = json.loads((PLUGIN_DIR / "mcp.json").read_text())["mcpServers"]["notesctl"]
     # The Agent Plugins loader rejects absolute stdio command paths.
-    assert server["command"] == "sh" and server["args"] == ["-c", 'exec "$HOME/.local/bin/notesctl" mcp serve']
+    assert server["command"] == "sh" and server["args"][0] == "-c" and "--client" not in server["args"][1]
     assert server["env"]["NOTESCTL_PLUGIN"] == "1"
 
     marketplace = json.loads((REPO / ".agents" / "plugins" / "marketplace.json").read_text())

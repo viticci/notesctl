@@ -7,6 +7,8 @@ or prefer to compile what you run.
 Both routes install the same things, all in your home folder:
 
 - the `notesctl` command, in `~/.local/bin`;
+- its library, helpers, and private Python, in
+  `~/Library/Application Support/NotesCTL/Client`;
 - **NotesCTL Capability Host**, the signed app that holds NotesCTL's macOS
   permissions, in `~/Applications`;
 - a background service that starts the Capability Host when you log in. macOS
@@ -105,7 +107,7 @@ build can't reproduce the same signature, and you grant the permissions again.
 
 The installer picks an identity in this order: `NOTESCTL_CODESIGN_IDENTITY`
 if you set it, then the identity it remembered from the last build (in
-`~/.local/bin/.notesctl-url-handler-signing-identity`), then the local
+`~/Library/Application Support/NotesCTL/Client/.notesctl-url-handler-signing-identity`), then the local
 certificate.
 
 ```bash
@@ -145,23 +147,26 @@ other folders:
 | --- | --- |
 | `PREFIX` | Your home folder |
 | `NOTESCTL_BIN_DIR` | `$PREFIX/.local/bin` |
-| `NOTESCTL_LIB_DIR` | `$PREFIX/.local/share/notesctl` |
+| `NOTESCTL_LIB_DIR` | `$PREFIX/Library/Application Support/NotesCTL/Client` |
 | `NOTESCTL_APP_DIR` | `$PREFIX/Applications` |
 | `NOTESCTL_LAUNCH_AGENT_DIR` | `$PREFIX/Library/LaunchAgents` |
 
-Run the uninstaller with the same values. A build for another `PREFIX` records
+An upgrade without these variables finds the last install and keeps its folders.
+If you set `PREFIX` or `NOTESCTL_LAUNCH_AGENT_DIR` and that `notesctl` isn't on
+your `PATH`, set the same values again. The installed uninstaller knows its own
+folders; run `./uninstall.sh` from a checkout with the same values. A build for another `PREFIX` records
 that prefix's paths inside its signed apps, so it works only there. macOS loads
 your LaunchAgents at login from `~/Library/LaunchAgents`, so a different
 `PREFIX` is mainly useful for testing. Install and uninstall stop or restart a
 background service only when it was loaded from that prefix's own LaunchAgent
 file, so a test install never touches your real services. The Claude Code and ChatGPT plugins
-expect the command at `~/.local/bin/notesctl`.
+look for the command in `~/.local/bin`, then `~/bin`, then `PATH`.
 
 ### Python
 
 The installer brings its own Python. Homebrew, Python.org, and your shell's
 `python3` don't matter, and NotesCTL never changes them. The command uses a
-private copy in `~/.local/share/notesctl/runtime`, and each signed app carries
+private copy in `~/Library/Application Support/NotesCTL/Client/runtime`, and each signed app carries
 its own. They update only when you install a new NotesCTL.
 
 `NOTESCTL_CAPABILITY_PYTHON` makes a source build use a Python 3.13 or newer
@@ -325,21 +330,22 @@ From Full Disk Access to Choose Folders:
 
 | Path | What it is |
 | --- | --- |
-| `~/.local/bin/notesctl` | The command. `notectl`, `notes`, `applenotes`, and `nctl` are aliases. If a command with one of those names already exists, the installer saves it, and the uninstaller puts it back. |
-| `~/.local/bin/notesctl-*` | Helpers, including `notesctl-bridge` (public writes), `notesctl-private` (deep writes), `notesctl-transcribe`, the drawing helpers, and `notesctl-permissions` (the setup window). |
-| `~/.local/share/notesctl` | The Python package, the private Python, and `uninstall.sh`. |
+| `~/.local/bin/notesctl` | The command. `notes` and `nctl` are short names for it. If one of those names already belongs to something else, the installer leaves it alone and says so. |
+| `~/Library/Application Support/NotesCTL/Client` | NotesCTL's own files: the Python package, the private Python, the helpers (`notesctl-bridge` for public writes, `notesctl-private` for deep writes, `notesctl-transcribe`, and the drawing helpers), **NotesCTL Setup** (the setup window), **NotesCTL Editor** (the template editor's service), and `uninstall.sh`. |
 | `~/Applications/NotesCTL Capability Host.app` | Holds the permissions and runs protected commands. |
 | `~/Applications/NotesCTL Link Service.app` | Opens `notesctl://` paragraph links. It has no permissions. |
 | `~/Applications/NotesCTL Resilient Links.app` | Setup for [self-healing paragraph links](paragraph-links.md). |
 | `~/Library/LaunchAgents/net.macstories.notesctl.*.plist` | `read-broker` runs the Capability Host. `resolver` and `editor` stay off until you turn on resilient links or the [template editor's tailnet service](markdown-templates.md#tailnet-service). |
 
 Settings, saved templates, the paragraph-link registry, and the host's socket
-live in `~/Library/Application Support/NotesCTL`. `notesctl config` manages
+live next to that folder, in `~/Library/Application Support/NotesCTL`. `notesctl config` manages
 the settings; see [Commands → Preferences](commands.md#preferences).
 
 The installer verifies every signature before it replaces anything. Then it
-stops the running services and swaps the new files in. If a step fails, it
-restores the previous files, services, and settings. If an earlier install
+stops the running services and swaps the new files in. If a step fails, or you
+press Control-C, it restores the previous files, services, and settings and
+says so. If `~/.local/bin/notesctl` is some other program, the installer stops
+before it changes anything. If an earlier install
 left files ending in `.notesctl-transaction-backup`, the next install lists
 them and stops until you delete or restore them.
 
@@ -409,6 +415,48 @@ showing the switch as on without applying it to the updated host. Turn
 `notesctl permissions restart-host`. See
 [Permissions](permissions.md#if-full-disk-access-reads-as-denied).
 
+### Upgrading from a version before 1.2.0
+
+Earlier versions kept their helpers next to your commands in `~/.local/bin`,
+and their library in `~/.local/share/notesctl`. The upgrade moves both into
+`~/Library/Application Support/NotesCTL/Client`. You don't have to do anything:
+
+- `~/.local/bin/notesctl` and the short names keep working, `notectl` and
+  `applenotes` included, so scripts and AI apps need no changes. A folder you
+  chose for the command stays the one you chose.
+- The permissions, settings, templates, and connected apps stay as they are.
+- macOS may ask once more, for each folder, whether `python3.13` can open files
+  on your Desktop, in Documents, or in Downloads. See
+  [Permissions](permissions.md#attaching-files-by-path).
+- An AI app that was open during the upgrade may need a restart before its
+  NotesCTL tools work again.
+- The uninstaller moved too. `~/.local/share/notesctl` goes away unless you put
+  files of your own there; the installer says what it left.
+
+### Going back to an earlier version
+
+1. If you build from source, copy the record of how your build is signed to
+   where the earlier version looks for it. Without it, the build can be signed
+   by another identity, and macOS asks for the permissions again.
+
+   ```bash
+   cp ~/"Library/Application Support/NotesCTL/Client/.notesctl-url-handler-signing-identity" ~/.local/bin/
+   ```
+
+2. Run the earlier version's installer, or its `./install.sh`. It puts its files
+   back in `~/.local/bin` and `~/.local/share/notesctl`.
+3. If the folder in step 4 has an `alias-backups` folder, move that folder to
+   `~/.local/share/notesctl`. It holds commands that an earlier NotesCTL set
+   aside, and the uninstaller puts them back from there.
+4. Remove the folder that only 1.2.0 and later use:
+
+   ```bash
+   rm -r ~/"Library/Application Support/NotesCTL/Client"
+   ```
+
+Your settings, permissions, and AI app connections stay. You can upgrade again
+at any time.
+
 AI apps store the full path of the `notesctl` command. If `notesctl mcp status`
 reports a stale path, run `notesctl mcp doctor --fix`.
 
@@ -418,8 +466,10 @@ Run `notesctl onboard` and choose **Uninstall NotesCTL…** from the setup app
 menu, or run:
 
 ```bash
-~/.local/share/notesctl/uninstall.sh
+~/"Library/Application Support/NotesCTL/Client/uninstall.sh"
 ```
+
+Before 1.2.0 the uninstaller was `~/.local/share/notesctl/uninstall.sh`.
 
 The uninstaller:
 
@@ -436,7 +486,7 @@ The uninstaller:
    LaunchAgents, your preferences, the template editor token, the Tailscale
    endpoint's settings and token, the resilient-link settings, and the ChatGPT
    workspace's settings and its log of recent changes. It restores any command
-   that an alias replaced.
+   that an earlier version set aside for a short name.
 5. Removes the line that `--add-to-path` added to your shell profile, if
    nothing else is left in `~/.local/bin`. If other commands are still there,
    the line stays so that Terminal keeps finding them, and the uninstaller says

@@ -7,6 +7,7 @@ launchd.
 
 from __future__ import annotations
 
+import json
 import plistlib
 import shutil
 import signal
@@ -55,21 +56,31 @@ def _install(installer: Path, env: dict[str, str]) -> subprocess.CompletedProces
     )
 
 
-def _old_install(home: Path, bin_dir: Path | None = None, lib_dir: Path | None = None) -> Path:
+def _old_install(
+    home: Path, bin_dir: Path | None = None, lib_dir: Path | None = None, *,
+    prefix: Path | None = None, app_dir: Path | None = None,
+) -> Path:
     """The files 1.1.2 leaves, in its folders or the ones someone chose."""
-    bin_dir = bin_dir or home / ".local/bin"
-    lib_dir = lib_dir or home / OLD_LIBRARY
+    prefix = prefix or home
+    bin_dir = bin_dir or prefix / ".local/bin"
+    lib_dir = lib_dir or prefix / OLD_LIBRARY
+    app_dir = app_dir or prefix / "Applications"
+    agents = prefix / "Library/LaunchAgents"
     _write(lib_dir, ("notesctl/cli.py", "runtime/bin/python3", "uninstall.sh"), "old\n")
     _write(bin_dir, (*PRIVATE_HELPERS, *PRIVATE_RECORDS, "notesctl-editor", "notesctl-permissions"), "old\n")
     _executable(bin_dir / "notesctl", f"#!/bin/sh\n{OUR_LAUNCHER}echo old\n")
     (bin_dir / ".notesctl-lib-dir").write_text(f"{lib_dir}\n", encoding="utf-8")
+    (bin_dir / ".notesctl-runtime-paths.json").write_text(json.dumps({"version": 3, "paths": {
+        "NOTESCTL_CAPABILITY_HOST_APP": str(app_dir / "NotesCTL Capability Host.app"),
+        "NOTESCTL_PREFERENCES": str(prefix / SUPPORT / "preferences.json"),
+        "NOTESCTL_READ_BROKER_LAUNCH_AGENT": str(agents / "net.macstories.notesctl.read-broker.plist"),
+    }}), encoding="utf-8")
     for name in ("notes", "nctl", "notectl", "applenotes"):
         (bin_dir / name).symlink_to("notesctl")
-    _write(home / "Applications", ("NotesCTL Link Service.app/generation",), "old\n")
-    agents = home / "Library/LaunchAgents"
+    _write(app_dir, ("NotesCTL Capability Host.app/generation",), "old\n")
     _write(agents, JOBS, "old\n")
     (agents / JOBS[0]).write_bytes(plistlib.dumps({"ProgramArguments": [str(bin_dir / "notesctl-editor"), "--port", "9393"]}))
-    _write(home / SUPPORT, ("preferences.json", "editor-token", "templates/mine.json"), "mine\n")
+    _write(prefix / SUPPORT, ("preferences.json", "editor-token", "templates/mine.json"), "mine\n")
     return bin_dir
 
 
@@ -136,8 +147,8 @@ def test_an_upgrade_moves_the_private_files_and_keeps_every_command_and_setting(
 
 def test_an_upgrade_keeps_the_folders_someone_chose(account, installer):
     home, env = account
-    bin_dir, lib_dir = home / "bin", home / "tools/notesctl-files"
-    _old_install(home, bin_dir, lib_dir)
+    bin_dir, lib_dir, app_dir = home / "bin", home / "tools/notesctl-files", home / "tools/Apps"
+    _old_install(home, bin_dir, lib_dir, app_dir=app_dir)
 
     # The second upgrade reads the folders from the new record, not the old marker.
     for _ in range(2):
@@ -145,11 +156,68 @@ def test_an_upgrade_keeps_the_folders_someone_chose(account, installer):
         assert result.returncode == 0, result.stderr
         _assert_new_layout(home, bin_dir, lib_dir, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
         assert not (home / ".local").exists() and not (home / PRIVATE_FOLDER).exists()
+        assert (app_dir / "NotesCTL Capability Host.app/Contents").is_dir()
+        assert not (home / "Applications").exists()
 
     removed = subprocess.run(["/bin/sh", str(lib_dir / "uninstall.sh")], capture_output=True, text=True, env=env)
 
     assert removed.returncode == 0, removed.stderr
-    assert _names(bin_dir) == [] and not lib_dir.exists()
+    assert _names(bin_dir) == [] and not lib_dir.exists() and _names(app_dir) == []
+
+
+@pytest.mark.parametrize("found_through", ["link", "path"])
+def test_an_installer_app_does_not_add_a_second_copy_beside_one_with_its_own_prefix(account, installer, found_through):
+    home, env = account
+    prefix = home / "tools"
+    bin_dir = _old_install(home, prefix=prefix, app_dir=home / "tools/Apps")
+    if found_through == "link":
+        (home / ".local/bin").mkdir(parents=True)
+        (home / ".local/bin/notesctl").symlink_to(bin_dir / "notesctl")
+    else:
+        env["PATH"] += f":{bin_dir}"
+    before = _tree(home)
+
+    result = _install(installer, env)
+
+    assert result.returncode == 1
+    assert f"@@notesctl error prefix_not_home NotesCTL is already installed in {prefix}" in result.stdout
+    assert _tree(home) == before
+
+
+def test_a_record_from_another_account_is_not_followed(account, installer, tmp_path):
+    """Migration Assistant can give the same files a new home folder."""
+    home, env = account
+    _old_install(home)
+    record = home / ".local/bin/.notesctl-runtime-paths.json"
+    record.write_text(record.read_text().replace(str(home), str(tmp_path / "old-home")))
+    (home / "Library/LaunchAgents" / JOBS[0]).write_bytes(
+        plistlib.dumps({"ProgramArguments": [str(tmp_path / "old-home/.local/bin/notesctl-editor")]})
+    )
+
+    result = _install(installer, env)
+
+    assert result.returncode == 0, result.stderr
+    _assert_new_layout(home, home / ".local/bin", home / PRIVATE_FOLDER, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
+    assert not (tmp_path / "old-home").exists()
+
+
+@pytest.mark.parametrize("folder", [".local/bin", "Applications", "Library/LaunchAgents", PRIVATE_FOLDER])
+def test_uninstall_checks_every_folder_before_it_removes_anything(account, installer, folder):
+    home, env = account
+    assert _install(installer, env).returncode == 0
+    before = _tree(home)
+    (home / folder).chmod(0o555)
+
+    try:
+        result = subprocess.run(
+            ["/bin/sh", str(home / PRIVATE_FOLDER / "uninstall.sh")], capture_output=True, text=True, env=env
+        )
+    finally:
+        (home / folder).chmod(0o755)
+
+    assert result.returncode == 1
+    assert "Nothing was removed" in result.stderr.splitlines()[-1] and str(home / folder) in result.stderr
+    assert _tree(home) == before
 
 
 @pytest.mark.parametrize("shape", ["command", "folder", "same-folder"])

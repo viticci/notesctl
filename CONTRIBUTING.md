@@ -144,9 +144,9 @@ notesctl --version
 notesctl doctor --verbose --json
 notesctl capabilities --json
 notesctl url-handler --json
-~/.local/share/notesctl/runtime/bin/python3 scripts/installed_smoke.py --json
+~/"Library/Application Support/NotesCTL/Client/runtime/bin/python3" scripts/installed_smoke.py --json
 notesctl mcp probe --json
-~/.local/share/notesctl/runtime/bin/python3 scripts/mcp_smoke.py --json
+~/"Library/Application Support/NotesCTL/Client/runtime/bin/python3" scripts/mcp_smoke.py --json
 ```
 
 Both smoke scripts need Python 3.13 or newer, so run them with NotesCTL's
@@ -225,9 +225,10 @@ both with Gatekeeper, and writes `NotesCTL-arm64.dmg.sha256`. Attach both files
 to the GitHub release.
 
 The disk-image app only verifies its bundle and opens the installer in
-Terminal. `notesctl-permissions` owns the native permission and AI-app setup.
+Terminal. NotesCTL Setup (`notesctl-permissions.swift`) owns the native
+permission and AI-app setup.
 Exercise its screens without touching the live installation with
-`sh tests/installer/run-fake-setup.sh /path/to/notesctl-permissions`.
+`sh tests/installer/run-fake-setup.sh "/path/to/NotesCTL Setup"`.
 `tests/test_installer_bootstrap.py` covers the Terminal prompts, failure path,
 and signing migration with an isolated payload.
 

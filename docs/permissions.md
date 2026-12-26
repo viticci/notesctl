@@ -61,6 +61,26 @@ All three belong to NotesCTL Capability Host. The only exception is direct
 mode (see [Routing](#routing)), where the process running `notesctl` needs
 them itself.
 
+### Attaching files by path
+
+An AI app can attach a file by naming its path on your Mac. NotesCTL opens
+that file in its own process, not in the Capability Host. When the app reaches
+NotesCTL through [its background service](mcp.md), or lets it run on its own,
+macOS asks whether **python3.13**, NotesCTL's private Python, can access files
+in your Desktop, Documents, or Downloads folder: once for each folder, the
+first time you attach something.
+
+macOS remembers the answer for that Python's place on disk. NotesCTL 1.2.0
+moved it, so after upgrading from an earlier version macOS may ask once more
+for each folder. Click **Allow**.
+
+While the question is on screen, NotesCTL waits up to 15 seconds. Then the
+request fails with a message that says macOS is asking, and no note is created
+or changed, even if you click **Allow** later. Answer, then try again. You can
+change an answer in System Settings → Privacy & Security → Files & Folders.
+
+### What not to add
+
 Don't add Terminal, Python, Claude, Codex, Grok Build, Antigravity, Hermes, or
 any other agent app to Full Disk Access. They don't need it: the Capability Host accepts
 requests from any process running as your macOS user, and changing your agent

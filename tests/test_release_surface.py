@@ -514,7 +514,7 @@ def test_entry_point_documentation_names_every_installed_cli_alias():
     documents = [ROOT / name for name in ("README.md", "SKILL.md", "docs/install.md", "docs/commands.md")]
     for document in documents:
         text = document.read_text(encoding="utf-8")
-        assert {"notectl", "notes", "applenotes", "nctl"} <= set(
+        assert set(CLI_ALIASES) <= set(
             re.findall(r"`([a-z]+)`", text)
         ), document
 

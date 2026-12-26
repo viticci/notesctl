@@ -1641,7 +1641,8 @@ clang -target "$COMMON_MACOS_TARGET" -fobjc-arc -O \
   and `-framework NotesShared` fails with `not an allowed client`. The helper
   loads it at runtime and resolves every `IC*` class with
   `NSClassFromString`.
-- The direct-mode copy lives at `~/.local/bin/notesctl-private` (override with
+- The direct-mode copy lives at
+  `~/Library/Application Support/NotesCTL/Client/notesctl-private` (override with
   `NOTESCTL_PRIVATE_PATH`). The Capability Host carries its own copy under
   `Contents/Resources/CapabilityRuntime/bin`, and hosted runs use only that
   path. The host verifies its bundle before each launch, and the helper

@@ -4,6 +4,23 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 
 ## 1.2.0
 
+`~/.local/bin` now holds only commands: `notesctl` and its short names `notes` and `nctl`. NotesCTL's own files (its helpers, library, and private Python) moved out of `~/.local/bin` and `~/.local/share/notesctl` into `~/Library/Application Support/NotesCTL/Client`. Thanks to @alessionossa for asking for this (#3).
+
+You don't have to do anything when you upgrade:
+
+- The command stays where it is, so scripts and AI apps keep working. The older short names `notectl` and `applenotes` stay on a Mac that has them; a new install doesn't add them. A folder you chose for the command stays too.
+- Your permissions, settings, templates, and connected apps stay as they are. macOS may ask once more whether `python3.13` can open files on your Desktop, in Documents, or in Downloads, the first time an AI app attaches a file from there by its path. [Permissions](docs/permissions.md#attaching-files-by-path) says when.
+- Restart an AI app that was open during the upgrade if its NotesCTL tools stop working.
+- The uninstaller is now `~/Library/Application Support/NotesCTL/Client/uninstall.sh`. [Install NotesCTL](docs/install.md#going-back-to-an-earlier-version) also says how to go back to an earlier version.
+
+### Also
+
+- An installer you stop with Control-C, or that something else stops, says so, reports a failure, and leaves the earlier NotesCTL as it was. It could report success.
+- The installer stops before it changes anything when `~/.local/bin/notesctl` is some other program. It replaced it. It also leaves a `notes` or `nctl` that belongs to something else; it moved it aside.
+- Attaching a file by its path fails after 15 seconds with a clear message when macOS is waiting for you to allow the folder, and changes no note. It waited forever.
+- The template editor's background service and the setup window are called **NotesCTL Editor** and **NotesCTL Setup** where macOS shows their names.
+- The uninstaller checks that it can write to every folder before it removes anything. It could remove the apps and then stop.
+- The Claude Code and ChatGPT plugins look for `notesctl` in `~/.local/bin`, then `~/bin`, then your `PATH`.
 - NotesCTL uses the Codex settings folder that `CODEX_HOME` names. It read `~/.codex` while the `codex` command changed the other folder, so uninstalling could remove another copy's connection there.
 - Uninstalling NotesCTL removes its ChatGPT plugin also when the plugin is turned off, or when only its source is still registered in Codex.
 

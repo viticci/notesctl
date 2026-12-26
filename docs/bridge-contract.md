@@ -319,8 +319,9 @@ swiftc -target "$COMMON_MACOS_TARGET" -O \
   -framework Foundation -o notesctl-bridge notesctl-bridge.swift
 ```
 
-The direct-mode copy is installed at `~/.local/bin/notesctl-bridge` (override
-with `NOTESCTL_BRIDGE_PATH`). The Capability Host carries its own copy at
+The direct-mode copy is installed at
+`~/Library/Application Support/NotesCTL/Client/notesctl-bridge` (override with
+`NOTESCTL_BRIDGE_PATH`). The Capability Host carries its own copy at
 `Contents/Resources/CapabilityRuntime/bin/notesctl-bridge`, and hosted runs
 accept only that path. The host verifies its bundle before each launch; see
 [sealed native-child execution](architecture.md#sealed-native-child-execution).

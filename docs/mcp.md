@@ -104,7 +104,7 @@ To disconnect, remove NotesCTL on the same page. `notesctl mcp uninstall` and `n
 
 - **Updates.** Updating NotesCTL refreshes the plugin if it is enabled. A disabled plugin stays disabled until you run `notesctl mcp install claude-code` again. If the refresh fails, the installer prints a retry command, and NotesCTL itself still works.
 - **Profiles.** NotesCTL follows `CLAUDE_CONFIG_DIR` when it is set, as the `claude` command does, so it reads and changes the same Claude Code profile.
-- **Custom locations.** The plugin runs `~/.local/bin/notesctl`. When NotesCTL is installed somewhere else, `install claude-code` adds a plain MCP server with `claude mcp add` instead.
+- **Custom locations.** The plugin runs the first `notesctl` it finds in `~/.local/bin`, `~/bin`, or your `PATH`. When NotesCTL's command isn't in `~/.local/bin`, `install claude-code` adds a plain MCP server with `claude mcp add` instead.
 - **Removal.** `notesctl mcp uninstall claude-code` removes the plugin and the `notesctl-local` marketplace through Claude Code's plugin manager and leaves your other plugins alone. It removes them only when the marketplace is this installation's, so a copy of NotesCTL in another location leaves them in place. Without the `claude` command it can remove nothing, so it fails and prints the command to run.
 
 ### The ChatGPT plugin
@@ -124,7 +124,7 @@ A plugin marketplace is a folder that lists plugins Codex can install. The Capab
 
 `uninstall codex-plugin` removes the plugin and the marketplace. `notesctl mcp status --json` reports the plugin under `codexPlugin`.
 
-The plugin starts the same server, `~/.local/bin/notesctl mcp serve`, and adds the workspace and the tools that serve it. The workspace changes notes only through an allowlist of the `notesctl_*` preview and write tools below, attaches uploaded bytes but never a `mac_path`, and runs each operation at most once, so a retried click can't write twice. Files it saves in Downloads never replace an existing file. [NotesCTL in ChatGPT → For maintainers](codex-plugin.md#for-maintainers) lists the plugin's own tools and resources.
+The plugin starts the same server, `notesctl mcp serve`, and adds the workspace and the tools that serve it. The workspace changes notes only through an allowlist of the `notesctl_*` preview and write tools below, attaches uploaded bytes but never a `mac_path`, and runs each operation at most once, so a retried click can't write twice. Files it saves in Downloads never replace an existing file. [NotesCTL in ChatGPT → For maintainers](codex-plugin.md#for-maintainers) lists the plugin's own tools and resources.
 
 In ChatGPT, the `notesctl_*` tools work as in any other app, and their results still show in the [notes widget](#mcp-apps-widget).
 
