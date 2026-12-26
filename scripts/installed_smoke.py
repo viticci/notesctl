@@ -117,7 +117,7 @@ def _process(
     timeout: float = 120.0,
     environment: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    proc = subprocess.run(
+    return subprocess.run(
         command,
         capture_output=True,
         text=True,
@@ -125,7 +125,6 @@ def _process(
         check=False,
         env=environment,
     )
-    return proc
 
 
 def _run(

@@ -838,7 +838,7 @@ def install_clients(
     open_url: OpenUrl | None = None,
 ) -> dict[str, Any]:
     if not client_ids:
-        payload = {
+        return {
             "status": "ok",
             "action": "install",
             "dryRun": dry_run,
@@ -848,7 +848,6 @@ def install_clients(
                 "notesctl mcp config --for generic."
             ),
         }
-        return payload
     names = [tailscale.CLIENT_NAME if item == TAILSCALE_CLIENT else str(plan_entry(item)["name"]) for item in client_ids]
     if not dry_run and not yes and not _confirm(
         f"Connect NotesCTL to {', '.join(names)}? [Y/n] ",

@@ -40,7 +40,7 @@ from . import APPS_MIME_TYPE, TASKS_EXTENSION
 from .catalog import TOOLS_BY_NAME
 from .executor import RequestCancelled
 from .jsonrpc import INTERNAL_ERROR, INVALID_PARAMS, JsonRpcError
-from .schema import validate_arguments
+from .schema import object_schema, validate_arguments
 
 UI_PATH = Path(__file__).resolve().parents[1] / "mcp_assets" / "notesctl-workspace.html"
 try:
@@ -227,18 +227,11 @@ def _descriptor(
     return descriptor
 
 
-def _object(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
-    schema: dict[str, Any] = {"type": "object", "properties": properties, "additionalProperties": False}
-    if required:
-        schema["required"] = required
-    return schema
-
-
 DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "open_workspace",
         "Notes",
-        _object(
+        object_schema(
             {
                 "identifier": {"type": "string", "maxLength": 128, "description": "Note UUID to open."},
                 "view": {
@@ -259,7 +252,7 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "search_mentions",
         "Find a note",
-        _object({"query": {"type": "string", "maxLength": 512}}, ["query"]),
+        object_schema({"query": {"type": "string", "maxLength": 512}}, required=["query"]),
         extra={"openai/extensions": {"mentions/search": {}}},
     ),
     {
@@ -273,7 +266,7 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "update_settings",
         "Update NotesCTL Settings",
-        _object({"set": SETTINGS_SCHEMA}, ["set"]),
+        object_schema({"set": SETTINGS_SCHEMA}, required=["set"]),
         read=False,
         idempotent=True,
     ),
@@ -281,13 +274,13 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "save_search",
         "Save a Search",
-        _object(
+        object_schema(
             {
                 "id": {"type": "string", "maxLength": 64, "description": "Existing search to update; omit to add one."},
                 "name": {"type": "string", "minLength": 1, "maxLength": 120},
                 "query": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "NotesCTL Boolean query."},
             },
-            ["name", "query"],
+            required=["name", "query"],
         ),
         read=False,
         idempotent=False,
@@ -295,7 +288,7 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "delete_search",
         "Delete a Saved Search",
-        _object({"id": {"type": "string", "minLength": 1, "maxLength": 64}}, ["id"]),
+        object_schema({"id": {"type": "string", "minLength": 1, "maxLength": 64}}, required=["id"]),
         read=False,
         destructive=True,
         idempotent=True,
@@ -303,13 +296,13 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "workspace_mutate",
         "Apply a Notes change",
-        _object(
+        object_schema(
             {
                 "operationId": {"type": "string", "minLength": 12, "maxLength": 128},
                 "tool": {"type": "string", "enum": sorted(MUTATION_TOOLS)},
                 "arguments": {"type": "object"},
             },
-            ["operationId", "tool", "arguments"],
+            required=["operationId", "tool", "arguments"],
         ),
         read=False,
         destructive=True,
@@ -318,14 +311,14 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "export_notes",
         "Export Notes",
-        _object(
+        object_schema(
             {
                 "identifiers": {"type": "array", "minItems": 1, "maxItems": 500, "items": {"type": "string", "maxLength": 128}},
                 "folderId": {"type": "integer", "minimum": 0},
                 "format": {"type": "string", "enum": ["markdown", "html", "json"]},
                 "template": {"type": "string", "minLength": 1, "maxLength": 64},
             },
-            ["format"],
+            required=["format"],
         ),
         read=False,
         idempotent=False,
@@ -333,7 +326,7 @@ DESCRIPTORS: tuple[dict[str, Any], ...] = (
     _descriptor(
         "save_attachment",
         "Save Attachment to Downloads",
-        _object({"identifier": {"type": "string", "minLength": 1, "maxLength": 128}}, ["identifier"]),
+        object_schema({"identifier": {"type": "string", "minLength": 1, "maxLength": 128}}, required=["identifier"]),
         read=False,
         idempotent=False,
     ),

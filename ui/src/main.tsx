@@ -38,7 +38,7 @@ import { isStructured, type Vocabulary } from "./query";
 import { editable, Reader } from "./reader";
 import { ReviewSheet, type Review } from "./review";
 import { SearchField, type SearchHandle } from "./search";
-import { sameView, Sidebar } from "./sidebar";
+import { Sidebar } from "./sidebar";
 import type { Attachment, Bootstrap, Folder, NoteDetail, NotePage, NoteRow, SavedSearch, SearchCoverage, Settings, TemplateInfo, View } from "./types";
 import { addContentCalls, checkCall, createFolderCall, createNoteCall, editCalls, moveCalls, pinCall, tagCall, trashCalls } from "./writes";
 import mark from "./mark.png";

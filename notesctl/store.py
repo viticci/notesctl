@@ -693,7 +693,7 @@ class NotesStore:
             except (json.JSONDecodeError, ValueError, TypeError, RecursionError):
                 query = row["ZSMARTFOLDERQUERYJSON"]
                 decoded_query = {"match": "all", "filters": [{"raw": query}]}
-        folder = {
+        return {
             "id": row["Z_PK"],
             "identifier": row["ZIDENTIFIER"],
             "name": row["ZTITLE2"] or "Untitled",
@@ -712,7 +712,6 @@ class NotesStore:
             "match": decoded_query["match"],
             "filters": decoded_query["filters"],
         }
-        return folder
 
     def decode_smart_query(
         self, query_json: Any, *, account_id: int | None = None

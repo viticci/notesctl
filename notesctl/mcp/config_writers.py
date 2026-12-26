@@ -228,7 +228,7 @@ def merge_json_server(
     backup = None
     if not dry_run and before != after:
         backup = atomic_write_text(path, after, backup_suffix=backup_suffix)
-    result = {
+    return {
         "path": str(path),
         "rootKey": root_key,
         "backup": str(backup) if backup else None,
@@ -238,7 +238,6 @@ def merge_json_server(
         "diff": unified_diff(before, after, from_path=str(path), to_path=str(path)),
         "server": servers[server_name],
     }
-    return result
 
 
 def remove_json_server(
@@ -470,17 +469,15 @@ def upsert_toml_table(text: str, table: str, body: str) -> str:
     if not body.endswith("\n"):
         body = body + "\n"
     if not text.strip():
-        return body if body.endswith("\n") else body + "\n"
+        return body
     path = _table_path(table)
     kept, insert_at = _drop_table(_split_toml_blocks(text), path)
-    rendered = body if body.endswith("\n") else body + "\n"
+    rendered = body
     if insert_at is None:
         pieces = [block for _name, block in kept]
         if pieces and not pieces[-1].endswith("\n"):
             pieces[-1] += "\n"
         if pieces and not pieces[-1].endswith("\n\n") and pieces[-1].strip():
-            if not pieces[-1].endswith("\n"):
-                pieces[-1] += "\n"
             if not pieces[-1].endswith("\n\n"):
                 pieces.append("\n")
         pieces.append(rendered)

@@ -143,6 +143,15 @@ private func createNote(_ command: Command) throws -> [String: Any] {
     let html = htmlBody(title: title, body: body)
     let bodyLiteral = appleScriptStringLiteral(html)
 
+    let noteId = try makeNote(command, bodyLiteral: bodyLiteral)
+    guard !noteId.isEmpty else {
+        throw BridgeFailure.appleScript("create_note returned empty note id", code: "applescript_error")
+    }
+    return ["status": "created", "noteId": noteId]
+}
+
+/// Makes a note with this body in the requested folder or account and returns its id, empty when Notes gave none.
+private func makeNote(_ command: Command, bodyLiteral: String) throws -> String {
     let script: String
     if let folder = command.folder, !folder.isEmpty {
         let folderLiteral = appleScriptStringLiteral(folder)
@@ -192,11 +201,7 @@ private func createNote(_ command: Command) throws -> [String: Any] {
         """
     }
 
-    let noteId = try runAppleScript(script).trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !noteId.isEmpty else {
-        throw BridgeFailure.appleScript("create_note returned empty note id", code: "applescript_error")
-    }
-    return ["status": "created", "noteId": noteId]
+    return try runAppleScript(script).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 private func createNoteHTML(_ command: Command) throws -> [String: Any] {
@@ -210,56 +215,7 @@ private func createNoteHTML(_ command: Command) throws -> [String: Any] {
     let noteHTML = htmlBodyWithFragment(title: title, htmlFragment: html)
     let bodyLiteral = appleScriptStringLiteral(noteHTML)
 
-    let script: String
-    if let folder = command.folder, !folder.isEmpty {
-        let folderLiteral = appleScriptStringLiteral(folder)
-        if let account = command.account, !account.isEmpty {
-            let accountLiteral = appleScriptStringLiteral(account)
-            script = """
-            tell application "Notes"
-                set targetAccount to first account whose name is \(accountLiteral)
-                considering case
-                    set candidates to every folder of targetAccount whose name is \(folderLiteral)
-                end considering
-                if (count of candidates) is not 1 then error "Folder name is missing or ambiguous; omit the folder for the default folder, or use --private with an exact folder identifier" number -2703
-                set targetFolder to item 1 of candidates
-                set newNote to make new note at targetFolder with properties {body:\(bodyLiteral)}
-                return id of newNote
-            end tell
-            """
-        } else {
-            script = """
-            tell application "Notes"
-                considering case
-                    set candidates to every folder whose name is \(folderLiteral)
-                end considering
-                if (count of candidates) is not 1 then error "Folder name is missing or ambiguous; omit the folder for the default folder, or use --private with an exact folder identifier" number -2703
-                set targetFolder to item 1 of candidates
-                set newNote to make new note at targetFolder with properties {body:\(bodyLiteral)}
-                return id of newNote
-            end tell
-            """
-        }
-    } else if let account = command.account, !account.isEmpty {
-        let accountLiteral = appleScriptStringLiteral(account)
-        script = """
-        tell application "Notes"
-            tell account \(accountLiteral)
-                set newNote to make new note with properties {body:\(bodyLiteral)}
-                return id of newNote
-            end tell
-        end tell
-        """
-    } else {
-        script = """
-        tell application "Notes"
-            set newNote to make new note with properties {body:\(bodyLiteral)}
-            return id of newNote
-        end tell
-        """
-    }
-
-    let noteId = try runAppleScript(script).trimmingCharacters(in: .whitespacesAndNewlines)
+    let noteId = try makeNote(command, bodyLiteral: bodyLiteral)
     guard !noteId.isEmpty else {
         throw BridgeFailure.appleScript("create_note_html returned empty note id", code: "applescript_error")
     }

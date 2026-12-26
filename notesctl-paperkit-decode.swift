@@ -962,54 +962,38 @@ private func shapeJSON(from shape: ShapeMarkup, includeSVGPath: Bool) -> ShapeJS
     )
 }
 
+private func elementFromStrokeJSON(_ s: StrokeJSON) -> ElementJSON {
+    ElementJSON(
+        type: s.type,
+        ink: s.ink,
+        color: s.color,
+        width: s.width,
+        points: s.points,
+        transform: s.transform,
+        shape: nil,
+        params: nil,
+        frame: nil,
+        rotation: nil,
+        fill: nil,
+        stroke: nil,
+        lineWidth: nil,
+        opacity: nil,
+        text: nil,
+        startLineMarker: nil,
+        endLineMarker: nil,
+        svgPath: nil,
+        source: ElementSource.semantic.rawValue
+    )
+}
+
 private func elementJSON(from element: any Markup, includeSVGPaths: Bool) -> ElementJSON? {
     if let stroke = element as? PKStroke {
         guard let s = strokeJSON(from: stroke) else { return nil }
-        return ElementJSON(
-            type: s.type,
-            ink: s.ink,
-            color: s.color,
-            width: s.width,
-            points: s.points,
-            transform: s.transform,
-            shape: nil,
-            params: nil,
-            frame: nil,
-            rotation: nil,
-            fill: nil,
-            stroke: nil,
-            lineWidth: nil,
-            opacity: nil,
-            text: nil,
-            startLineMarker: nil,
-            endLineMarker: nil,
-            svgPath: nil,
-            source: ElementSource.semantic.rawValue
-        )
+        return elementFromStrokeJSON(s)
     }
     if let shape = element as? ShapeMarkup {
         guard let s = shapeJSON(from: shape, includeSVGPath: includeSVGPaths) else { return nil }
-        return ElementJSON(
-            type: s.type,
-            ink: nil,
-            color: nil,
-            width: nil,
-            points: nil,
-            transform: nil,
-            shape: s.shape,
-            params: s.params,
-            frame: s.frame,
-            rotation: s.rotation,
-            fill: s.fill,
-            stroke: s.stroke,
-            lineWidth: s.lineWidth,
-            opacity: s.opacity,
-            text: s.text,
-            startLineMarker: s.startLineMarker,
-            endLineMarker: s.endLineMarker,
-            svgPath: s.svgPath,
-            source: ElementSource.semantic.rawValue
-        )
+        return elementFromShapeJSON(s, source: ElementSource.semantic.rawValue)
     }
     return nil
 }
@@ -1274,29 +1258,7 @@ private func decodePaper(request: DecodeRequest) throws -> DecodeResponse {
                 guard let s = strokeJSON(from: stroke) else { continue }
                 if s.points.count > maxTotalStrokePoints - totalStrokePoints { break fallbackDrawings }
                 totalStrokePoints += s.points.count
-                elements.append(
-                    ElementJSON(
-                        type: s.type,
-                        ink: s.ink,
-                        color: s.color,
-                        width: s.width,
-                        points: s.points,
-                        transform: s.transform,
-                        shape: nil,
-                        params: nil,
-                        frame: nil,
-                        rotation: nil,
-                        fill: nil,
-                        stroke: nil,
-                        lineWidth: nil,
-                        opacity: nil,
-                        text: nil,
-                        startLineMarker: nil,
-                        endLineMarker: nil,
-                        svgPath: nil,
-                        source: ElementSource.semantic.rawValue
-                    )
-                )
+                elements.append(elementFromStrokeJSON(s))
             }
         }
     }

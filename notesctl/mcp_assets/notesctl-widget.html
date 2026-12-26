@@ -2081,20 +2081,25 @@ const NotesCTLWidget = (() => {
     const acts = (p.rowActions || []).filter(a => !p.actionApplies || p.actionApplies(a, row));
     if (acts.length && p.onAction) {
       const box = el('div', 'mrw-episode-actions');
-      box.append(renderActionGroup(acts, (act) => ({
-          run: (values) => Promise.resolve(p.onAction(act.id, { ...row }, values || {})),
-          requestInputs: (fire) => {
-            const existing = box.querySelector('.mrw-inputform');
-            if (existing) { existing.remove(); return; }
-            const built = buildInputForm(act, row, fire, () => built.form.remove());
-            box.append(built.form);
-            built.focus();
-          }
-        }), 2));
+      box.append(renderActionGroup(acts, rowActionHandlers(p, row, box), 2));
       main.append(box);
     }
     card.append(main);
     return card;
+  }
+
+  /* How one row's action buttons run, and where an action that needs input shows its form. */
+  function rowActionHandlers(p, row, box) {
+    return (act) => ({
+      run: (values) => Promise.resolve(p.onAction(act.id, { ...row }, values || {})),
+      requestInputs: (fire) => {
+        const existing = box.querySelector('.mrw-inputform');
+        if (existing) { existing.remove(); return; }
+        const built = buildInputForm(act, row, fire, () => built.form.remove());
+        box.append(built.form);
+        built.focus();
+      }
+    });
   }
 
   /* ════════ DOCUMENT state — readable Markdown-like text, safely escaped ════════ */
@@ -2137,16 +2142,7 @@ const NotesCTLWidget = (() => {
     const actions = (p.resultActions || []).filter(act => !p.actionApplies || p.actionApplies(act, row));
     if (!actions.length || !p.onAction) return null;
     const box = el('div', 'mrw-result-actions');
-    box.append(renderActionGroup(actions, (act) => ({
-      run: (values) => Promise.resolve(p.onAction(act.id, { ...row }, values || {})),
-      requestInputs: (fire) => {
-        const existing = box.querySelector('.mrw-inputform');
-        if (existing) { existing.remove(); return; }
-        const built = buildInputForm(act, row, fire, () => built.form.remove());
-        box.append(built.form);
-        built.focus();
-      }
-    }), 3));
+    box.append(renderActionGroup(actions, rowActionHandlers(p, row, box), 3));
     return box;
   }
 

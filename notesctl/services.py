@@ -21,13 +21,10 @@ never turns it off behind the user's back.
 
 from __future__ import annotations
 
-import http.client
 import os
 import time
 from pathlib import Path
-from urllib.error import URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 from . import launch_agents, preferences, resilient_links, tailnet, template_editor
 from .paragraph_links import ParagraphLinkError
@@ -42,13 +39,7 @@ class ServiceError(RuntimeError):
     """A NotesCTL background service could not be started or stopped."""
 
 
-def _health(url: str, timeout: float = 2.0) -> bool:
-    try:
-        with urlopen(Request(url, headers={"User-Agent": "NotesCTL/health"}), timeout=timeout) as response:
-            return response.status == 200
-    except (OSError, TypeError, ValueError, URLError, http.client.HTTPException):
-        # HTTPException covers a listener that does not speak HTTP.
-        return False
+_health = resilient_links._health  # its own name, so tests can replace one probe without the other
 
 
 def editor_launch_agent_path() -> Path:

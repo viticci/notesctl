@@ -514,25 +514,7 @@ def _recv_request_frame(connection: socket.socket) -> tuple[dict[str, Any], Capa
                 code="invalid_broker_request",
             )
         header = first + _recv_exact(connection, 4 - len(first))
-        (length,) = struct.unpack("!I", header)
-        if length == 0 or length > MAX_REQUEST_BYTES:
-            raise ReadBrokerError(
-                "Capability Host frame has an invalid size",
-                code="invalid_broker_request",
-            )
-        raw = _recv_exact(connection, length)
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
-            raise ReadBrokerError(
-                "Capability Host frame is not valid JSON",
-                code="invalid_broker_request",
-            ) from exc
-        if not isinstance(payload, dict):
-            raise ReadBrokerError(
-                "Capability Host frame must be a JSON object",
-                code="invalid_broker_request",
-            )
+        payload = _read_payload(connection, header, limit=MAX_REQUEST_BYTES)
         validating_fds, received_fds = received_fds, []
         try:
             capabilities = validate_received(payload.get("capabilities", []), validating_fds)
@@ -548,7 +530,12 @@ def _recv_request_frame(connection: socket.socket) -> tuple[dict[str, Any], Capa
 
 
 def _recv_frame(connection: socket.socket, *, limit: int) -> dict[str, Any]:
-    header = _recv_exact(connection, 4)
+    return _read_payload(connection, _recv_exact(connection, 4), limit=limit)
+
+
+def _read_payload(connection: socket.socket, header: bytes, *, limit: int) -> dict[str, Any]:
+    """The JSON object that follows a frame's length ``header``."""
+
     (length,) = struct.unpack("!I", header)
     if length == 0 or length > limit:
         raise ReadBrokerError(

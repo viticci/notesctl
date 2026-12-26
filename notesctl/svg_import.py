@@ -1547,8 +1547,6 @@ class _Analyzer:
                             important.add(name)
                 elif name in _IGNORED_STYLE_PROPERTIES or name.startswith("-inkscape-"):
                     continue
-                elif name.startswith("--"):
-                    unsupported.add(name)
                 else:
                     unsupported.add(name)
         unsupported.update(name for name in _VISUAL_MODIFIERS if declarations.get(name, "").lower() not in {"", "none", "normal"})

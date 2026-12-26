@@ -2057,11 +2057,7 @@ def _journal_records(
     if len(complete_lines) > maximum:
         raise CapabilityError("output transaction journal has too many records")
     for raw_line in complete_lines:
-        try:
-            record = _validated_journal_record(raw_line)
-        except CapabilityError:
-            raise
-        records.append(record)
+        records.append(_validated_journal_record(raw_line))
     if trailing:
         raise CapabilityError("output transaction journal is malformed")
     return records

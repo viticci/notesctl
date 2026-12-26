@@ -31,7 +31,7 @@ from typing import Any
 from .drawing_svg import drawing_to_svg
 from .runtime import resolve_binary_path, resolve_store_path
 from .sealed_runtime import run_bundled_native
-from .store import NotesStore, account_asset_root, confined_path, safe_path_component
+from .store import NotesStore, account_asset_root, attachments_in_body_order, confined_path, safe_path_component
 
 PAPER_UTI = "com.apple.paper"
 LEGACY_HELPER_NAME = "notesctl-paper"
@@ -551,32 +551,11 @@ def decode_paper_attachment(
     return entry
 
 
-def _attachments_in_body_order(note: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return a ``get_note`` result's attachments in the order the body shows them.
-
-    ``get_note`` lists attachments newest first, which stacked a note's
-    drawings bottom to top. Attachments with no glyph follow in creation order.
-    """
-    positions: dict[str, int] = {}
-    for block in note.get("blocks") or []:
-        for run in block.get("runs") or []:
-            identifier = str(run.get("attachmentIdentifier") or "").casefold()
-            if identifier:
-                positions.setdefault(identifier, len(positions))
-    return sorted(
-        note.get("attachments") or [],
-        key=lambda item: (
-            positions.get(str(item.get("identifier") or "").casefold(), len(positions)),
-            int(item.get("id") or 0),
-        ),
-    )
-
-
 def decode_note_papers(store: NotesStore, note_id: int | str) -> dict[str, Any]:
     note = store.get_note(note_id)
     account_identifier = _account_identifier(store, note.get("accountId"))
     drawings: list[dict[str, Any]] = []
-    for attachment in _attachments_in_body_order(note):
+    for attachment in attachments_in_body_order(note):
         uti = (attachment.get("uti") or "").casefold()
         if uti != PAPER_UTI:
             continue

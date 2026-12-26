@@ -186,24 +186,9 @@ HOST_MODULES = frozenset(
         "notesctl.workspace",
     }
 )
-HOST_FORBIDDEN_MODULES = frozenset(
+# Neither the Capability Host nor the Link Service carries any of the MCP server.
+FORBIDDEN_MCP_MODULES = frozenset(
     {
-        "notesctl.capability_plan",
-        "notesctl.doctor",
-        "notesctl.installed_runtime",
-        "notesctl.link_service_runtime",
-        "notesctl.link_setup",
-        "notesctl.paragraph_links",
-        "notesctl.pasteboard_client",
-        "notesctl.permissions",
-        "notesctl.preferences",
-        "notesctl.resilient_links",
-        "notesctl.resolver_server",
-        "notesctl.services",
-        "notesctl.tailnet",
-        "notesctl.template_editor",
-        "notesctl.template_store",
-        "notesctl.url_handler",
         "notesctl.mcp",
         "notesctl.mcp.cli",
         "notesctl.mcp.completions",
@@ -233,6 +218,26 @@ HOST_FORBIDDEN_MODULES = frozenset(
         "notesctl.mcp.uploads",
     }
 )
+HOST_FORBIDDEN_MODULES = frozenset(
+    {
+        "notesctl.capability_plan",
+        "notesctl.doctor",
+        "notesctl.installed_runtime",
+        "notesctl.link_service_runtime",
+        "notesctl.link_setup",
+        "notesctl.paragraph_links",
+        "notesctl.pasteboard_client",
+        "notesctl.permissions",
+        "notesctl.preferences",
+        "notesctl.resilient_links",
+        "notesctl.resolver_server",
+        "notesctl.services",
+        "notesctl.tailnet",
+        "notesctl.template_editor",
+        "notesctl.template_store",
+        "notesctl.url_handler",
+    }
+) | FORBIDDEN_MCP_MODULES
 
 
 LINK_SERVICE_MODULES = frozenset(
@@ -274,35 +279,8 @@ LINK_SERVICE_FORBIDDEN_MODULES = frozenset(
         "notesctl.template_render",
         "notesctl.word_count",
         "notesctl.workspace",
-        "notesctl.mcp",
-        "notesctl.mcp.cli",
-        "notesctl.mcp.completions",
-        "notesctl.mcp.catalog",
-        "notesctl.mcp.executor",
-        "notesctl.mcp.jsonrpc",
-        "notesctl.mcp.prompts",
-        "notesctl.mcp.protocol",
-        "notesctl.mcp.resources",
-        "notesctl.mcp.results",
-        "notesctl.mcp.schema",
-        "notesctl.mcp.server",
-        "notesctl.mcp.transport_stdio",
-        "notesctl.mcp.apps_metadata",
-        "notesctl.mcp.attachments",
-        "notesctl.mcp.ui_actions",
-        "notesctl.mcp.clients",
-        "notesctl.mcp.installers",
-        "notesctl.mcp.config_writers",
-        "notesctl.mcp.doctor",
-        "notesctl.mcp.launcher",
-        "notesctl.mcp.http_transport",
-        "notesctl.mcp.plugin",
-        "notesctl.mcp.skills",
-        "notesctl.mcp.tailscale",
-        "notesctl.mcp.tasks",
-        "notesctl.mcp.uploads",
     }
-)
+) | FORBIDDEN_MCP_MODULES
 
 
 MANIFESTS = {

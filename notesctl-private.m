@@ -5406,6 +5406,7 @@ static void requireAttachmentFreeGuardedNote(
         );
     }
 
+    NSString *unverifiable = @"Cannot verify that the guarded note is attachment-free";
     BOOL inspectedRelationship = NO;
     for (NSString *selectorName in @[@"attachmentsInOrder", @"visibleAttachments"]) {
         SEL selector = NSSelectorFromString(selectorName);
@@ -5417,25 +5418,16 @@ static void requireAttachmentFreeGuardedNote(
         @try {
             attachments = NCInstance0(note, selector);
         } @catch (__unused NSException *exception) {
-            failWithCode(
-                @"unsupported_note",
-                @"Cannot verify that the guarded note is attachment-free"
-            );
+            failWithCode(@"unsupported_note", unverifiable);
         }
         if (attachments && ![attachments respondsToSelector:@selector(count)]) {
-            failWithCode(
-                @"unsupported_note",
-                @"Cannot verify that the guarded note is attachment-free"
-            );
+            failWithCode(@"unsupported_note", unverifiable);
         }
         if ([attachments count] == 0) {
             continue;
         }
         if (![attachments conformsToProtocol:@protocol(NSFastEnumeration)]) {
-            failWithCode(
-                @"unsupported_note",
-                @"Cannot verify that the guarded note is attachment-free"
-            );
+            failWithCode(@"unsupported_note", unverifiable);
         }
         for (id attachment in attachments) {
             NSString *uti = nil;
@@ -5453,10 +5445,7 @@ static void requireAttachmentFreeGuardedNote(
         }
     }
     if (!inspectedRelationship) {
-        failWithCode(
-            @"unsupported_note",
-            @"Cannot verify that the guarded note is attachment-free"
-        );
+        failWithCode(@"unsupported_note", unverifiable);
     }
 }
 
@@ -11300,6 +11289,21 @@ static void outputTagVerificationFailure(
     exit(1);
 }
 
+/// Fails a tag change after its save when a test asks for it. Call only right after the commit check.
+static void injectTagTestFailures(BOOL committed, BOOL changed, NSString *noteIdentifier) {
+    if (committed && privateTestFailureEnabled(@"NOTESCTL_PRIVATE_TEST_TAG_THROW_AFTER_SAVE")) {
+        [NSException raise:@"NotesctlInjectedTagPostSaveFailure"
+                    format:@"Injected exception after hashtag save"];
+    }
+    if (privateTestFailureEnabled(@"NOTESCTL_PRIVATE_TEST_TAG_VERIFY_FAILURE")) {
+        outputTagVerificationFailure(
+            @"Forced hashtag verification failure after mutation phase",
+            noteIdentifier,
+            changed
+        );
+    }
+}
+
 static id ensureHashtagManagedObject(NSString *displayText, id note) {
     id account = noteAccount(note);
     if (!account) {
@@ -11824,19 +11828,7 @@ static void handleTagMutation(NSString *action, NSDictionary *cmd, id context) {
                 saveContext(context);
                 committed = YES;
             }
-            if (committed && privateTestFailureEnabled(
-                    @"NOTESCTL_PRIVATE_TEST_TAG_THROW_AFTER_SAVE")) {
-                [NSException raise:@"NotesctlInjectedTagPostSaveFailure"
-                            format:@"Injected exception after hashtag save"];
-            }
-            if (privateTestFailureEnabled(
-                    @"NOTESCTL_PRIVATE_TEST_TAG_VERIFY_FAILURE")) {
-                outputTagVerificationFailure(
-                    @"Forced hashtag verification failure after mutation phase",
-                    noteIdentifier,
-                    changed
-                );
-            }
+            injectTagTestFailures(committed, changed, noteIdentifier);
             NSDictionary *verified = verifyPersistedTags(
                 noteIdentifier,
                 requestedIdentities,
@@ -11973,19 +11965,7 @@ static void handleTagMutation(NSString *action, NSDictionary *cmd, id context) {
                 saveContext(context);
                 committed = YES;
             }
-            if (committed && privateTestFailureEnabled(
-                    @"NOTESCTL_PRIVATE_TEST_TAG_THROW_AFTER_SAVE")) {
-                [NSException raise:@"NotesctlInjectedTagPostSaveFailure"
-                            format:@"Injected exception after hashtag save"];
-            }
-            if (privateTestFailureEnabled(
-                    @"NOTESCTL_PRIVATE_TEST_TAG_VERIFY_FAILURE")) {
-                outputTagVerificationFailure(
-                    @"Forced hashtag verification failure after mutation phase",
-                    noteIdentifier,
-                    changed
-                );
-            }
+            injectTagTestFailures(committed, changed, noteIdentifier);
             NSDictionary *verified = verifyPersistedTagRemoval(
                 noteIdentifier,
                 requestedIdentities,
@@ -13555,6 +13535,17 @@ static NSAttributedString *dividerAttributedStringForNote(id note, NSMutableArra
     return [[NSAttributedString alloc] initWithString:@""];
 }
 
+/// For @finally: ends an edit that began, ignoring what Notes throws while doing so.
+static void endEditingIfBegun(id note, BOOL beganEditing) {
+    if (!beganEditing) {
+        return;
+    }
+    @try {
+        NCInstanceVoid0(note, @selector(endEditing));
+    } @catch (__unused NSException *exception) {
+    }
+}
+
 // Create a table attachment for a `table` block. Cells are written through the
 // native ICTable CRDT API (see populateTableAttachment); ICTable must be
 // registered with the ICCRCoder or the serialized document loses its
@@ -13588,12 +13579,7 @@ static id composeCreateTableAttachment(id note, NSDictionary *block, NSMutableAr
     } @catch (__unused NSException *exception) {
         attachment = nil;
     } @finally {
-        if (beganEditing) {
-            @try {
-                NCInstanceVoid0(note, @selector(endEditing));
-            } @catch (__unused NSException *exception) {
-            }
-        }
+        endEditingIfBegun(note, beganEditing);
     }
     if (!attachment) {
         [warnings addObject:@"table not created (unsupported in this process)"];
@@ -13663,12 +13649,7 @@ static id composeCreateAttachment(
         } @catch (__unused NSException *exception) {
             attachment = nil;
         } @finally {
-            if (beganEditing) {
-                @try {
-                    NCInstanceVoid0(note, @selector(endEditing));
-                } @catch (__unused NSException *exception) {
-                }
-            }
+            endEditingIfBegun(note, beganEditing);
         }
         if (!attachment) {
             [warnings addObject:@"link block skipped (attachment creation failed)"];
@@ -13781,12 +13762,7 @@ static id composeCreateAttachment(
             } @catch (__unused NSException *exception) {
                 attachment = nil;
             } @finally {
-                if (beganEditing) {
-                    @try {
-                        NCInstanceVoid0(note, @selector(endEditing));
-                    } @catch (__unused NSException *exception) {
-                    }
-                }
+                endEditingIfBegun(note, beganEditing);
             }
         }
         if (!attachment) {
@@ -16635,12 +16611,7 @@ static id editCreateStagedFileAttachment(
             exception.reason ?: @"Native staged attachment creation failed"];
         attachment = nil;
     } @finally {
-        if (beganEditing) {
-            @try {
-                NCInstanceVoid0(note, @selector(endEditing));
-            } @catch (__unused NSException *exception) {
-            }
-        }
+        endEditingIfBegun(note, beganEditing);
     }
     if (!attachment && warnings.count == 0) {
         [warnings addObject:@"Native staged attachment creation is unavailable"];
