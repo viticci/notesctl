@@ -1936,6 +1936,7 @@ def test_publish_failure_restores_the_complete_old_generation(tmp_path, fail_at,
     old_package = lib_dir / "notesctl"
     old_package.mkdir(parents=True)
     (old_package / "old-generation").write_text("old\n", encoding="utf-8")
+    (old_package / "cli.py").touch()
     old_runtime = lib_dir / "runtime"
     old_runtime.mkdir()
     (old_runtime / "old-generation").write_text("old runtime\n", encoding="utf-8")
@@ -2115,31 +2116,33 @@ def _transaction_stage(root: Path) -> tuple[Path, list[str]]:
 
 
 def test_an_interrupted_upgrade_puts_the_old_layout_back_from_every_step(tmp_path):
-    """Control-C or kill before each rename of the swap, and one after the last."""
+    """Control-C or kill just before and just after each rename of the swap."""
     transaction = tmp_path / "publish-transaction.py"
     transaction.write_text(_publish_transaction_source(), encoding="utf-8")
     driver = (
         "import os, signal, sys\n"
         "real_replace = os.replace\n"
-        "path, interrupt_at, number = sys.argv.pop(1), int(sys.argv.pop(1)), int(sys.argv.pop(1))\n"
+        "path, interrupt_at, number, late = sys.argv.pop(1), int(sys.argv.pop(1)), int(sys.argv.pop(1)), sys.argv.pop(1)\n"
         "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
         "calls = 0\n"
         "def interrupted_replace(source, destination):\n"
         "    global calls\n"
         "    calls += 1\n"
-        "    if calls == interrupt_at:\n"
+        "    if calls == interrupt_at and late == 'before':\n"
         "        os.kill(os.getpid(), number)\n"
         "    real_replace(source, destination)\n"
+        "    if calls == interrupt_at and late == 'after':\n"
+        "        os.kill(os.getpid(), number)\n"
         "os.replace = interrupted_replace\n"
         "exec(compile(open(path, encoding='utf-8').read(), path, 'exec'), {'__name__': '__main__'})\n"
         "print(calls)\n"
     )
 
-    def run(name: str, interrupt_at: int, number: int = signal.SIGINT) -> tuple[Path, dict, subprocess.CompletedProcess]:
+    def run(name: str, interrupt_at: int, number: int = signal.SIGINT, when: str = "before") -> tuple[Path, dict, subprocess.CompletedProcess]:
         home, arguments = _transaction_stage(tmp_path / name)
         before = _tree(home)
         result = subprocess.run(
-            [sys.executable, "-I", "-S", "-c", driver, str(transaction), str(interrupt_at), str(int(number)), *arguments],
+            [sys.executable, "-I", "-S", "-c", driver, str(transaction), str(interrupt_at), str(int(number)), when, *arguments],
             capture_output=True, text=True, timeout=30,
         )
         return home, before, result
@@ -2156,9 +2159,10 @@ def test_an_interrupted_upgrade_puts_the_old_layout_back_from_every_step(tmp_pat
 
     for step in range(1, renames + 1):
         number = signal.SIGTERM if step % 2 else signal.SIGINT
-        home, before, result = run(f"step-{step}", step, number)
-        assert result.returncode != 0, step
-        assert _tree(home) == before, (step, number)
+        for when in ("before", "after"):
+            home, before, result = run(f"step-{step}-{when}", step, number, when)
+            assert result.returncode != 0, (step, when)
+            assert _tree(home) == before, (step, number, when)
 
 
 def test_backup_cleanup_failure_keeps_committed_generation_and_recovery_copy(tmp_path):
@@ -2196,6 +2200,7 @@ def test_stale_transaction_backup_fails_closed_without_erasing_it(tmp_path):
     old_package = lib_dir / "notesctl"
     old_package.mkdir(parents=True)
     (old_package / "old-generation").write_text("old package\n", encoding="utf-8")
+    (old_package / "cli.py").touch()
     stale_app = tmp_path / "prefix/Applications/NotesCTL Link Service.app.notesctl-transaction-backup"
     stale_app.mkdir(parents=True)
     (stale_app / "old-generation").write_text("recovery app\n", encoding="utf-8")
@@ -2550,6 +2555,7 @@ def test_uninstall_removes_owned_files_and_preserves_user_templates(tmp_path):
 
     bin_dir.mkdir(parents=True)
     package_dir.mkdir(parents=True)
+    (package_dir / "cli.py").touch()
     template_dir.mkdir(parents=True)
     handler_app.mkdir(parents=True)
     legacy_host.mkdir(parents=True)

@@ -68,7 +68,7 @@ def allowed_roots(near: str) -> Iterator[str]:
         return not f"{near}/".casefold().startswith(f"{root.rstrip('/')}/".casefold())
 
     expanded_roots = [os.path.expanduser(str(entry)) for entry in preferences.get(preferences.MCP_ATTACH_ROOTS) or []]
-    for expanded in sorted(expanded_roots, key=is_elsewhere):
+    for expanded in sorted(expanded_roots, key=lambda root: is_elsewhere(os.path.realpath(root))):
         if not os.path.isabs(expanded):
             continue
         try:
@@ -158,11 +158,17 @@ def _open_mac_path(path: str) -> int:
     _check_allowed(os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)))
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        return os.open(path, flags)
+        descriptor = os.open(path, flags)
     except OSError as exc:
         if exc.errno == errno.ELOOP:
             raise _invalid("mac_path must not be a symbolic link") from exc
         raise _invalid(f"Cannot open mac_path: {exc.strerror or exc}") from exc
+    try:
+        _check_allowed(_descriptor_path(descriptor))
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
 
 
 def _read_mac_path(path: str) -> bytes:
@@ -173,7 +179,6 @@ def _read_mac_path(path: str) -> bytes:
         before = os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):
             raise _invalid("mac_path must be a regular file")
-        _check_allowed(_descriptor_path(descriptor))
         if before.st_size > MAX_ATTACHMENT_BYTES:
             raise _invalid(f"mac_path is larger than the {MAX_ATTACHMENT_BYTES}-byte attachment limit")
         chunks: list[bytes] = []

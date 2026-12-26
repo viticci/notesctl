@@ -141,14 +141,36 @@ def test_mac_path_gives_up_when_macos_is_waiting_for_an_answer(root: Path, monke
     assert closed.wait(10)
 
 
-def test_mac_path_opens_only_the_allowed_folder_the_file_is_in(root: Path, tmp_path: Path, monkeypatch) -> None:
+def test_mac_path_checks_the_open_file_within_the_same_deadline(root: Path, monkeypatch) -> None:
+    file = root / "photo.png"
+    file.write_bytes(b"picture")
+    real_open, answered, folders = os.open, threading.Event(), []
+
+    def second_folder_open_blocks(path, *args, **kwargs):
+        if path == str(root):
+            folders.append(path)
+            if len(folders) == 2:
+                answered.wait(10)
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(attachments.os, "open", second_folder_open_blocks)
+    monkeypatch.setattr(attachments, "OPEN_TIMEOUT", 0.2)
+    _rejected({"mac_path": str(file)}, "Click Allow there, then try again")
+    answered.set()
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_mac_path_opens_only_the_allowed_folder_the_file_is_in(root: Path, tmp_path: Path, monkeypatch, linked) -> None:
     # Opening a folder is what makes macOS ask about it, so one attach must not touch the others.
     others = [tmp_path / name for name in ("first", "last")]
     for folder in others:
         folder.mkdir()
+    (root / "photo.png").write_bytes(b"picture")
+    if linked:
+        (tmp_path / "Media").symlink_to(root)
+        root = tmp_path / "Media"
     monkeypatch.setattr(attachments.preferences, "get", lambda _key: [str(others[0]), str(root), str(others[1])])
     file = root / "photo.png"
-    file.write_bytes(b"picture")
     opened: list[str] = []
     real_open = os.open
     monkeypatch.setattr(attachments.os, "open", lambda path, *args, **kw: opened.append(str(path)) or real_open(path, *args, **kw))

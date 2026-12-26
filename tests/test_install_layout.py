@@ -23,7 +23,9 @@ from tests.test_release_surface import (
     PRIVATE_FOLDER,
     PRIVATE_HELPERS,
     PRIVATE_RECORDS,
+    ROOT,
     _executable,
+    _fake_installer_env,
     _prebuilt_env,
     _tree,
     _write,
@@ -201,10 +203,14 @@ def test_a_record_from_another_account_is_not_followed(account, installer, tmp_p
     assert not (tmp_path / "old-home").exists()
 
 
-@pytest.mark.parametrize("folder", [".local/bin", "Applications", "Library/LaunchAgents", PRIVATE_FOLDER])
+@pytest.mark.parametrize("folder", [
+    ".local/bin", "Applications", "Library/LaunchAgents", PRIVATE_FOLDER, f"{PRIVATE_FOLDER}/notesctl/mcp",
+    f"{PRIVATE_FOLDER}/alias-backups", f"{SUPPORT}/desktop",
+])
 def test_uninstall_checks_every_folder_before_it_removes_anything(account, installer, folder):
     home, env = account
     assert _install(installer, env).returncode == 0
+    _write(home, (f"{PRIVATE_FOLDER}/alias-backups/notes", f"{SUPPORT}/desktop/settings.json"), "mine\n")
     before = _tree(home)
     (home / folder).chmod(0o555)
 
@@ -263,6 +269,63 @@ def test_a_command_or_file_that_is_not_ours_is_left_alone(account, installer):
     assert f"Left {bin_dir / 'notes'} alone" in result.stdout
     assert _names(home / OLD_LIBRARY) == ["my-notes.txt"]
     assert f"Left {home / OLD_LIBRARY} in place" in result.stderr
+
+
+@pytest.mark.parametrize("how", ["old-record", "linked-private-folder"])
+def test_a_folder_that_only_looks_like_our_library_is_left_alone(account, installer, how):
+    home, env = account
+    theirs = home / "theirs"
+    _write(theirs, ("runtime/mine", "uninstall.sh"), "theirs\n")
+    before = _tree(theirs)
+    if how == "old-record":
+        bin_dir = _old_install(home)
+        (bin_dir / ".notesctl-lib-dir").write_text(f"{theirs}\n", encoding="utf-8")
+        assert _install(installer, env).returncode == 0
+        assert _tree(theirs) == before
+        (bin_dir / ".notesctl-lib-dir").write_text(f"{theirs}\n", encoding="utf-8")
+    else:
+        (home / SUPPORT).mkdir(parents=True)
+        (home / PRIVATE_FOLDER).symlink_to(theirs)
+        result = _install(installer, env)
+        assert result.returncode == 1 and "@@notesctl error library_not_ours" in result.stdout
+        assert _tree(theirs) == before
+
+    removed = subprocess.run(["/bin/sh", str(ROOT / "uninstall.sh")], capture_output=True, text=True, env=env)
+
+    assert removed.returncode == 0, removed.stderr
+    assert _tree(theirs) == before
+
+
+def test_a_leftover_that_cannot_be_removed_does_not_undo_a_finished_upgrade(account, installer):
+    home, env = account
+    bin_dir = _old_install(home)
+    locked = home / OLD_LIBRARY / ".DS_Store"
+    locked.write_text("finder\n", encoding="utf-8")
+    subprocess.run(["/usr/bin/chflags", "uchg", str(locked)], check=True)
+    try:
+        result = _install(installer, env)
+    finally:
+        subprocess.run(["/usr/bin/chflags", "nouchg", str(locked)], check=True)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "restored" not in result.stderr and f"Left {home / OLD_LIBRARY} in place" in result.stderr
+    _assert_new_layout(home, bin_dir, home / PRIVATE_FOLDER, ["notesctl", "notes", "nctl", "notectl", "applenotes"])
+
+
+def test_a_source_upgrade_finds_an_install_with_its_own_prefix(tmp_path):
+    env, _bin_dir, _lib_dir = _fake_installer_env(tmp_path, "#!/bin/sh\nfor last; do :; done\nwhile [ \"$1\" != -o ]; do shift; done\nprintf new > \"$2\"\n")
+    home = tmp_path / "home"
+    prefix = home / "my tools"
+    bin_dir = _old_install(home, prefix=prefix)
+    env.pop("PREFIX")
+    env["HOME"] = str(home)
+    env["PATH"] += f":{bin_dir}"
+
+    result = subprocess.run(["/bin/sh", str(ROOT / "install.sh")], capture_output=True, text=True, env=env, timeout=120)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (prefix / PRIVATE_FOLDER / "notesctl/cli.py").is_file() and not (prefix / OLD_LIBRARY).exists()
+    assert not (home / ".local").exists() and not (home / PRIVATE_FOLDER).exists()
 
 
 @pytest.mark.parametrize("problem", ["foreign", "foreign-link", "unwritable"])

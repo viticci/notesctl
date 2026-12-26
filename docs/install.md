@@ -444,7 +444,11 @@ and their library in `~/.local/share/notesctl`. The upgrade moves both into
    ```
 
 2. Run the earlier version's installer, or its `./install.sh`. It puts its files
-   back in `~/.local/bin` and `~/.local/share/notesctl`.
+   back in `~/.local/bin` and `~/.local/share/notesctl`. An earlier version
+   doesn't remember folders you chose, so build it from source and name them
+   again, for example `NOTESCTL_BIN_DIR="$HOME/bin" ./install.sh`. In step 1,
+   copy the record to that commands folder. Then check that the command you use
+   shows the earlier version: `notesctl --version`.
 3. If the folder in step 4 has an `alias-backups` folder, move that folder to
    `~/.local/share/notesctl`. It holds commands that an earlier NotesCTL set
    aside, and the uninstaller puts them back from there.

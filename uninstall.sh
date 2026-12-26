@@ -69,6 +69,12 @@ is_our_launcher() {
   [ -f "$BIN_DIR/notesctl" ] && grep -q NOTESCTL_LIB_DIR "$BIN_DIR/notesctl" 2>/dev/null
 }
 
+# A folder can have a runtime or an uninstall.sh of its own; only our package,
+# or the copy a stopped install set aside, says that these are NotesCTL's.
+holds_our_library() {
+  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ]
+}
+
 # Check every folder first. Stopping halfway would leave a command without its app.
 # must_be_writable FOLDER FILE...: only when one of our files is in it.
 must_be_writable() {
@@ -86,11 +92,23 @@ must_be_writable() {
 must_be_writable "$BIN_DIR" "$BIN_DIR/.notesctl-lib-dir"
 for checked_library in "$LIB_DIR" "$OLD_LIB_DIR"
 do
+  holds_our_library "$checked_library" || continue
   must_be_writable "$checked_library" "$checked_library/notesctl" "$checked_library/uninstall.sh"
 done
 must_be_writable "$APP_DIR" "$CAPABILITY_HOST_APP" "$LEGACY_HOST_APP" "$LINK_SERVICE_APP" "$LINK_SETUP_APP"
 must_be_writable "$LAUNCH_AGENT_DIR" "$READ_BROKER_AGENT" "$RESOLVER_AGENT" "$EDITOR_AGENT" "$URL_HANDLER_AGENT" "$MCP_HTTP_AGENT"
 must_be_writable "$PREFIX/Library/Application Support/NotesCTL" "$PREFERENCES_FILE" "$EDITOR_TOKEN" "$READ_BROKER_SOCKET"
+must_be_writable "$WORKSPACE_STATE" "$WORKSPACE_STATE/settings.json" "$WORKSPACE_STATE/operations.json" "$WORKSPACE_STATE/state.lock"
+must_be_writable "${MCP_HTTP_LOG%/*}" "$MCP_HTTP_LOG"
+# Folders that go away whole need every folder inside them to be writable too.
+for removed_folder in "$CAPABILITY_HOST_APP" "$LEGACY_HOST_APP" "$LINK_SERVICE_APP" "$LINK_SETUP_APP" \
+  "$LIB_DIR/notesctl" "$LIB_DIR/runtime" "$LIB_DIR/alias-backups" \
+  "$OLD_LIB_DIR/notesctl" "$OLD_LIB_DIR/runtime" "$OLD_LIB_DIR/alias-backups"
+do
+  { [ -d "$removed_folder" ] && [ ! -L "$removed_folder" ]; } || continue
+  closed_folder=$(find "$removed_folder" -type d -exec sh -c 'for folder do [ -w "$folder" ] || printf "%s\n" "$folder"; done' sh {} + 2>/dev/null | sed -n 1p)
+  [ -z "$closed_folder" ] || must_be_writable "$closed_folder" "$closed_folder"
+done
 
 # A Python for the steps below: NotesCTL's own, or whatever the Mac has.
 find_python() {
@@ -449,11 +467,14 @@ fi
 # the path is removed.
 for library_dir in "$LIB_DIR" "$OLD_LIB_DIR"
 do
-  for library_item in notesctl runtime uninstall.sh libnotesctl-paperkit-create.dylib
-  do
-    rm -rf "$library_dir/$library_item"
-    remove_transaction_backup "$library_dir/$library_item"
-  done
+  if holds_our_library "$library_dir"; then
+    # The package goes last: it is what says that the rest is ours.
+    for library_item in runtime uninstall.sh libnotesctl-paperkit-create.dylib notesctl
+    do
+      rm -rf "$library_dir/$library_item"
+      remove_transaction_backup "$library_dir/$library_item"
+    done
+  fi
   rmdir "$library_dir/alias-backups" 2>/dev/null || true
   [ ! -d "$library_dir" ] || rm -f "$library_dir/.DS_Store"
   if [ -d "$library_dir" ] && ! rmdir "$library_dir" 2>/dev/null; then

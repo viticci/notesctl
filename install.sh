@@ -291,6 +291,7 @@ BIN_BUILD_DIR=
 LIB_BUILD_DIR=
 APP_BUILD_DIR=
 BIN_DIR_CREATED=0
+LIB_DIR_CREATED=0
 SERVICES_QUIESCED=0
 cleanup_install() {
   if [ "$SERVICES_QUIESCED" -eq 1 ]; then
@@ -301,7 +302,7 @@ cleanup_install() {
   [ -z "$APP_BUILD_DIR" ] || rm -rf "$APP_BUILD_DIR"
   [ -z "$PAYLOAD_WORK" ] || rm -rf "$PAYLOAD_WORK"
   # Folders a stopped first install leaves empty. rmdir refuses any other.
-  rmdir "$LIB_DIR" 2>/dev/null || true
+  [ "$LIB_DIR_CREATED" -eq 0 ] || rmdir "$LIB_DIR" 2>/dev/null || true
   [ "$BIN_DIR_CREATED" -eq 0 ] || rmdir "$BIN_DIR" 2>/dev/null || true
 }
 finish_install() {
@@ -427,7 +428,7 @@ else
   PAYLOAD_WORK=$(mktemp -d "${payload_parent%/}/notesctl-payload.XXXXXX")
   PAYLOAD_DIR="$PAYLOAD_WORK/payload"
   build_status=0
-  NOTESCTL_BIN_DIR="$BIN_DIR" sh "$SCRIPT_DIR/scripts/build_payload.sh" --output "$PAYLOAD_DIR" \
+  PREFIX="$PREFIX" NOTESCTL_BIN_DIR="$BIN_DIR" sh "$SCRIPT_DIR/scripts/build_payload.sh" --output "$PAYLOAD_DIR" \
     --identity "$BUILD_IDENTITY" --signing-directory "$SIGNING_DIRECTORY" || build_status=$?
   if [ "$build_status" -eq 4 ]; then
     if [ "$BUILD_IDENTITY_REMEMBERED" -eq 1 ]; then
@@ -472,6 +473,12 @@ is_notesctl_alias() {
   [ "$alias_target" = "notesctl" ] || [ "$alias_target" = "$BIN_DIR/notesctl" ]
 }
 
+# A folder can have a runtime or an uninstall.sh of its own; only our package,
+# or the copy a stopped install set aside, says that these are NotesCTL's.
+holds_our_library() {
+  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ]
+}
+
 # What an install from before 1.2.0 left behind: private files among the commands
 # (marked by .notesctl-lib-dir, or by a launcher without its library's path), and
 # the folder that marker names.
@@ -486,11 +493,19 @@ case "$OLD_LIB_DIR" in
   *) OLD_LIB_DIR="$PREFIX/.local/share/notesctl" ;;
 esac
 if [ "$OLD_LIB_DIR" -ef "$LIB_DIR" ] || [ "$OLD_LIB_DIR" = "$LIB_DIR" ] || \
-    ! { [ -e "$OLD_LIB_DIR/notesctl/cli.py" ] || [ -e "$OLD_LIB_DIR/uninstall.sh" ] || [ -d "$OLD_LIB_DIR/runtime" ]; }; then
+    ! holds_our_library "$OLD_LIB_DIR"; then
   OLD_LIB_DIR=
+fi
+if ! holds_our_library "$LIB_DIR"; then
+  for other_item in notesctl runtime uninstall.sh
+  do
+    { [ ! -e "$LIB_DIR/$other_item" ] && [ ! -L "$LIB_DIR/$other_item" ]; } || \
+      fail library_not_ours "$LIB_DIR has a $other_item that NotesCTL did not put there, so nothing was changed. Move it somewhere else, then run the installer again."
+  done
 fi
 
 [ -d "$BIN_DIR" ] || BIN_DIR_CREATED=1
+[ -d "$LIB_DIR" ] || LIB_DIR_CREATED=1
 for install_folder in "$BIN_DIR" "$LIB_DIR" "$APP_DIR"
 do
   { mkdir -p "$install_folder" 2>/dev/null && [ -w "$install_folder" ]; } || \
@@ -1125,6 +1140,9 @@ if stale:
         file=sys.stderr,
     )
     raise SystemExit(1)
+# A signal waits while a file moves and is written down, so the rollback below
+# never misses one. It arrives as soon as the step is complete.
+stops = {signal.SIGINT, signal.SIGTERM}
 applied = []
 fail_at = int(os.environ.get("NOTESCTL_TEST_PUBLISH_FAIL_AT", "0") or 0)
 try:
@@ -1134,19 +1152,23 @@ try:
         if backup.exists() or backup.is_symlink():
             raise OSError(f"unfinished NotesCTL transaction backup exists: {backup}")
         existed = destination.exists() or destination.is_symlink()
+        signal.pthread_sigmask(signal.SIG_BLOCK, stops)
         if existed:
             os.replace(destination, backup)
         applied.append((destination, backup, existed))
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
         if fail_at == index:
             raise OSError("injected NotesCTL publish failure")
         if source is not None:
             os.replace(source, destination)
+    signal.pthread_sigmask(signal.SIG_BLOCK, stops)
     (staged_lib / "committed").touch()
 except BaseException:
     # Roll back after any failure, Control-C (KeyboardInterrupt) included. A
     # second Control-C must not stop that halfway.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
     for destination, backup, existed in reversed(applied):
         if destination.exists() or destination.is_symlink():
             shutil.rmtree(destination) if destination.is_dir() and not destination.is_symlink() else destination.unlink()
@@ -1156,6 +1178,7 @@ except BaseException:
 # The new generation is in place, so a signal no longer rolls back.
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
+signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
 cleanup_fail_at = int(os.environ.get("NOTESCTL_TEST_BACKUP_CLEANUP_FAIL_AT", "0") or 0)
 for index, (_destination, backup, existed) in enumerate(applied, 1):
     if not existed:
@@ -1171,8 +1194,8 @@ for folder in filter(None, (old_commands, old_lib)):
     for stage in folder.glob(".notesctl-build.??????"):
         shutil.rmtree(stage, ignore_errors=True)
 if old_lib is not None:
-    (old_lib / ".DS_Store").unlink(missing_ok=True)
     try:
+        (old_lib / ".DS_Store").unlink(missing_ok=True)
         old_lib.rmdir()
     except OSError:
         if old_lib.is_dir():
