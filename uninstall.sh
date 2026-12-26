@@ -69,11 +69,16 @@ is_our_launcher() {
   [ -f "$BIN_DIR/notesctl" ] && grep -q NOTESCTL_LIB_DIR "$BIN_DIR/notesctl" 2>/dev/null
 }
 
-# A folder can have a runtime or an uninstall.sh of its own; only our package,
-# or the copy a stopped install set aside, says that these are NotesCTL's.
+# A folder can have a runtime or an uninstall.sh of its own. Our package, the
+# copy of it that a stopped install set aside, or our record says it is NotesCTL's.
 holds_our_library() {
-  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ]
+  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ] || [ -f "$1/.notesctl-runtime-paths.json" ]
 }
+# Nothing in another folder is read, moved, or removed: the steps below look in
+# one that macOS keeps empty instead.
+SHOWN_LIB_DIR=$LIB_DIR
+holds_our_library "$LIB_DIR" || LIB_DIR=/var/empty/notesctl
+holds_our_library "$OLD_LIB_DIR" || OLD_LIB_DIR=/var/empty/notesctl
 
 # Check every folder first. Stopping halfway would leave a command without its app.
 # must_be_writable FOLDER FILE...: only when one of our files is in it.
@@ -92,7 +97,6 @@ must_be_writable() {
 must_be_writable "$BIN_DIR" "$BIN_DIR/.notesctl-lib-dir"
 for checked_library in "$LIB_DIR" "$OLD_LIB_DIR"
 do
-  holds_our_library "$checked_library" || continue
   must_be_writable "$checked_library" "$checked_library/notesctl" "$checked_library/uninstall.sh"
 done
 must_be_writable "$APP_DIR" "$CAPABILITY_HOST_APP" "$LEGACY_HOST_APP" "$LINK_SERVICE_APP" "$LINK_SETUP_APP"
@@ -105,8 +109,7 @@ for removed_folder in "$CAPABILITY_HOST_APP" "$LEGACY_HOST_APP" "$LINK_SERVICE_A
   "$LIB_DIR/notesctl" "$LIB_DIR/runtime" "$LIB_DIR/alias-backups" \
   "$OLD_LIB_DIR/notesctl" "$OLD_LIB_DIR/runtime" "$OLD_LIB_DIR/alias-backups"
 do
-  { [ -d "$removed_folder" ] && [ ! -L "$removed_folder" ]; } || continue
-  closed_folder=$(find "$removed_folder" -type d -exec sh -c 'for folder do [ -w "$folder" ] || printf "%s\n" "$folder"; done' sh {} + 2>/dev/null | sed -n 1p)
+  closed_folder=$(find "$removed_folder" "$removed_folder.notesctl-transaction-backup" -type d -exec sh -c 'for folder do [ -w "$folder" ] || printf "%s\n" "$folder"; done' sh {} + 2>/dev/null | sed -n 1p)
   [ -z "$closed_folder" ] || must_be_writable "$closed_folder" "$closed_folder"
 done
 
@@ -467,21 +470,19 @@ fi
 # the path is removed.
 for library_dir in "$LIB_DIR" "$OLD_LIB_DIR"
 do
-  if holds_our_library "$library_dir"; then
-    # The package goes last: it is what says that the rest is ours.
-    for library_item in runtime uninstall.sh libnotesctl-paperkit-create.dylib notesctl
-    do
-      rm -rf "$library_dir/$library_item"
-      remove_transaction_backup "$library_dir/$library_item"
-    done
-  fi
+  # The package goes last: it is what says that the rest is ours.
+  for library_item in runtime uninstall.sh libnotesctl-paperkit-create.dylib notesctl
+  do
+    rm -rf "$library_dir/$library_item"
+    remove_transaction_backup "$library_dir/$library_item"
+  done
   rmdir "$library_dir/alias-backups" 2>/dev/null || true
-  [ ! -d "$library_dir" ] || rm -f "$library_dir/.DS_Store"
+  [ ! -d "$library_dir" ] || rm -f "$library_dir/.DS_Store" 2>/dev/null || true
   if [ -d "$library_dir" ] && ! rmdir "$library_dir" 2>/dev/null; then
     printf 'Left %s in place, because it has files NotesCTL did not put there.\n' "$library_dir"
   fi
 done
-printf 'Removed notesctl files from %s, %s, %s, and %s\n' "$BIN_DIR" "$LIB_DIR" "$APP_DIR" "$LAUNCH_AGENT_DIR"
+printf 'Removed notesctl files from %s, %s, %s, and %s\n' "$BIN_DIR" "$SHOWN_LIB_DIR" "$APP_DIR" "$LAUNCH_AGENT_DIR"
 printf 'Removed preferences, the editor token, and resilient-link configuration; preserved saved Markdown templates, saved searches, and the paragraph-link registry.\n'
 if [ -n "$PATH_KEPT_IN" ]; then
   printf 'Kept %s on your PATH (the line in %s), because other commands are still in that folder.\n' "$BIN_DIR" "$PATH_KEPT_IN"

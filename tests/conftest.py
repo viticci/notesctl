@@ -24,7 +24,7 @@ os.environ["PATH"] = os.pathsep.join(
     folder for folder in os.environ.get("PATH", "").split(os.pathsep)
     if folder and not os.path.lexists(os.path.join(folder, "notesctl"))
 )
-for _name in ("PREFIX", "NOTESCTL_BIN_DIR", "NOTESCTL_LIB_DIR", "NOTESCTL_APP_DIR", "NOTESCTL_LAUNCH_AGENT_DIR"):
+for _name in ("ZDOTDIR", "PREFIX", "NOTESCTL_BIN_DIR", "NOTESCTL_LIB_DIR", "NOTESCTL_APP_DIR", "NOTESCTL_LAUNCH_AGENT_DIR"):
     os.environ.pop(_name, None)
 
 from notesctl import tailnet  # noqa: E402
@@ -43,7 +43,7 @@ def _refuse_a_real_install(command, env) -> None:
         return
     env = os.environ if env is None else env
     temporary = [os.path.realpath(folder) for folder in (tempfile.gettempdir(), "/tmp")]
-    for name in ("HOME", "PREFIX", "NOTESCTL_BIN_DIR", "NOTESCTL_LIB_DIR", "NOTESCTL_APP_DIR", "NOTESCTL_LAUNCH_AGENT_DIR"):
+    for name in ("HOME", "ZDOTDIR", "PREFIX", "NOTESCTL_BIN_DIR", "NOTESCTL_LIB_DIR", "NOTESCTL_APP_DIR", "NOTESCTL_LAUNCH_AGENT_DIR"):
         value = env.get(name)
         if value and not any(os.path.realpath(value).startswith(folder + os.sep) for folder in temporary):
             raise RuntimeError(f"A test would install into {name}={value}, which is not a temporary folder")

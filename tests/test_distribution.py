@@ -172,6 +172,8 @@ def test_a_closed_terminal_window_leaves_no_transaction_backup(tmp_path, signed_
     runtime.mkdir(parents=True)
     for index in range(5000):  # an old runtime that takes a moment to delete
         (runtime / f"{index}.py").touch()
+    (runtime.parent / "notesctl").mkdir()
+    (runtime.parent / "notesctl/cli.py").touch()
     script = signed_installer / "Contents/Resources/Payload/install.sh"
     # A real terminal that another process owns, as login does in Terminal.
     # Closing it signals the installer and also breaks its output.
@@ -225,7 +227,8 @@ def test_uninstall_keeps_a_folder_with_a_command_name_and_finishes(tmp_path, exe
     work.parent.mkdir(parents=True)
     work.write_text("uncommitted")
     installed = home / "Library/Application Support/NotesCTL/Client/uninstall.sh"
-    installed.parent.mkdir(parents=True)
+    (installed.parent / "notesctl").mkdir(parents=True)
+    (installed.parent / "notesctl/cli.py").touch()
     installed.touch()
 
     result = subprocess.run(["/bin/sh", str(ROOT / "uninstall.sh")], env=env, capture_output=True, text=True)

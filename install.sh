@@ -473,10 +473,10 @@ is_notesctl_alias() {
   [ "$alias_target" = "notesctl" ] || [ "$alias_target" = "$BIN_DIR/notesctl" ]
 }
 
-# A folder can have a runtime or an uninstall.sh of its own; only our package,
-# or the copy a stopped install set aside, says that these are NotesCTL's.
+# A folder can have a runtime or an uninstall.sh of its own. Our package, the
+# copy of it that a stopped install set aside, or our record says it is NotesCTL's.
 holds_our_library() {
-  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ]
+  [ -f "$1/notesctl/cli.py" ] || [ -f "$1/notesctl.notesctl-transaction-backup/cli.py" ] || [ -f "$1/.notesctl-runtime-paths.json" ]
 }
 
 # What an install from before 1.2.0 left behind: private files among the commands
@@ -497,7 +497,8 @@ if [ "$OLD_LIB_DIR" -ef "$LIB_DIR" ] || [ "$OLD_LIB_DIR" = "$LIB_DIR" ] || \
   OLD_LIB_DIR=
 fi
 if ! holds_our_library "$LIB_DIR"; then
-  for other_item in notesctl runtime uninstall.sh
+  for other_item in notesctl runtime uninstall.sh "NotesCTL Editor" "NotesCTL Setup" notesctl-bridge notesctl-pasteboard \
+    notesctl-transcribe notesctl-private notesctl-pencilkit notesctl-paper notesctl-paperkit-decode notesctl-paperkit-create
   do
     { [ ! -e "$LIB_DIR/$other_item" ] && [ ! -L "$LIB_DIR/$other_item" ]; } || \
       fail library_not_ours "$LIB_DIR has a $other_item that NotesCTL did not put there, so nothing was changed. Move it somewhere else, then run the installer again."
