@@ -29,12 +29,32 @@ from notesctl.output_capabilities import (
     validate_output_metadata,
 )
 from notesctl.output_capability_plan import plan_output_destinations
+from tests.helpers import attachment_marker, photo_attachments, png_attachment
 
 
 def _activate(bundle: CapabilityBundle, monkeypatch) -> None:
     validated = validate_output_metadata(bundle.output_metadata, bundle)
     monkeypatch.setenv(OUTPUT_CAPABILITY_ENV, output_environment(validated))
     monkeypatch.setenv(HOST_ACTIVE_ENV, "1")
+
+
+def _check_every_clone_source(monkeypatch) -> None:
+    """Fail unless each published file is cloned by descriptor, with no staging name on disk."""
+    real_clone = output_capabilities_mod._clone_file_no_replace
+
+    def verify_descriptor_source(source_fd, directory_fd, target):
+        assert os.pread(source_fd, 64, 0) == b"transaction"
+        assert not any(
+            name.startswith(".notesctl-output-")
+            for name in os.listdir(directory_fd)
+        )
+        return real_clone(source_fd, directory_fd, target)
+
+    monkeypatch.setattr(
+        output_capabilities_mod,
+        "_clone_file_no_replace",
+        verify_descriptor_source,
+    )
 
 
 @pytest.mark.parametrize("kind", ["regular", "symlink", "fifo"])
@@ -646,28 +666,8 @@ def test_implicit_assets_directory_keeps_exact_output_stem_and_client_paths(
 
     source = tmp_path / "source.png"
     source.write_bytes(b"png")
-    attachment = {
-        "id": 11,
-        "identifier": "IMAGE",
-        "kind": "image",
-        "uti": "public.png",
-        "filename": "source.png",
-        "paths": [str(source)],
-    }
-    blocks = [
-        {
-            "style": "body",
-            "text": "\ufffc",
-            "runs": [
-                {
-                    "text": "[attachment]",
-                    "attachmentMarker": True,
-                    "attachmentIdentifier": "IMAGE",
-                    "attachmentUti": "public.png",
-                }
-            ],
-        }
-    ]
+    attachment = png_attachment(source)
+    blocks = [attachment_marker("IMAGE", "public.png")]
     destination = tmp_path / "my export.md"
     bundle = CapabilityBundle()
     rewritten = plan_output_destinations(
@@ -719,28 +719,8 @@ def test_explicit_assets_directory_keeps_relative_client_paths(
 
     source = tmp_path / "source.png"
     source.write_bytes(b"png")
-    attachment = {
-        "id": 11,
-        "identifier": "IMAGE",
-        "kind": "image",
-        "uti": "public.png",
-        "filename": "source.png",
-        "paths": [str(source)],
-    }
-    blocks = [
-        {
-            "style": "body",
-            "text": "\ufffc",
-            "runs": [
-                {
-                    "text": "[attachment]",
-                    "attachmentMarker": True,
-                    "attachmentIdentifier": "IMAGE",
-                    "attachmentUti": "public.png",
-                }
-            ],
-        }
-    ]
+    attachment = png_attachment(source)
+    blocks = [attachment_marker("IMAGE", "public.png")]
     destination = tmp_path / "published" / "my export.md"
     assets = tmp_path / "published" / "assets (QA)"
     bundle = CapabilityBundle()
@@ -811,14 +791,7 @@ def test_hosted_absolute_asset_links_are_percent_encoded_like_direct_mode(
 
     source = tmp_path / "source.png"
     source.write_bytes(b"png")
-    attachment = {
-        "id": 11,
-        "identifier": "IMAGE",
-        "kind": "image",
-        "uti": "public.png",
-        "filename": "source.png",
-        "paths": [str(source)],
-    }
+    attachment = png_attachment(source)
     folder = tmp_path / "Mobile Documents" / "Export (QA)"
     folder.mkdir(parents=True)
     destination = folder / "notes.md"
@@ -862,14 +835,7 @@ def test_hosted_template_fixed_asset_collision_returns_output_exists(
 
     source = tmp_path / "source.png"
     source.write_bytes(b"new")
-    attachment = {
-        "id": 11,
-        "identifier": "IMAGE",
-        "kind": "image",
-        "uti": "public.png",
-        "filename": "source.png",
-        "paths": [str(source)],
-    }
+    attachment = png_attachment(source)
     destination = tmp_path / "collision.md"
     assets = tmp_path / "collision.assets"
     assets.mkdir()
@@ -966,19 +932,9 @@ def test_hosted_default_html_sidecar_preserves_literal_dot_slash_and_asset_link(
         "title": "Hosted",
         "blocks": [
             {"style": "body", "text": "Run ./install.sh and ./script/check"},
-            _hosted_html_marker("PHOTO", "public.png"),
+            attachment_marker("PHOTO", "public.png"),
         ],
-        "attachments": [
-            {
-                "id": 1,
-                "identifier": "PHOTO",
-                "kind": "image",
-                "uti": "public.png",
-                "filename": source.name,
-                "assetPaths": [str(source)],
-                "paths": [str(source)],
-            }
-        ],
+        "attachments": photo_attachments(source),
     }
 
     class Store:
@@ -1055,18 +1011,8 @@ def test_hosted_html_output_race_preserves_winner_and_inspectable_sidecar_residu
     note = {
         "id": 42,
         "title": "Hosted",
-        "blocks": [_hosted_html_marker("PHOTO", "public.png")],
-        "attachments": [
-            {
-                "id": 1,
-                "identifier": "PHOTO",
-                "kind": "image",
-                "uti": "public.png",
-                "filename": source.name,
-                "assetPaths": [str(source)],
-                "paths": [str(source)],
-            }
-        ],
+        "blocks": [attachment_marker("PHOTO", "public.png")],
+        "attachments": photo_attachments(source),
     }
 
     class Store:
@@ -1120,21 +1066,6 @@ def test_hosted_html_output_race_preserves_winner_and_inspectable_sidecar_residu
     bundle.close()
 
 
-def _hosted_html_marker(identifier: str, uti: str) -> dict:
-    return {
-        "style": "body",
-        "text": "\ufffc",
-        "runs": [
-            {
-                "text": "[attachment]",
-                "attachmentMarker": True,
-                "attachmentIdentifier": identifier,
-                "attachmentUti": uti,
-            }
-        ],
-    }
-
-
 def test_hosted_nonembedded_html_materializes_explicit_sidecar_without_leaks(
     tmp_path,
     monkeypatch,
@@ -1156,9 +1087,9 @@ def test_hosted_nonembedded_html_materializes_explicit_sidecar_without_leaks(
         "id": 42,
         "title": "Hosted",
         "blocks": [
-            _hosted_html_marker("PHOTO", "public.png"),
-            _hosted_html_marker("DRAWING", "com.apple.drawing.2"),
-            _hosted_html_marker("CARD", "public.url"),
+            attachment_marker("PHOTO", "public.png"),
+            attachment_marker("DRAWING", "com.apple.drawing.2"),
+            attachment_marker("CARD", "public.url"),
         ],
         "attachments": [
             {
@@ -1283,18 +1214,8 @@ def test_hosted_html_output_failure_leaves_inspectable_sidecar_residue(
     note = {
         "id": 42,
         "title": "Failure",
-        "blocks": [_hosted_html_marker("PHOTO", "public.png")],
-        "attachments": [
-            {
-                "id": 1,
-                "identifier": "PHOTO",
-                "kind": "image",
-                "uti": "public.png",
-                "filename": source.name,
-                "assetPaths": [str(source)],
-                "paths": [str(source)],
-            }
-        ],
+        "blocks": [attachment_marker("PHOTO", "public.png")],
+        "attachments": photo_attachments(source),
     }
 
     class Store:
@@ -1546,21 +1467,7 @@ def test_descriptor_publication_has_no_staging_path_to_swap(
     assert "stagingPath" not in receipt
     assert "stagingName" not in receipt
     assert not list(tmp_path.glob(".notesctl-output-*"))
-    real_clone = output_capabilities_mod._clone_file_no_replace
-
-    def verify_descriptor_source(source_fd, directory_fd, target):
-        assert os.pread(source_fd, 64, 0) == b"transaction"
-        assert not any(
-            name.startswith(".notesctl-output-")
-            for name in os.listdir(directory_fd)
-        )
-        return real_clone(source_fd, directory_fd, target)
-
-    monkeypatch.setattr(
-        output_capabilities_mod,
-        "_clone_file_no_replace",
-        verify_descriptor_source,
-    )
+    _check_every_clone_source(monkeypatch)
     finalize_output_receipts(bundle.output_receipts, success=True)
     bundle.close()
 
@@ -1673,21 +1580,7 @@ def test_hosted_asset_publication_has_no_temporary_path_to_swap(
     _activate(bundle, monkeypatch)
     output = resolve_output_directory(token)
     assert output is not None
-    real_clone = output_capabilities_mod._clone_file_no_replace
-
-    def verify_descriptor_source(source_fd, directory_fd, target):
-        assert os.pread(source_fd, 64, 0) == b"transaction"
-        assert not any(
-            name.startswith(".notesctl-output-")
-            for name in os.listdir(directory_fd)
-        )
-        return real_clone(source_fd, directory_fd, target)
-
-    monkeypatch.setattr(
-        output_capabilities_mod,
-        "_clone_file_no_replace",
-        verify_descriptor_source,
-    )
+    _check_every_clone_source(monkeypatch)
     try:
         output.write_file("asset.bin", content=b"transaction", reserve=False)
     finally:
@@ -1858,28 +1751,8 @@ def test_hosted_template_assets_root_is_the_folder_the_caller_opened(
     (tmp_path / existing).mkdir(parents=True)
     source = tmp_path / "source.png"
     source.write_bytes(b"png")
-    attachment = {
-        "id": 11,
-        "identifier": "IMAGE",
-        "kind": "image",
-        "uti": "public.png",
-        "filename": "source.png",
-        "paths": [str(source)],
-    }
-    blocks = [
-        {
-            "style": "body",
-            "text": "￼",
-            "runs": [
-                {
-                    "text": "[attachment]",
-                    "attachmentMarker": True,
-                    "attachmentIdentifier": "IMAGE",
-                    "attachmentUti": "public.png",
-                }
-            ],
-        }
-    ]
+    attachment = png_attachment(source)
+    blocks = [attachment_marker("IMAGE", "public.png")]
     custom = template(assets={"mode": "copy", "pathStyle": "relative", "directory": "a/b"})
     template_path = tmp_path / "template.json"
     template_path.write_text(json.dumps(custom))

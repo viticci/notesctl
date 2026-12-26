@@ -4,21 +4,11 @@ import pytest
 
 from notesctl.template_schema import TemplateValidationError
 from notesctl.template_store import MAX_TEMPLATE_BYTES, TemplateStore, TemplateStoreError
+from tests.helpers import highlight_template
 
 
 def template(description="test"):
-    return {
-        "schemaVersion": 1,
-        "extends": "standard-markdown",
-        "description": description,
-        "rules": {
-            "inline.highlight.blue": {
-                "mode": "wrap",
-                "before": "[info_box]",
-                "after": "[/info_box]",
-            }
-        },
-    }
+    return highlight_template(description)
 
 
 def test_save_load_list_and_permissions(tmp_path):

@@ -4,7 +4,6 @@ import base64
 import io
 import json
 import os
-import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +32,7 @@ from tests.capability_policy import (
     CALLER_PATH_ENVIRONMENT,
     HOST_REPLACED_PATH_ENVIRONMENT,
 )
+from tests.helpers import archived_runtime
 
 
 class _Pipe:
@@ -48,26 +48,7 @@ class _Pipe:
 
 
 def _archived_runtime(tmp_path: Path, source: str) -> read_broker.HostedRuntime:
-    app = tmp_path / "Sealed.app"
-    runtime = app / "Contents/Resources/CapabilityRuntime"
-    runtime.mkdir(parents=True)
-    archive = tmp_path / "runtime.pyz"
-    main = (
-        "import sys\n"
-        "if sys.argv[1] != 'cli': raise SystemExit(64)\n"
-        "sys.argv = ['notesctl', *sys.argv[2:]]\n"
-        + source
-    )
-    with zipfile.ZipFile(archive, "w") as package:
-        package.writestr("__main__.py", main)
-    descriptor = os.open(archive, os.O_RDONLY)
-    archive.unlink()
-    return read_broker.HostedRuntime(
-        archive_fd=descriptor,
-        expected_cdhash="0" * 40,
-        runtime=runtime,
-        app=app,
-    )
+    return archived_runtime(tmp_path, source, "Sealed.app")
 
 
 def _path_case(

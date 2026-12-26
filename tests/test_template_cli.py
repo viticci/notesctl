@@ -7,21 +7,11 @@ import pytest
 
 from notesctl import cli
 from notesctl.cli import build_parser, main
+from tests.helpers import highlight_template
 
 
 def template(description="CLI test"):
-    return {
-        "schemaVersion": 1,
-        "extends": "standard-markdown",
-        "description": description,
-        "rules": {
-            "inline.highlight.blue": {
-                "mode": "wrap",
-                "before": "[info_box]",
-                "after": "[/info_box]",
-            }
-        },
-    }
+    return highlight_template(description)
 
 
 @pytest.mark.parametrize(

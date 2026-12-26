@@ -85,6 +85,15 @@ def test_create_note_reports_automation_permission_denial(monkeypatch):
         create_note("Title", "body")
 
 
+def _version_reply(command) -> subprocess.CompletedProcess:
+    reply = {
+        "status": "ok",
+        "protocolVersion": bridge_mod.BRIDGE_PROTOCOL_VERSION,
+        "supportedActions": SUPPORTED_ACTIONS,
+    }
+    return subprocess.CompletedProcess(command, 0, stdout=json.dumps(reply), stderr="")
+
+
 def test_create_note_uses_bridge_when_available(monkeypatch):
     monkeypatch.setattr(bridge_mod, "bridge_available", lambda: True)
     monkeypatch.setattr(bridge_mod, "bridge_path", lambda: Path("/tmp/notesctl-bridge"))
@@ -92,18 +101,7 @@ def test_create_note_uses_bridge_when_available(monkeypatch):
     def fake_run(command, input=None, **kwargs):
         payload = json.loads(input)
         if payload["action"] == "protocol_version":
-            return subprocess.CompletedProcess(
-                command,
-                0,
-                stdout=json.dumps(
-                    {
-                        "status": "ok",
-                        "protocolVersion": bridge_mod.BRIDGE_PROTOCOL_VERSION,
-                        "supportedActions": SUPPORTED_ACTIONS,
-                    }
-                ),
-                stderr="",
-            )
+            return _version_reply(command)
         assert payload["action"] == "create_note"
         assert payload["title"] == "Hello"
         return subprocess.CompletedProcess(
@@ -127,18 +125,7 @@ def test_bridge_reports_error_status(monkeypatch):
     def fake_run(command, input=None, **kwargs):
         payload = json.loads(input)
         if payload["action"] == "protocol_version":
-            return subprocess.CompletedProcess(
-                command,
-                0,
-                stdout=json.dumps(
-                    {
-                        "status": "ok",
-                        "protocolVersion": bridge_mod.BRIDGE_PROTOCOL_VERSION,
-                        "supportedActions": SUPPORTED_ACTIONS,
-                    }
-                ),
-                stderr="",
-            )
+            return _version_reply(command)
         return subprocess.CompletedProcess(
             command,
             1,

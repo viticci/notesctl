@@ -3,20 +3,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from notesctl import cli
 from notesctl import permissions
 from notesctl.mcp import clients
 from notesctl.mcp import launcher as launcher_mod
 from notesctl.mcp.installers import attach_onboard_mcp_step
-
-
-def _write_exec(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-    return path
+from tests.helpers import write_exec
 
 
 def _env(tmp_path, monkeypatch):
@@ -28,18 +21,10 @@ def _env(tmp_path, monkeypatch):
     (home / ".cursor").mkdir()
     bindir = tmp_path / "pathbin"
     bindir.mkdir()
-    for name, script in (
-        (
-            "claude",
-            "#!/bin/sh\nif [ \"$2\" = add ] || [ \"$2\" = get ] || [ \"$2\" = remove ]; then exit 0; fi\nexit 1\n",
-        ),
-        (
-            "codex",
-            "#!/bin/sh\nif [ \"$2\" = add ] || [ \"$2\" = get ] || [ \"$2\" = remove ]; then exit 0; fi\nexit 1\n",
-        ),
-    ):
-        _write_exec(bindir / name, script)
-    launcher = _write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
+    script = '#!/bin/sh\nif [ "$2" = add ] || [ "$2" = get ] || [ "$2" = remove ]; then exit 0; fi\nexit 1\n'
+    for name in ("claude", "codex"):
+        write_exec(bindir / name, script)
+    launcher = write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
     prefs = home / "Library/Application Support/NotesCTL/preferences.json"
     prefs.parent.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -104,7 +89,7 @@ def test_attach_onboard_mcp_step_none_when_no_apps(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
     monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
     monkeypatch.setenv(
-        launcher_mod.LAUNCHER_ENV, str(_write_exec(tmp_path / "notesctl", "#!/bin/sh\n"))
+        launcher_mod.LAUNCHER_ENV, str(write_exec(tmp_path / "notesctl", "#!/bin/sh\n"))
     )
     monkeypatch.setattr(clients, "application_roots", lambda: (tmp_path / "Applications",))
     data = attach_onboard_mcp_step({"status": "ok", "targets": ["handler"]}, yes=True, json_mode=True)

@@ -10,13 +10,7 @@ from notesctl.mcp import clients
 from notesctl.mcp import doctor as doctor_mod
 from notesctl.mcp import launcher as launcher_mod
 from notesctl.cli import main as notesctl_main
-
-
-def _write_exec(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-    return path
+from tests.helpers import write_exec
 
 
 def _handshake_stub() -> str:
@@ -43,8 +37,8 @@ def test_status_flags_stale_launcher_and_doctor_fix_rewrites(tmp_path, monkeypat
     apps.mkdir(parents=True)
     (apps / "Grok Build.app").mkdir()
     (home / ".cursor").mkdir()
-    old = _write_exec(tmp_path / "old" / "notesctl", "#!/bin/sh\nexit 0\n")
-    new = _write_exec(tmp_path / "new" / "notesctl", _handshake_stub())
+    old = write_exec(tmp_path / "old" / "notesctl", "#!/bin/sh\nexit 0\n")
+    new = write_exec(tmp_path / "new" / "notesctl", _handshake_stub())
     config = home / ".cursor" / "mcp.json"
     config.write_text(
         json.dumps(
@@ -94,7 +88,7 @@ def test_status_flags_stale_launcher_and_doctor_fix_rewrites(tmp_path, monkeypat
 
 
 def test_handshake_spawns_configured_command(tmp_path):
-    stub = _write_exec(tmp_path / "notesctl", _handshake_stub())
+    stub = write_exec(tmp_path / "notesctl", _handshake_stub())
     result = doctor_mod.handshake(str(stub), [])
     assert result["ok"] is True
     assert result["argv"] == [str(stub)]
@@ -119,7 +113,7 @@ def _doctor_env(tmp_path, monkeypatch) -> dict[str, Path]:
     (home / ".cursor").mkdir()
     prefs = home / "Library/Application Support/NotesCTL/preferences.json"
     prefs.parent.mkdir(parents=True)
-    new = _write_exec(tmp_path / "new" / "notesctl", _handshake_stub())
+    new = write_exec(tmp_path / "new" / "notesctl", _handshake_stub())
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
     monkeypatch.setenv(launcher_mod.LAUNCHER_ENV, str(new))
@@ -129,7 +123,7 @@ def _doctor_env(tmp_path, monkeypatch) -> dict[str, Path]:
     return {
         "home": home,
         "new": new,
-        "old": _write_exec(tmp_path / "old" / "notesctl", "#!/bin/sh\nexit 0\n"),
+        "old": write_exec(tmp_path / "old" / "notesctl", "#!/bin/sh\nexit 0\n"),
         "grok-build": home / ".cursor" / "mcp.json",
         "codex": home / ".codex" / "config.toml",
     }

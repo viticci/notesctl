@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-from pathlib import Path
 import tomllib
 from urllib.parse import parse_qs, urlparse
 
@@ -14,27 +13,15 @@ from notesctl import preferences
 from notesctl.mcp import clients, installers
 from notesctl.mcp import launcher as launcher_mod
 from notesctl.cli import main as notesctl_main
+from tests.helpers import write_exec
 
 
-_CLAUDE = """#!/bin/sh
+_CLIENT_CLI = """#!/bin/sh
 if [ "$1" = mcp ] && [ "$2" = add ]; then echo added; exit 0; fi
 if [ "$1" = mcp ] && [ "$2" = get ]; then echo notesctl; exit 0; fi
 if [ "$1" = mcp ] && [ "$2" = remove ]; then exit 0; fi
 exit 1
 """
-_CODEX = """#!/bin/sh
-if [ "$1" = mcp ] && [ "$2" = add ]; then echo added; exit 0; fi
-if [ "$1" = mcp ] && [ "$2" = get ]; then echo notesctl; exit 0; fi
-if [ "$1" = mcp ] && [ "$2" = remove ]; then exit 0; fi
-exit 1
-"""
-
-
-def _write_exec(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-    return path
 
 
 def _install_env(tmp_path, monkeypatch, *, claude: bool = True, codex: bool = True):
@@ -48,10 +35,10 @@ def _install_env(tmp_path, monkeypatch, *, claude: bool = True, codex: bool = Tr
     bindir = tmp_path / "pathbin"
     bindir.mkdir()
     if claude:
-        _write_exec(bindir / "claude", _CLAUDE)
+        write_exec(bindir / "claude", _CLIENT_CLI)
     if codex:
-        _write_exec(bindir / "codex", _CODEX)
-    launcher = _write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
+        write_exec(bindir / "codex", _CLIENT_CLI)
+    launcher = write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
     prefs = home / "Library/Application Support/NotesCTL/preferences.json"
     prefs.parent.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -233,7 +220,7 @@ def test_install_path_merges_custom_file(tmp_path, monkeypatch, capsys):
 
 def test_uninstall_leaves_entries_that_point_at_another_notesctl(tmp_path, monkeypatch, capsys):
     env = _install_env(tmp_path, monkeypatch)
-    other = _write_exec(tmp_path / "other-prefix" / "notesctl", "#!/bin/sh\nexit 0\n")
+    other = write_exec(tmp_path / "other-prefix" / "notesctl", "#!/bin/sh\nexit 0\n")
     grok_build_config = env["home"] / ".cursor" / "mcp.json"
     grok_build_config.write_text(
         json.dumps({"mcpServers": {"notesctl": {"command": str(other), "args": ["mcp", "serve", "--client", "grok-build"]}}}),
@@ -461,7 +448,7 @@ def test_a_config_with_a_byte_order_mark_is_uninstalled(tmp_path, monkeypatch, c
 
 def test_mcp_errors_outside_a_client_are_json_not_a_traceback(tmp_path, monkeypatch, capsys):
     _install_env(tmp_path, monkeypatch)
-    python = _write_exec(tmp_path / "bin" / "python3", "#!/bin/sh\nexit 0\n")
+    python = write_exec(tmp_path / "bin" / "python3", "#!/bin/sh\nexit 0\n")
     monkeypatch.setenv(launcher_mod.LAUNCHER_ENV, str(python))
     assert notesctl_main(["mcp", "install", "claude-desktop", "--yes", "--json"]) == 1
     payload = json.loads(capsys.readouterr().out)

@@ -544,7 +544,6 @@ def test_installed_smoke_uses_only_documented_read_commands(
     assert payload["status"] == "ok"
     assert payload["privateProtocol"] == PRIVATE_PROTOCOL_VERSION
     assert payload["capabilityHostProtocol"] == PROTOCOL_VERSION
-    assert payload["capabilityHostProtocol"] == PROTOCOL_VERSION
     assert payload["capabilityHostAutoStart"] is True
     assert payload["capabilityHostScope"] == "complete-protected-cli"
     assert payload["capabilityHostCommandCount"] == _command_scope()["count"]

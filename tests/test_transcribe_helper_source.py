@@ -7,22 +7,14 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import function_body
+
 
 SOURCE = (Path(__file__).parents[1] / "notesctl-transcribe.swift").read_text(encoding="utf-8")
 
 
 def _function_body(signature: str) -> str:
-    start = SOURCE.index(signature)
-    opening_brace = SOURCE.index("{", start)
-    depth = 0
-    for index in range(opening_brace, len(SOURCE)):
-        if SOURCE[index] == "{":
-            depth += 1
-        elif SOURCE[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return SOURCE[opening_brace + 1 : index]
-    raise AssertionError(f"unterminated function: {signature}")
+    return function_body(SOURCE, signature)
 
 
 def test_asset_download_timeout_and_incomplete_install_report_asset_unavailable():

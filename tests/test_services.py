@@ -2,10 +2,8 @@ import json
 import plistlib
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
-import threading
 from pathlib import Path
 
 import pytest
@@ -534,19 +532,5 @@ def test_editor_status_reports_a_damaged_launch_agent_as_not_loaded(
     assert status["available"] is False
 
 
-def test_editor_health_treats_a_non_http_listener_as_not_ready():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        listener.listen(1)
-        port = listener.getsockname()[1]
-
-        def answer_with_a_banner():
-            connection, _address = listener.accept()
-            with connection:
-                connection.recv(1024)
-                connection.sendall(b"SSH-2.0-OpenSSH_9.8\r\n")
-
-        thread = threading.Thread(target=answer_with_a_banner, daemon=True)
-        thread.start()
-        assert services._health(f"http://127.0.0.1:{port}/health") is False
-        thread.join(timeout=5)
+def test_editor_health_treats_a_non_http_listener_as_not_ready(banner_port):
+    assert services._health(f"http://127.0.0.1:{banner_port}/health") is False

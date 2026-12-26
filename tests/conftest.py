@@ -1,4 +1,6 @@
+import socket
 import sys
+import threading
 from pathlib import Path
 from uuid import uuid4
 
@@ -53,3 +55,23 @@ def basic_store(tmp_path, monkeypatch):
     monkeypatch.setenv("NOTESCTL_STORE_PATH", str(path))
     monkeypatch.delenv("NOTESCTL_STORE_DIR", raising=False)
     return path
+
+
+@pytest.fixture
+def banner_port():
+    """A local port whose listener answers one connection with an SSH banner, not HTTP."""
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+
+        def answer_with_a_banner():
+            connection, _address = listener.accept()
+            with connection:
+                connection.recv(1024)
+                connection.sendall(b"SSH-2.0-OpenSSH_9.8\r\n")
+
+        thread = threading.Thread(target=answer_with_a_banner, daemon=True)
+        thread.start()
+        yield listener.getsockname()[1]
+        thread.join(timeout=5)

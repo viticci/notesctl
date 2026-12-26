@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from notesctl import read_broker
+from tests.helpers import function_body
 
 
 ROOT = Path(__file__).parents[1]
@@ -27,17 +28,7 @@ INSTALL_SOURCE = (ROOT / "scripts/build_payload.sh").read_text(encoding="utf-8")
 
 
 def _function_body(signature: str) -> str:
-    start = SOURCE.index(signature)
-    opening_brace = SOURCE.index("{", start)
-    depth = 0
-    for index in range(opening_brace, len(SOURCE)):
-        if SOURCE[index] == "{":
-            depth += 1
-        elif SOURCE[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return SOURCE[opening_brace + 1 : index]
-    raise AssertionError(f"unterminated function: {signature}")
+    return function_body(SOURCE, signature)
 
 
 def test_private_helper_never_auto_executes_paperkit_creator_from_shared_tmp():

@@ -8057,25 +8057,12 @@ def test_delete_smart_folder_post_save_exception_is_committed_and_indeterminate(
     ] == 1
 
 
-def test_delete_smart_folder_concurrent_notesctl_write_cannot_break_emptiness(
-    copy_store: CopyStoreHarness,
-):
-    created = copy_store.call(
-        {
-            "action": "create_smart_folder",
-            "title": f"Delete race target {uuid.uuid4()}",
-            "queryJSON": '{"entity":"note","type":{"and":[{"tag":"coding"}]}}',
-        }
-    )
-    plan = copy_store.call(_smart_folder_delete_payload(created, dry_run=True))
-    payload = _smart_folder_delete_payload(
-        created,
-        dry_run=False,
-        revision=plan["revisionBefore"],
-    )
-    barrier = copy_store.path.parent / "smart-folder-delete-save"
+def _start_at_save_barrier(
+    copy_store: CopyStoreHarness, payload: dict, name: str, failure: str
+) -> tuple[subprocess.Popen, Path]:
+    """Start a helper that stops just before its save, and return it with the file that lets it go on."""
+    barrier = copy_store.path.parent / name
     ready = Path(f"{barrier}.ready")
-    release = Path(f"{barrier}.release")
     delayed = subprocess.Popen(
         [str(HELPER)],
         stdin=subprocess.PIPE,
@@ -8100,10 +8087,29 @@ def test_delete_smart_folder_concurrent_notesctl_write_cannot_break_emptiness(
             delayed.wait(timeout=5)
         stdout = delayed.stdout.read() if delayed.stdout is not None else ""
         stderr = delayed.stderr.read() if delayed.stderr is not None else ""
-        pytest.fail(
-            "guarded smart-folder delete did not reach scope save barrier: "
-            f"rc={delayed.returncode}, stdout={stdout!r}, stderr={stderr!r}"
-        )
+        pytest.fail(f"{failure}: rc={delayed.returncode}, stdout={stdout!r}, stderr={stderr!r}")
+    return delayed, Path(f"{barrier}.release")
+
+
+def test_delete_smart_folder_concurrent_notesctl_write_cannot_break_emptiness(
+    copy_store: CopyStoreHarness,
+):
+    created = copy_store.call(
+        {
+            "action": "create_smart_folder",
+            "title": f"Delete race target {uuid.uuid4()}",
+            "queryJSON": '{"entity":"note","type":{"and":[{"tag":"coding"}]}}',
+        }
+    )
+    plan = copy_store.call(_smart_folder_delete_payload(created, dry_run=True))
+    payload = _smart_folder_delete_payload(
+        created,
+        dry_run=False,
+        revision=plan["revisionBefore"],
+    )
+    delayed, release = _start_at_save_barrier(
+        copy_store, payload, "smart-folder-delete-save", "guarded smart-folder delete did not reach scope save barrier"
+    )
 
     proc, rejected = _helper_json(
         {
@@ -8155,31 +8161,9 @@ def test_delete_smart_folder_malformed_post_save_relation_is_truthful(
         dry_run=False,
         revision=plan["revisionBefore"],
     )
-    barrier = copy_store.path.parent / "smart-folder-delete-malformed"
-    ready = Path(f"{barrier}.ready")
-    release = Path(f"{barrier}.release")
-    delayed = subprocess.Popen(
-        [str(HELPER)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env={
-            **copy_store.env,
-            "NOTESCTL_PRIVATE_TEST_SCOPE_SAVE_BARRIER": str(barrier),
-        },
+    delayed, release = _start_at_save_barrier(
+        copy_store, payload, "smart-folder-delete-malformed", "smart-folder delete did not reach malformed-relation barrier"
     )
-    assert delayed.stdin is not None
-    delayed.stdin.write(json.dumps(payload))
-    delayed.stdin.close()
-    deadline = time.monotonic() + 10
-    while not ready.is_file() and delayed.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    if not ready.is_file():
-        if delayed.poll() is None:
-            delayed.kill()
-            delayed.wait(timeout=5)
-        pytest.fail("smart-folder delete did not reach malformed-relation barrier")
 
     with sqlite3.connect(copy_store.path) as conn:
         target_pk = conn.execute(
@@ -8227,37 +8211,9 @@ def test_guarded_smart_folder_concurrent_retry_rolls_back_the_loser(
             "forbiddenFolderIdentifiers": [],
         },
     }
-    barrier = copy_store.path.parent / "smart-folder-save"
-    ready = Path(f"{barrier}.ready")
-    release = Path(f"{barrier}.release")
-    delayed = subprocess.Popen(
-        [str(HELPER)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env={
-            **copy_store.env,
-            "NOTESCTL_PRIVATE_TEST_SCOPE_SAVE_BARRIER": str(barrier),
-        },
+    delayed, release = _start_at_save_barrier(
+        copy_store, payload, "smart-folder-save", "guarded smart-folder writer did not reach scope save barrier"
     )
-    assert delayed.stdin is not None
-    delayed.stdin.write(json.dumps(payload))
-    delayed.stdin.close()
-
-    deadline = time.monotonic() + 10
-    while not ready.is_file() and delayed.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.01)
-    if not ready.is_file():
-        if delayed.poll() is None:
-            delayed.kill()
-            delayed.wait(timeout=5)
-        stdout = delayed.stdout.read() if delayed.stdout is not None else ""
-        stderr = delayed.stderr.read() if delayed.stderr is not None else ""
-        pytest.fail(
-            "guarded smart-folder writer did not reach scope save barrier: "
-            f"rc={delayed.returncode}, stdout={stdout!r}, stderr={stderr!r}"
-        )
 
     winner = copy_store.call(payload)
     assert winner["status"] == "created"

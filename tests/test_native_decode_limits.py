@@ -8,6 +8,8 @@ written by Notes.
 
 from pathlib import Path
 
+from tests.helpers import function_body
+
 
 ROOT = Path(__file__).parents[1]
 SOURCE = (ROOT / "notesctl-paperkit-decode.swift").read_text(encoding="utf-8")
@@ -16,17 +18,7 @@ PENCILKIT_SOURCE = (ROOT / "notesctl-pencilkit.m").read_text(encoding="utf-8")
 
 
 def _function_body(signature: str) -> str:
-    start = SOURCE.index(signature)
-    opening_brace = SOURCE.index("{", start)
-    depth = 0
-    for index in range(opening_brace, len(SOURCE)):
-        if SOURCE[index] == "{":
-            depth += 1
-        elif SOURCE[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return SOURCE[opening_brace + 1 : index]
-    raise AssertionError(f"unterminated function: {signature}")
+    return function_body(SOURCE, signature)
 
 
 def test_bounds_are_validated_before_element_svg_or_raster_work():

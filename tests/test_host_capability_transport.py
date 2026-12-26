@@ -4,12 +4,12 @@ import json
 import array
 import os
 import socket
-import zipfile
 from pathlib import Path
 import pytest
 
 from notesctl import read_broker
 from notesctl.host_capabilities import CAPABILITY_ENV, CapabilityBundle
+from tests.helpers import archived_runtime
 
 
 @pytest.fixture(autouse=True)
@@ -26,26 +26,7 @@ def _payload(bundle: CapabilityBundle) -> dict:
 
 
 def _archived_runtime(tmp_path: Path, source: str) -> read_broker.HostedRuntime:
-    app = tmp_path / "NotesCTL Test.app"
-    runtime = app / "Contents/Resources/CapabilityRuntime"
-    runtime.mkdir(parents=True)
-    archive = tmp_path / "runtime.pyz"
-    main = (
-        "import sys\n"
-        "if sys.argv[1] != 'cli': raise SystemExit(64)\n"
-        "sys.argv = ['notesctl', *sys.argv[2:]]\n"
-        + source
-    )
-    with zipfile.ZipFile(archive, "w") as package:
-        package.writestr("__main__.py", main)
-    descriptor = os.open(archive, os.O_RDONLY)
-    archive.unlink()
-    return read_broker.HostedRuntime(
-        archive_fd=descriptor,
-        expected_cdhash="0" * 40,
-        runtime=runtime,
-        app=app,
-    )
+    return archived_runtime(tmp_path, source, "NotesCTL Test.app")
 
 
 def test_rights_round_trip_binds_opaque_id_and_closes_cleanly(tmp_path):

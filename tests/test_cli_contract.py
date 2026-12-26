@@ -14,6 +14,7 @@ from notesctl import paper as paper_mod
 from notesctl import pencilkit
 from notesctl import private as private_mod
 from notesctl.store import NotesStoreError
+from tests.helpers import attachment_marker, photo_attachments
 
 
 NOTE_UUID = "00000000-0000-0000-0000-000000000001"
@@ -1066,21 +1067,6 @@ class _ReadStore:
         return b"drawing-data"
 
 
-def _html_marker(identifier: str, uti: str) -> dict:
-    return {
-        "style": "body",
-        "text": "\ufffc",
-        "runs": [
-            {
-                "text": "[attachment]",
-                "attachmentMarker": True,
-                "attachmentIdentifier": identifier,
-                "attachmentUti": uti,
-            }
-        ],
-    }
-
-
 def test_direct_nonembedded_html_export_copies_portable_sidecar_assets(
     tmp_path,
     monkeypatch,
@@ -1098,9 +1084,9 @@ def test_direct_nonembedded_html_export_copies_portable_sidecar_assets(
         "id": 42,
         "title": "Portable",
         "blocks": [
-            _html_marker("PHOTO", "public.png"),
-            _html_marker("DRAWING", "com.apple.drawing.2"),
-            _html_marker("CARD", "public.url"),
+            attachment_marker("PHOTO", "public.png"),
+            attachment_marker("DRAWING", "com.apple.drawing.2"),
+            attachment_marker("CARD", "public.url"),
         ],
         "attachments": [
             {
@@ -1181,18 +1167,8 @@ def test_direct_nonembedded_html_output_failure_leaves_inspectable_sidecar(
     note = {
         "id": 42,
         "title": "Failure",
-        "blocks": [_html_marker("PHOTO", "public.png")],
-        "attachments": [
-            {
-                "id": 1,
-                "identifier": "PHOTO",
-                "kind": "image",
-                "uti": "public.png",
-                "filename": source.name,
-                "assetPaths": [str(source)],
-                "paths": [str(source)],
-            }
-        ],
+        "blocks": [attachment_marker("PHOTO", "public.png")],
+        "attachments": photo_attachments(source),
     }
     destination = tmp_path / "failed.html"
     args = cli.build_parser().parse_args(
@@ -1236,18 +1212,8 @@ def test_direct_nonembedded_html_supports_an_explicit_sibling_sidecar(
     note = {
         "id": 42,
         "title": "Explicit",
-        "blocks": [_html_marker("PHOTO", "public.png")],
-        "attachments": [
-            {
-                "id": 1,
-                "identifier": "PHOTO",
-                "kind": "image",
-                "uti": "public.png",
-                "filename": source.name,
-                "assetPaths": [str(source)],
-                "paths": [str(source)],
-            }
-        ],
+        "blocks": [attachment_marker("PHOTO", "public.png")],
+        "attachments": photo_attachments(source),
     }
     args = cli.build_parser().parse_args(
         [

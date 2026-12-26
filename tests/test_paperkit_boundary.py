@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.helpers import function_body
+
 
 ROOT = Path(__file__).parents[1]
 PRIVATE_SOURCE = (ROOT / "notesctl-private.m").read_text(encoding="utf-8")
@@ -16,23 +18,9 @@ SWIFT_SOURCE = (ROOT / "notesctl-paperkit-create.swift").read_text(encoding="utf
 DECODER_SOURCE = (ROOT / "notesctl-paperkit-decode.swift").read_text(encoding="utf-8")
 
 
-def _function_body(source: str, signature: str) -> str:
-    start = source.index(signature)
-    opening_brace = source.index("{", start)
-    depth = 0
-    for index in range(opening_brace, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[opening_brace + 1 : index]
-    raise AssertionError(f"unterminated function: {signature}")
-
-
 def test_valid_stroke_cannot_mask_an_invalid_shape():
-    build = _function_body(SWIFT_SOURCE, "func build(from spec: DrawingSpec)")
-    main = _function_body(SWIFT_SOURCE, "func notesctlPaperKitCreateMain() async")
+    build = function_body(SWIFT_SOURCE, "func build(from spec: DrawingSpec)")
+    main = function_body(SWIFT_SOURCE, "func notesctlPaperKitCreateMain() async")
 
     assert build.index("validatedDrawingBounds(for: spec)") < build.index(
         "var allStrokes = spec.strokes"
@@ -41,10 +29,10 @@ def test_valid_stroke_cannot_mask_an_invalid_shape():
 
 
 def test_child_runtime_and_output_transport_are_bounded_and_reaped():
-    call = _function_body(
+    call = function_body(
         PRIVATE_SOURCE, "static NSDictionary *callPaperKitCreate(NSDictionary *drawingSpec"
     )
-    reader = _function_body(PRIVATE_SOURCE, "static void paperKitReadPipe(")
+    reader = function_body(PRIVATE_SOURCE, "static void paperKitReadPipe(")
 
     assert "kPaperKitChildTimeoutSeconds = 15.0" in PRIVATE_SOURCE
     assert "kMaxPaperKitChildStdoutBytes = 32 * 1024 * 1024" in PRIVATE_SOURCE
@@ -62,7 +50,7 @@ def test_child_runtime_and_output_transport_are_bounded_and_reaped():
 
 
 def test_child_output_schema_and_artifacts_are_validated_before_use():
-    validation = _function_body(
+    validation = function_body(
         PRIVATE_SOURCE, "static BOOL validatedPaperKitCreateResult(NSDictionary *result"
     )
 
@@ -95,7 +83,7 @@ def test_internal_native_and_child_requests_use_the_eight_mib_plan_cap():
 
 
 def test_creator_self_test_is_in_memory_and_precedes_request_input():
-    main = _function_body(SWIFT_SOURCE, "func notesctlPaperKitCreateMain() async")
+    main = function_body(SWIFT_SOURCE, "func notesctlPaperKitCreateMain() async")
 
     self_test = main.index('CommandLine.arguments[0], "--self-test"')
     build = main.index("let result = try await build(from: spec)", self_test)
@@ -131,8 +119,8 @@ def test_effective_paperkit_shape_and_point_limits_match_parent_contract():
 def test_decoder_svg_colors_use_css_byte_channels_with_single_alpha():
     """The decoder's SVG must write rgba() with 0..255 channels, as CSS and
     svg_import expect, and must not apply the stroke alpha a second time."""
-    css = _function_body(DECODER_SOURCE, "private func rgbaCSS(_ rgba: [Double]?) -> String")
-    svg = _function_body(DECODER_SOURCE, "private func svgFromElements(")
+    css = function_body(DECODER_SOURCE, "private func rgbaCSS(_ rgba: [Double]?) -> String")
+    svg = function_body(DECODER_SOURCE, "private func svgFromElements(")
 
     assert 'rgba(%ld,%ld,%ld,%.4f)' in css
     assert "* 255).rounded()" in css

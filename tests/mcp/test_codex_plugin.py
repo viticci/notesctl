@@ -9,6 +9,7 @@ from pathlib import Path
 from notesctl.cli import main as notesctl_main
 from notesctl.mcp import clients
 from notesctl.mcp import launcher as launcher_mod
+from tests.helpers import write_exec
 
 # A codex stand-in: records its argv and edits ~/.codex/config.toml the way
 # `codex plugin` does, so detection reads a real config.
@@ -41,23 +42,16 @@ config.write_text(text)
 """
 
 
-def _write_exec(path: Path, text: str) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    path.chmod(0o755)
-    return path
-
-
 def _env(tmp_path, monkeypatch, *, marketplace: bool = True) -> dict[str, Path]:
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
     host = home / "Applications/NotesCTL Capability Host.app"
     resources = host / "Contents/Resources"
     if marketplace:
-        _write_exec(resources / ".agents/plugins/marketplace.json", '{"name": "notesctl-local"}\n')
+        write_exec(resources / ".agents/plugins/marketplace.json", '{"name": "notesctl-local"}\n')
     bindir = tmp_path / "pathbin"
-    _write_exec(bindir / "codex", _CODEX)
-    launcher = _write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
+    write_exec(bindir / "codex", _CODEX)
+    launcher = write_exec(tmp_path / "bin" / "notesctl", "#!/bin/sh\nexit 0\n")
     prefs = home / "Library/Application Support/NotesCTL/preferences.json"
     prefs.parent.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))

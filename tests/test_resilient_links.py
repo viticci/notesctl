@@ -351,22 +351,8 @@ def test_disable_withdraws_only_the_resolver_route(
     assert state["route"] == (None if withdrawn else route)
 
 
-def test_resolver_health_treats_a_non_http_listener_as_not_ready():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        listener.listen(1)
-        port = listener.getsockname()[1]
-
-        def answer_with_a_banner():
-            connection, _address = listener.accept()
-            with connection:
-                connection.recv(1024)
-                connection.sendall(b"SSH-2.0-OpenSSH_9.8\r\n")
-
-        thread = threading.Thread(target=answer_with_a_banner, daemon=True)
-        thread.start()
-        assert resilient_links._health(f"http://127.0.0.1:{port}/health") is False
-        thread.join(timeout=5)
+def test_resolver_health_treats_a_non_http_listener_as_not_ready(banner_port):
+    assert resilient_links._health(f"http://127.0.0.1:{banner_port}/health") is False
 
 
 def test_disable_removes_active_marker_and_config(tmp_path, monkeypatch):

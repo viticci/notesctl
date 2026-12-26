@@ -732,7 +732,6 @@ def test_private_helper_and_handler_sources_expose_only_bounded_anchor_actions()
     assert '#if LINK_SERVICE' in handler
     assert 'arguments: ["url", anchor]' in handler
     assert 'resourceText("notesctl-read-broker-socket-path")' in handler
-    assert 'arguments: ["url", anchor]' in handler
     assert "ProcessInfo.processInfo.environment" in handler
     assert 'STDIN_FILENO, "/dev/null", O_RDONLY' in handler
     assert 'STDOUT_FILENO, "/dev/null", O_WRONLY' in handler

@@ -13,6 +13,7 @@ import pytest
 from notesctl import html_export
 from notesctl.html_export import HTMLAsset, render_note_html, render_notes_html
 from notesctl.notes_proto import DIVIDER_UTI
+from tests.helpers import attachment_marker
 from tests.proto_builders import encode_table
 
 
@@ -365,21 +366,6 @@ def _thumb_html(html_out: str) -> str:
     return html_out.split(marker, 1)[1].split("</div>", 1)[0] if marker in html_out else ""
 
 
-def _marker_block(identifier: str, uti: str) -> dict:
-    return {
-        "style": "body",
-        "text": "\ufffc",
-        "runs": [
-            {
-                "text": "[attachment]",
-                "attachmentMarker": True,
-                "attachmentIdentifier": identifier,
-                "attachmentUti": uti,
-            }
-        ],
-    }
-
-
 def _image_attachment(identifier: str, source: Path) -> dict:
     return {
         "id": identifier,
@@ -469,9 +455,9 @@ def test_attachment_markers_place_by_identity_in_body_order_and_do_not_duplicate
     note = _rich_note(
         blocks=[
             {"style": "body", "text": "Before"},
-            _marker_block("FIRST", "public.png"),
+            attachment_marker("FIRST", "public.png"),
             {"style": "body", "text": "Between"},
-            _marker_block("SECOND", "public.png"),
+            attachment_marker("SECOND", "public.png"),
             {"style": "body", "text": "After"},
         ],
         # Metadata order is deliberately unrelated to body order.
@@ -511,7 +497,7 @@ def test_link_card_marker_places_card_in_body_order_without_trailing_duplicate()
     note = _rich_note(
         blocks=[
             {"style": "body", "text": "Before card"},
-            _marker_block("CARD-ID", "public.url"),
+            attachment_marker("CARD-ID", "public.url"),
             {"style": "body", "text": "After card"},
         ],
         attachments=[attachment],
@@ -631,7 +617,7 @@ def test_native_divider_marker_renders_horizontal_rule():
     note = _rich_note(
         blocks=[
             {"style": "body", "text": "Before"},
-            _marker_block("DIVIDER", DIVIDER_UTI),
+            attachment_marker("DIVIDER", DIVIDER_UTI),
             {"style": "body", "text": "After"},
         ],
         attachments=[],
@@ -657,7 +643,7 @@ def test_native_table_marker_renders_semantic_escaped_html():
         {77: encode_table([["Name", "Details"], ["One", "A\nB"], ["<script>", "safe"]])}
     )
     note = _rich_note(
-        blocks=[{"style": "body", "text": "Before"}, _marker_block("TABLE-ID", "com.apple.notes.table")],
+        blocks=[{"style": "body", "text": "Before"}, attachment_marker("TABLE-ID", "com.apple.notes.table")],
         attachments=[attachment],
     )
 
@@ -688,7 +674,7 @@ def test_classic_drawing_marker_renders_generated_svg_inline(monkeypatch):
         lambda decoded: '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
     )
     note = _rich_note(
-        blocks=[_marker_block("DRAWING-ID", "com.apple.drawing.2")],
+        blocks=[attachment_marker("DRAWING-ID", "com.apple.drawing.2")],
         attachments=[attachment],
     )
 
@@ -725,7 +711,7 @@ def test_paper_drawing_marker_renders_generated_svg_inline(monkeypatch):
         lambda decoded: '<svg xmlns="http://www.w3.org/2000/svg"><circle r="2"/></svg>',
     )
     note = _rich_note(
-        blocks=[_marker_block("PAPER-ID", "com.apple.paper")],
+        blocks=[attachment_marker("PAPER-ID", "com.apple.paper")],
         attachments=[attachment],
     )
 
@@ -755,7 +741,7 @@ def test_drawing_uses_inline_preview_image_when_vector_decode_fails(tmp_path, mo
         lambda *_args: (_ for _ in ()).throw(ValueError("not decodable")),
     )
     note = _rich_note(
-        blocks=[_marker_block("PAPER-PREVIEW", "com.apple.paper")],
+        blocks=[attachment_marker("PAPER-PREVIEW", "com.apple.paper")],
         attachments=[attachment],
     )
 
@@ -818,7 +804,7 @@ def test_nonembedded_generated_drawing_uses_sidecar_content_contract(monkeypatch
 
     html_out = render_note_html(
         _rich_note(
-            blocks=[_marker_block("DRAWING-SIDECAR", "com.apple.drawing.2")],
+            blocks=[attachment_marker("DRAWING-SIDECAR", "com.apple.drawing.2")],
             attachments=[attachment],
         ),
         store=store,
