@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import concurrent.futures
+import io
 import json
 import os
 import plistlib
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1583,6 +1585,28 @@ def test_only_the_apps_own_launcher_gets_the_hosts_descriptor(monkeypatch, tmp_p
     with read_broker._archive_for_child(hosted_runtime) as descriptor:
         assert descriptor != hosted_runtime.archive_fd
     os.close(hosted_runtime.archive_fd)
+
+
+def test_run_ready_command_tolerates_missing_time_tzset(monkeypatch, tmp_path):
+    payload = json.dumps({"argv": ["recent", "--limit", "5"], "scratch": str(tmp_path)}).encode()
+    stdin = SimpleNamespace(buffer=io.BytesIO(struct.pack("!I", len(payload)) + payload))
+    called: list[list[str]] = []
+
+    def fake_run_and_exit() -> None:
+        called.append(list(sys.argv))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(read_broker.sys, "stdin", stdin)
+    monkeypatch.setattr(read_broker.sys, "argv", ["notesctl"])
+    monkeypatch.delattr(read_broker.time, "tzset", raising=False)
+    monkeypatch.setattr(cli, "prepare", lambda: None)
+    monkeypatch.setattr(cli, "run_and_exit", fake_run_and_exit)
+
+    with pytest.raises(SystemExit) as exc:
+        read_broker.run_ready_command([])
+
+    assert exc.value.code == 0
+    assert called == [["notesctl", "recent", "--limit", "5"]]
 
 
 def test_client_files_never_reach_the_ready_process(ready, tmp_path):
