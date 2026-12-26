@@ -600,6 +600,9 @@ def _is_our_marketplace(plugin: dict[str, Any]) -> bool:
     source, ours = plugin["marketplaceSource"], plugin["marketplace"]
     if not isinstance(source, str) or source == ours:
         return source == ours
+    # When the host app is itself a symlink, uninstalling removes only the link, so the app it points at keeps its plugin.
+    if Path(ours).parents[1].is_symlink():
+        return False
     try:
         return os.path.samefile(source, ours)
     except (OSError, ValueError):

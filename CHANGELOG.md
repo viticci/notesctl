@@ -7,7 +7,7 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 - Protected commands such as `notesctl recent` work on Intel Macs. They failed because the Python that NotesCTL installs there lacks a time zone function. Thanks to @zirition for the fix (#2).
 - Uninstalling NotesCTL leaves its ChatGPT plugin alone when that plugin belongs to another copy of NotesCTL. It was removed too.
 - `notesctl mcp uninstall codex` reports `changed: true` after removing the entry through the `codex` command. It said nothing had changed.
-- The setup window's menu bar says NotesCTL, and macOS names the template editor's background item after NotesCTL Capability Host. They showed the file names `notesctl-permissions` and `notesctl-editor`.
+- The setup window's menu bar says NotesCTL. It showed the file name `notesctl-permissions`.
 - Source builds made with `NOTESCTL_CAPABILITY_PYTHON` start two commands at once reliably. The downloaded app and ordinary source builds were not affected.
 
 ## 1.1.1

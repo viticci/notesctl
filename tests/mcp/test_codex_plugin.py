@@ -178,6 +178,26 @@ def test_uninstall_knows_its_own_plugin_under_another_spelling_of_the_path(tmp_p
     assert clients.detect_codex_plugin()["marketplaceSource"] is None
 
 
+def test_uninstall_leaves_the_plugin_of_the_app_its_own_host_links_to(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    host = env["resources"].parents[1]
+    other = tmp_path / "other" / host.name
+    other.parent.mkdir()
+    host.rename(other)
+    host.symlink_to(other)
+    config = env["home"] / ".codex/config.toml"
+    text = (
+        f'[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "{other / "Contents/Resources"}"\n\n'
+        '[plugins."notesctl@notesctl-local"]\nenabled = true\n'
+    )
+    config.write_text(text, encoding="utf-8")
+
+    for target in ("--all", "codex-plugin"):
+        assert _run(capsys, "mcp", "uninstall", target, "--yes", "--json")[0] == 0
+    assert _codex_calls(env["home"]) == []
+    assert config.read_text(encoding="utf-8") == text
+
+
 def test_uninstalling_codex_through_its_command_reports_the_change(tmp_path, monkeypatch, capsys):
     env = _env(tmp_path, monkeypatch)
     config = env["home"] / ".codex/config.toml"

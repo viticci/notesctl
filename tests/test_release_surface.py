@@ -1163,9 +1163,6 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     editor_marker = support_dir / "editor-active"
     assert "RunAtLoad" not in editor_payload
     assert editor_payload["KeepAlive"] == {"PathState": {str(editor_marker): True}}
-    # macOS shows this app's name for the background item instead of the script's.
-    with (ROOT / "notesctl-url-handler-Info.plist").open("rb") as handle:
-        assert editor_payload["AssociatedBundleIdentifiers"] == plistlib.load(handle)["CFBundleIdentifier"]
     # The editor never reads the Notes database, so it must not run from the
     # Full Disk Access URL-handler app.
     assert str(handler) not in editor_payload["ProgramArguments"][0]
