@@ -87,7 +87,7 @@ MODE_ENV = "NOTESCTL_CAPABILITY_HOST"
 SOCKET_ENV = "NOTESCTL_READ_BROKER_SOCKET"
 AGENT_ENV = "NOTESCTL_READ_BROKER_LAUNCH_AGENT"
 ARCHIVE_FD_ENV = "NOTESCTL_CAPABILITY_ARCHIVE_FD"
-BUNDLED_PYTHON_NAME = "NotesCTL Python Runtime"
+BUNDLED_PYTHON = "Contents/MacOS/NotesCTL Python Runtime"
 HOST_CDHASH_ENV = "NOTESCTL_CAPABILITY_HOST_CDHASH"
 RUNTIME_ENV = "NOTESCTL_CAPABILITY_RUNTIME"
 CAPABILITY_HOST_APP_ENV = "NOTESCTL_CAPABILITY_HOST_APP"
@@ -1477,7 +1477,7 @@ def _archive_for_child(hosted_runtime: HostedRuntime) -> Iterator[int]:
     from the descriptor the host already runs from and never from a path.
     """
 
-    if Path(sys.executable).name == BUNDLED_PYTHON_NAME:
+    if Path(sys.executable) == hosted_runtime.app / BUNDLED_PYTHON:
         yield hosted_runtime.archive_fd
         return
     descriptor, name = tempfile.mkstemp(prefix="notesctl-python-archive.", dir="/private/tmp")
@@ -1490,7 +1490,10 @@ def _archive_for_child(hosted_runtime: HostedRuntime) -> Iterator[int]:
             chunk = os.pread(hosted_runtime.archive_fd, size - offset, offset)
             if not chunk:
                 raise OSError("the NotesCTL archive ended early")
-            offset += os.write(descriptor, chunk)
+            written = os.write(descriptor, chunk)
+            if not written:
+                raise OSError("could not copy the NotesCTL archive")
+            offset += written
         os.lseek(descriptor, 0, os.SEEK_SET)
         yield descriptor
     finally:

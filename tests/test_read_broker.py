@@ -1552,6 +1552,7 @@ def test_overlapping_starts_keep_their_own_place_in_the_archive(tmp_path, mode):
     archive = os.pread(hosted_runtime.archive_fd, 1 << 20, 0)
     environment = read_broker._service_environment(tmp_path / "broker.sock", hosted_runtime)
     started = []
+    os.lseek(hosted_runtime.archive_fd, 21, os.SEEK_SET)
     try:
         # Both are inside the archive at once: the second moves after the first has, before it reads.
         for place in ("30", "7"):
@@ -1563,6 +1564,7 @@ def test_overlapping_starts_keep_their_own_place_in_the_archive(tmp_path, mode):
         for process, place in zip(started, (30, 7)):
             stdout, stderr = process.communicate(b"\n", timeout=30)
             assert (stdout.decode().split(), stderr) == ([str(place), archive[place : place + 8].hex()], b"")
+        assert os.lseek(hosted_runtime.archive_fd, 0, os.SEEK_CUR) == 21  # the host's own place too
     finally:
         for process in started:
             process.kill()
@@ -1570,11 +1572,17 @@ def test_overlapping_starts_keep_their_own_place_in_the_archive(tmp_path, mode):
         os.close(hosted_runtime.archive_fd)
 
 
-def test_the_apps_own_launcher_still_gets_the_hosts_descriptor(monkeypatch, tmp_path):
-    # It accepts only the fixed /dev/fd/198 and unpacks its own archive.
+def test_only_the_apps_own_launcher_gets_the_hosts_descriptor(monkeypatch, tmp_path):
+    hosted_runtime = _fake_hosted_runtime(tmp_path, "")
+    # The app's launcher accepts only the fixed /dev/fd/198 and unpacks its own archive.
+    monkeypatch.setattr(sys, "executable", str(hosted_runtime.app / "Contents/MacOS/NotesCTL Python Runtime"))
+    with read_broker._archive_for_child(hosted_runtime) as descriptor:
+        assert descriptor == hosted_runtime.archive_fd
+    # Any other Python loads from what it gets, whatever its name.
     monkeypatch.setattr(sys, "executable", str(tmp_path / "NotesCTL Python Runtime"))
-    with read_broker._archive_for_child(_stub_hosted_runtime(tmp_path)) as descriptor:
-        assert descriptor == -1
+    with read_broker._archive_for_child(hosted_runtime) as descriptor:
+        assert descriptor != hosted_runtime.archive_fd
+    os.close(hosted_runtime.archive_fd)
 
 
 def test_client_files_never_reach_the_ready_process(ready, tmp_path):
