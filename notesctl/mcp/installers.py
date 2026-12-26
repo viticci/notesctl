@@ -358,9 +358,9 @@ def uninstall_codex(
         return entry
     if binary:
         _run([binary, *launcher_mod.codex_remove_argv()[1:]], runner=runner)
-    removed = config_writers.remove_toml_server(path, dry_run=dry_run)
-    entry["ok"] = True
-    entry["changed"] = bool(removed.get("changed"))
+    # Raises if an entry is still there. The caller found one, so it is gone now, whichever step removed it.
+    config_writers.remove_toml_server(path, dry_run=dry_run)
+    entry.update(ok=True, changed=True)
     if not dry_run:
         preferences.remove_mcp_client("codex")
     return entry
@@ -594,8 +594,20 @@ def refresh_installed_plugins() -> list[dict[str, Any]]:
     return [install_one(client, dry_run=False, write_config=True) for client in targets]
 
 
+def _is_our_marketplace(plugin: dict[str, Any]) -> bool:
+    """Whether the marketplace registered in Codex is this host's, however its path is spelled."""
+
+    source, ours = plugin["marketplaceSource"], plugin["marketplace"]
+    if not isinstance(source, str) or source == ours:
+        return source == ours
+    try:
+        return os.path.samefile(source, ours)
+    except (OSError, ValueError):
+        return False
+
+
 def uninstall_codex_plugin(*, dry_run: bool, runner: RunProc | None) -> dict[str, Any]:
-    """Remove the NotesCTL plugin and its marketplace from Codex."""
+    """Remove the NotesCTL plugin and its marketplace from Codex, unless they belong to another NotesCTL."""
 
     info = clients_mod.detect_codex_plugin()
     entry: dict[str, Any] = {
@@ -605,11 +617,17 @@ def uninstall_codex_plugin(*, dry_run: bool, runner: RunProc | None) -> dict[str
         "ok": True,
         "changed": False,
     }
+    source = info["marketplaceSource"]
+    if source is not None and not _is_our_marketplace(info):
+        entry.update(commands=[], note=f"Left in place: the NotesCTL plugin in Codex comes from {source}, not this NotesCTL.")
+        if dry_run:
+            entry["dryRun"] = True
+        return entry
     binary = info.get("codex")
     commands: list[list[str]] = []
     if binary and info["configured"]:
         commands.append([str(binary), "plugin", "remove", clients_mod.CODEX_PLUGIN_SELECTOR])
-    if binary and info.get("marketplaceSource") is not None:
+    if binary and source is not None:
         commands.append([str(binary), "plugin", "marketplace", "remove", clients_mod.CODEX_PLUGIN_MARKETPLACE])
     entry["commands"] = commands
     if not commands:
@@ -904,7 +922,7 @@ def uninstall_clients(
         if (
             clients_mod.CODEX_PLUGIN_CLIENT not in client_ids
             and plugin["configured"]
-            and plugin["marketplaceSource"] == plugin["marketplace"]
+            and _is_our_marketplace(plugin)
         ):
             client_ids.append(clients_mod.CODEX_PLUGIN_CLIENT)
         # Only a full uninstall stops remote access; a named app leaves it running.

@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from notesctl import preferences
 from notesctl.cli import main as notesctl_main
 from notesctl.mcp import clients
 from notesctl.mcp import launcher as launcher_mod
@@ -136,6 +137,61 @@ def test_uninstall_removes_the_plugin_and_a_full_uninstall_includes_it(tmp_path,
     rc, payload = _run(capsys, "mcp", "uninstall", "--all", "--yes", "--json")
     assert "codex-plugin" in [item["client"] for item in payload["clients"]]
     assert clients.detect_codex_plugin()["configured"] is False
+
+
+def test_uninstall_leaves_a_plugin_that_belongs_to_another_notesctl(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    config = env["home"] / ".codex/config.toml"
+    config.write_text(
+        '[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "/other/Contents/Resources"\n\n'
+        '[plugins."notesctl@notesctl-local"]\nenabled = true\n',
+        encoding="utf-8",
+    )
+    before = config.read_text(encoding="utf-8")
+    # This copy installed the plugin once; the other copy registered it again since.
+    preferences.add_mcp_client("codex-plugin")
+
+    for target in ("--all", "codex-plugin"):
+        for extra in (["--dry-run"], ["--yes"]):
+            rc, payload = _run(capsys, "mcp", "uninstall", target, *extra, "--json")
+            row = next(item for item in payload["clients"] if item["client"] == "codex-plugin")
+            assert (rc, row["ok"], row["changed"], row["commands"]) == (0, True, False, [])
+            assert "Left in place" in row["note"] and "/other/Contents/Resources" in row["note"]
+    assert _codex_calls(env["home"]) == []
+    assert config.read_text(encoding="utf-8") == before
+
+
+def test_uninstall_knows_its_own_plugin_under_another_spelling_of_the_path(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    (tmp_path / "alias").symlink_to(env["home"])
+    alias = tmp_path / "alias" / env["resources"].relative_to(env["home"])
+    (env["home"] / ".codex/config.toml").write_text(
+        f'[marketplaces.notesctl-local]\nsource_type = "local"\nsource = "{alias}"\n\n'
+        '[plugins."notesctl@notesctl-local"]\nenabled = true\n',
+        encoding="utf-8",
+    )
+
+    _, payload = _run(capsys, "mcp", "uninstall", "--all", "--yes", "--json")
+
+    row = next(item for item in payload["clients"] if item["client"] == "codex-plugin")
+    assert row["ok"] is True and row["changed"] is True
+    assert clients.detect_codex_plugin()["marketplaceSource"] is None
+
+
+def test_uninstalling_codex_through_its_command_reports_the_change(tmp_path, monkeypatch, capsys):
+    env = _env(tmp_path, monkeypatch)
+    config = env["home"] / ".codex/config.toml"
+    config.write_text(f'[mcp_servers.notesctl]\ncommand = "{env["launcher"]}"\n', encoding="utf-8")
+    # Remove the entry the way the real `codex mcp remove` does.
+    binary = tmp_path / "pathbin/codex"
+    binary.write_text(_CODEX.replace('elif args[:2] != ["mcp", "remove"]:', 'elif args[:2] == ["mcp", "remove"]:\n    text = drop("[mcp_servers.notesctl]")\nelse:'))
+
+    rc, payload = _run(capsys, "mcp", "uninstall", "codex", "--yes", "--json")
+
+    assert _codex_calls(env["home"]) == [["mcp", "remove", "notesctl"]]
+    assert "notesctl" not in config.read_text(encoding="utf-8")
+    assert (rc, payload["clients"][0]["changed"]) == (0, True)
+    assert _run(capsys, "mcp", "uninstall", "codex", "--yes", "--json")[1]["clients"][0]["changed"] is False
 
 
 def test_repair_routes_existing_plugin_through_its_manager(tmp_path, monkeypatch):
