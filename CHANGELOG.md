@@ -2,7 +2,7 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
-## Unreleased
+## 1.1.1
 
 - `notesctl mcp uninstall --detected` removes nothing when it finds no app. It disconnected everything instead, including the ChatGPT plugin and remote access through Tailscale.
 - Uninstalling NotesCTL from Cline or Grok clears every settings file those apps read. An entry in the second file stayed, and NotesCTL still said it was removed.
