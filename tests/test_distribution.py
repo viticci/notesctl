@@ -356,6 +356,8 @@ def test_local_certificate_signs_source_builds_and_is_remembered(tmp_path):
     for verb in ("create-keychain", "unlock-keychain"):
         subprocess.run(["/usr/bin/security", verb, "-p", "test", str(password_keychain)], check=True, capture_output=True)
     env["NOTESCTL_TEST_SIGNING_PASSWORD_KEYCHAIN"] = str(password_keychain)
+    # An account always has a keychain on its search list. The suite's own home has none.
+    subprocess.run(["/usr/bin/security", "list-keychains", "-d", "user", "-s", str(password_keychain)], check=True)
 
     def install() -> str:
         result = subprocess.run(

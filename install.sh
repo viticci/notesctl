@@ -499,7 +499,7 @@ fi
 if ! holds_our_library "$LIB_DIR"; then
   for other_item in notesctl runtime uninstall.sh "NotesCTL Editor" "NotesCTL Setup" notesctl-bridge notesctl-pasteboard \
     notesctl-transcribe notesctl-private notesctl-pencilkit notesctl-paper notesctl-paperkit-decode notesctl-paperkit-create \
-    libnotesctl-paperkit-create.dylib .notesctl-runtime-paths.json .notesctl-build-report.json .notesctl-url-handler-app \
+    .notesctl-runtime-paths.json .notesctl-build-report.json .notesctl-url-handler-app \
     .notesctl-link-service-app .notesctl-link-setup-app .notesctl-url-handler-signing-identity
   do
     { [ ! -e "$LIB_DIR/$other_item" ] && [ ! -L "$LIB_DIR/$other_item" ]; } || \

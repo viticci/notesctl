@@ -19,6 +19,7 @@ _HOME = Path.home()
 os.environ.setdefault("UV_CACHE_DIR", str(_HOME / ".cache/uv"))
 os.environ.setdefault("UV_PYTHON_INSTALL_DIR", str(_HOME / ".local/share/uv/python"))
 SUITE_HOME = Path(tempfile.mkdtemp(prefix="notesctl-suite-home-")).resolve()
+(SUITE_HOME / "Library/Preferences").mkdir(parents=True)  # macOS keeps the keychain search list there
 os.environ["HOME"] = str(SUITE_HOME)
 os.environ["PATH"] = os.pathsep.join(
     folder for folder in os.environ.get("PATH", "").split(os.pathsep)
