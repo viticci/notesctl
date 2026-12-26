@@ -17,8 +17,8 @@ You don't have to do anything when you upgrade:
 
 - An installer you stop with Control-C, or that something else stops, says so, reports a failure, and leaves the earlier NotesCTL as it was. It could report success.
 - The installer stops before it changes anything when `~/.local/bin/notesctl` is some other program. It replaced it. It also leaves a `notes` or `nctl` that belongs to something else; it moved it aside.
-- Attaching a file by its path fails after 15 seconds with a clear message when macOS is waiting for you to allow the folder, and changes no note. It waited forever.
-- The template editor's background service and the setup window are called **NotesCTL Editor** and **NotesCTL Setup** where macOS shows their names.
+- Attaching a file by its path fails after 15 seconds with a clear message when macOS is waiting for you to allow the folder, and changes no note. It waited forever. macOS now asks only about the folder the file is in; it asked about all three in turn.
+- The template editor's background service and the setup window are called **NotesCTL Editor** and **NotesCTL Setup** where macOS shows their names, such as the notice that an app can run in the background.
 - The uninstaller checks that it can write to every folder before it removes anything. It could remove the apps and then stop.
 - The Claude Code and ChatGPT plugins look for `notesctl` in `~/.local/bin`, then `~/bin`, then your `PATH`.
 - NotesCTL uses the Codex settings folder that `CODEX_HOME` names. It read `~/.codex` while the `codex` command changed the other folder, so uninstalling could remove another copy's connection there.
