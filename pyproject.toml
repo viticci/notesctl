@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "notesctl"
-version = "1.1.2"
+version = "1.2.0"
 description = "Power-user Apple Notes CLI for macOS."
 readme = "README.md"
 license = "MIT"

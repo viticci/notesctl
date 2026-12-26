@@ -4,7 +4,7 @@
 import AppKit
 import SwiftUI
 
-let notesCTLVersion = "1.1.2"
+let notesCTLVersion = "1.2.0"
 let guideURL = URL(string: "https://github.com/viticci/notesctl")!
 let chatGPTBundleID = "com.openai.codex"
 

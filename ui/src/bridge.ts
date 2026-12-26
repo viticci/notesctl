@@ -11,7 +11,7 @@ type Mock = { call(name: string, args: Data): Promise<Data> };
 const mock = (globalThis as { __notesctlMock?: Mock }).__notesctlMock;
 export const hosted = !mock;
 
-export const app = new App({ name: "NotesCTL", version: "1.1.2" }, {}, { autoResize: true });
+export const app = new App({ name: "NotesCTL", version: "1.2.0" }, {}, { autoResize: true });
 export const extensions = new OpenAIExtensions(app);
 
 type Listener = (event: { type: "result"; data: Data } | { type: "context"; context: Data } | { type: "error"; message: string }) => void;

@@ -1,6 +1,6 @@
 {
   "name": "notesctl",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Read, search, and carefully edit Apple Notes with NotesCTL's MCP tools and Notes skill.",
   "author": { "name": "Federico Viticci", "url": "https://macstories.net" },
   "homepage": "https://github.com/viticci/notesctl",
