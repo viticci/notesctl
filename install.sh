@@ -498,7 +498,9 @@ if [ "$OLD_LIB_DIR" -ef "$LIB_DIR" ] || [ "$OLD_LIB_DIR" = "$LIB_DIR" ] || \
 fi
 if ! holds_our_library "$LIB_DIR"; then
   for other_item in notesctl runtime uninstall.sh "NotesCTL Editor" "NotesCTL Setup" notesctl-bridge notesctl-pasteboard \
-    notesctl-transcribe notesctl-private notesctl-pencilkit notesctl-paper notesctl-paperkit-decode notesctl-paperkit-create
+    notesctl-transcribe notesctl-private notesctl-pencilkit notesctl-paper notesctl-paperkit-decode notesctl-paperkit-create \
+    libnotesctl-paperkit-create.dylib .notesctl-runtime-paths.json .notesctl-build-report.json .notesctl-url-handler-app \
+    .notesctl-link-service-app .notesctl-link-setup-app .notesctl-url-handler-signing-identity
   do
     { [ ! -e "$LIB_DIR/$other_item" ] && [ ! -L "$LIB_DIR/$other_item" ]; } || \
       fail library_not_ours "$LIB_DIR has a $other_item that NotesCTL did not put there, so nothing was changed. Move it somewhere else, then run the installer again."

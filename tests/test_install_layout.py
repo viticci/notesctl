@@ -271,13 +271,13 @@ def test_a_command_or_file_that_is_not_ours_is_left_alone(account, installer):
     assert f"Left {home / OLD_LIBRARY} in place" in result.stderr
 
 
-@pytest.mark.parametrize("how", ["old-record", "linked-private-folder", "named-like-the-editor"])
+@pytest.mark.parametrize("how", ["old-record", "linked-private-folder", "named-like-the-editor", "named-like-a-record"])
 def test_a_folder_that_only_looks_like_our_library_is_left_alone(account, installer, how):
     home, env = account
     theirs = home / "theirs"
     _write(theirs, (
         "runtime/mine", "uninstall.sh", "NotesCTL Editor/work.txt", "alias-backups/notes", ".DS_Store",
-    ) if how != "named-like-the-editor" else ("NotesCTL Editor/work.txt",), "theirs\n")
+    ) if "named-like" not in how else (f"{'NotesCTL Editor' if 'editor' in how else '.notesctl-build-report.json'}/work.txt",), "theirs\n")
     before = _tree(theirs)
     if how == "old-record":
         bin_dir = _old_install(home)
