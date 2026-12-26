@@ -34,7 +34,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Iterator, TypeVar
 
 from .runtime import DEFAULT_STORE_DIR, resolve_store_path
 from .host_capabilities import (
@@ -87,6 +87,7 @@ MODE_ENV = "NOTESCTL_CAPABILITY_HOST"
 SOCKET_ENV = "NOTESCTL_READ_BROKER_SOCKET"
 AGENT_ENV = "NOTESCTL_READ_BROKER_LAUNCH_AGENT"
 ARCHIVE_FD_ENV = "NOTESCTL_CAPABILITY_ARCHIVE_FD"
+BUNDLED_PYTHON_NAME = "NotesCTL Python Runtime"
 HOST_CDHASH_ENV = "NOTESCTL_CAPABILITY_HOST_CDHASH"
 RUNTIME_ENV = "NOTESCTL_CAPABILITY_RUNTIME"
 CAPABILITY_HOST_APP_ENV = "NOTESCTL_CAPABILITY_HOST_APP"
@@ -1464,6 +1465,38 @@ def _private_scratch_directory() -> Path:
     return scratch
 
 
+@contextlib.contextmanager
+def _archive_for_child(hosted_runtime: HostedRuntime) -> Iterator[int]:
+    """The archive descriptor one new CLI process loads its code from.
+
+    The app's own Python launcher ignores it and unpacks its signed archive again
+    for every process. A plain Python, which a source build made with
+    NOTESCTL_CAPABILITY_PYTHON uses, loads from the descriptor it gets. Every
+    /dev/fd open of one descriptor shares one read position, so two processes
+    loading at once would read each other's bytes. That one gets its own copy, read
+    from the descriptor the host already runs from and never from a path.
+    """
+
+    if Path(sys.executable).name == BUNDLED_PYTHON_NAME:
+        yield hosted_runtime.archive_fd
+        return
+    descriptor, name = tempfile.mkstemp(prefix="notesctl-python-archive.", dir="/private/tmp")
+    try:
+        os.unlink(name)
+        size = os.fstat(hosted_runtime.archive_fd).st_size
+        offset = 0
+        while offset < size:
+            # pread leaves the host's own read position alone.
+            chunk = os.pread(hosted_runtime.archive_fd, size - offset, offset)
+            if not chunk:
+                raise OSError("the NotesCTL archive ended early")
+            offset += os.write(descriptor, chunk)
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        yield descriptor
+    finally:
+        os.close(descriptor)
+
+
 def _spawn_cli(
     arguments: list[str],
     *,
@@ -1472,17 +1505,17 @@ def _spawn_cli(
     stdin: int,
     capability_fds: tuple[int, ...] = (),
 ) -> subprocess.Popen[bytes]:
-    archive_fd = hosted_runtime.archive_fd
-    return subprocess.Popen(
-        [sys.executable, "-I", "-S", f"/dev/fd/{archive_fd}", *arguments],
-        stdin=stdin,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=hosted_runtime.runtime,
-        env=environment,
-        start_new_session=True,
-        pass_fds=tuple(dict.fromkeys((archive_fd, *capability_fds))),
-    )
+    with _archive_for_child(hosted_runtime) as archive_fd:
+        return subprocess.Popen(
+            [sys.executable, "-I", "-S", f"/dev/fd/{archive_fd}", *arguments],
+            stdin=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=hosted_runtime.runtime,
+            env={**environment, ARCHIVE_FD_ENV: str(archive_fd)},
+            start_new_session=True,
+            pass_fds=tuple(dict.fromkeys((archive_fd, *capability_fds))),
+        )
 
 
 class ReadyProcess:

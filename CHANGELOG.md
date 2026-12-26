@@ -2,6 +2,10 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## Unreleased
+
+- Source builds made with `NOTESCTL_CAPABILITY_PYTHON` start two commands at once reliably. The downloaded app and ordinary source builds were not affected.
+
 ## 1.1.1
 
 - `notesctl mcp uninstall --detected` removes nothing when it finds no app. It disconnected everything instead, including the ChatGPT plugin and remote access through Tailscale.

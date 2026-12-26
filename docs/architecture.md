@@ -171,6 +171,12 @@ environment. It gets its command only after the check above passes, runs that
 one command, and exits. It also exits when the host does. A command that brings
 open files from the client always gets a new process.
 
+The C entry point unpacks its embedded archive again for every process, so two
+processes that start together never share a read position. A source build made
+with `NOTESCTL_CAPABILITY_PYTHON` has no such entry point. There, the host
+copies the archive for each process from the descriptor it runs from itself, to
+a file that is unlinked before anything is written to it.
+
 **One build for any account.** A signed bundle can't be edited for each user,
 so the apps contain no home-folder paths. Their resources hold two sentinels
 instead: `bundled` names the Python inside the app, and `portable-user` means

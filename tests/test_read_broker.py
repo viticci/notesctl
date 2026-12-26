@@ -1536,6 +1536,47 @@ def test_a_dead_ready_process_never_loses_the_command(ready):
     assert ready.waiting._process.poll() is None
 
 
+# Each process moves to its own place in the archive, waits there, then reads.
+_HOLD_PLACE = """\
+handle = open(sys.argv[0], 'rb', buffering=0)
+handle.seek(int(sys.argv[2]))
+print('there', flush=True)
+sys.stdin.readline()
+print(handle.tell(), handle.read(8).hex(), flush=True)
+"""
+
+
+@pytest.mark.parametrize("mode", ["cli", "ready"])
+def test_overlapping_starts_keep_their_own_place_in_the_archive(tmp_path, mode):
+    hosted_runtime = _fake_hosted_runtime(tmp_path, "", _HOLD_PLACE + "raise SystemExit(0)\n")
+    archive = os.pread(hosted_runtime.archive_fd, 1 << 20, 0)
+    environment = read_broker._service_environment(tmp_path / "broker.sock", hosted_runtime)
+    started = []
+    try:
+        # Both are inside the archive at once: the second moves after the first has, before it reads.
+        for place in ("30", "7"):
+            process = read_broker._spawn_cli(
+                [mode, place], hosted_runtime=hosted_runtime, environment=environment, stdin=subprocess.PIPE
+            )
+            started.append(process)
+            assert process.stdout.readline() == b"there\n"
+        for process, place in zip(started, (30, 7)):
+            stdout, stderr = process.communicate(b"\n", timeout=30)
+            assert (stdout.decode().split(), stderr) == ([str(place), archive[place : place + 8].hex()], b"")
+    finally:
+        for process in started:
+            process.kill()
+            process.wait()
+        os.close(hosted_runtime.archive_fd)
+
+
+def test_the_apps_own_launcher_still_gets_the_hosts_descriptor(monkeypatch, tmp_path):
+    # It accepts only the fixed /dev/fd/198 and unpacks its own archive.
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "NotesCTL Python Runtime"))
+    with read_broker._archive_for_child(_stub_hosted_runtime(tmp_path)) as descriptor:
+        assert descriptor == -1
+
+
 def test_client_files_never_reach_the_ready_process(ready, tmp_path):
     waiting = SimpleNamespace(poll=lambda: None)
     ready.waiting._process = waiting
