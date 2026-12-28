@@ -114,6 +114,14 @@ def install(launcher: Path, *, port: int | None = None, new_https_port: int | No
     }
     if serve_port in taken:
         return {**entry, "ok": False, "error": f"Port {serve_port} is for {taken[serve_port]}. Choose another --https-port."}
+    if serve_port not in {DEFAULT_HTTPS_PORT, old_port}:
+        # It could be the template editor, published by hand: pages on one port share browser storage.
+        try:
+            occupant = tailnet.serve_routes(strict=True).get(serve_port)
+        except tailnet.TailnetError as exc:
+            return {**entry, "ok": False, "error": str(exc)}
+        if occupant:
+            return {**entry, "ok": False, "error": f"Port {serve_port} already serves {occupant}. Choose another --https-port."}
     config = ensure_http_config(port=port)
     config["tailscale"] = {"hostname": status["dnsName"], "ips": status["ips"], "path": MOUNT_PATH, "httpsPort": serve_port}
     save_http_config(config)
@@ -149,7 +157,7 @@ def install(launcher: Path, *, port: int | None = None, new_https_port: int | No
         except tailnet.TailnetError:
             works = False
         if not works:
-            tailnet.withdraw_path(path=MOUNT_PATH, https_port=serve_port)
+            _stop_serving({_target(config)}, serve_port)
             keep_old_ports()
             return {**entry, "ok": False, "error": f"The endpoint did not answer on port {serve_port}, so it stays on port {old_port}.", "agent": agent}
         _found, gone = _stop_serving({_target(config), previous or _target(config)}, old_port)

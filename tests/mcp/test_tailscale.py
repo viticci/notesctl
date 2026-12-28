@@ -229,11 +229,12 @@ def test_remove_withdraws_only_its_own_mount(monkeypatch: pytest.MonkeyPatch) ->
 def serve(endpoint, monkeypatch: pytest.MonkeyPatch):
     """The connected endpoint again, with a stand-in that keeps a route table per HTTPS port."""
 
-    state = {"routes": {443: "http://127.0.0.1:7363"}, "funnel": {}, "log": [], "sticky": set(), "refuses": set()}
+    state = {"routes": {443: "http://127.0.0.1:7363"}, "funnel": {}, "log": [], "sticky": set(), "refuses": set(), "others": {}}
 
     def run(argv, **kwargs):
         if "status" in argv:
             web = {f"mac.example.ts.net:{port}": {"Handlers": {"/notesctl": {"Proxy": target}}} for port, target in state["routes"].items()}
+            web |= state["others"]
             return subprocess.CompletedProcess(argv, 0, json.dumps({"Web": web, "AllowFunnel": state["funnel"]}), "")
         port = int(next(item for item in argv if item.startswith("--https=")).removeprefix("--https="))
         if port in state["refuses"]:
@@ -292,9 +293,24 @@ def test_a_failed_https_port_change_keeps_the_old_address(serve, monkeypatch) ->
     assert "Funnel makes port 10000 public" in refused(10000)
     assert "template editor" in refused(9392)
     assert "paragraph links" in refused(9390)
+    # The template editor published by hand, and a page someone else serves at our path.
+    serve["others"] = {
+        "mac.example.ts.net:9500": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:58877"}}},
+        "mac.example.ts.net:9501": {"Handlers": {"/notesctl": {"Text": "another app"}}},
+    }
+    assert "already serves http://127.0.0.1:58877" in refused(9500)
+    assert "already serves static text" in refused(9501)
     monkeypatch.setattr(tailscale, "http_health", lambda config: {"ok": False})
     assert "stays on port 443" in refused(8445)
     assert 8445 not in serve["routes"]
+
+    def another_program_takes_the_route(config):
+        serve["routes"][8446] = "http://127.0.0.1:9999"
+        return {"ok": True}
+
+    monkeypatch.setattr(tailscale, "http_health", another_program_takes_the_route)
+    assert "stays on port 443" in refused(8446)
+    assert serve["routes"][8446] == "http://127.0.0.1:9999"
 
 
 def test_an_unconfirmed_removal_of_the_old_port_is_reported(serve) -> None:

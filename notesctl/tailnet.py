@@ -168,23 +168,23 @@ def tailscale_status() -> dict:
 TCP_FORWARD = "a TCP forward to "
 
 
-def _root_handler(handlers: dict) -> str:
-    """Describe what the "/" handler serves, or "" when there is none."""
+def _describe_handler(handlers: dict, mount: str) -> str:
+    """Describe what the handler at ``mount`` serves, or "" when there is none."""
 
-    root = handlers.get("/")
-    if not isinstance(root, dict):
+    handler = handlers.get(mount)
+    if not isinstance(handler, dict):
         return ""
-    proxy = root.get("Proxy")
+    proxy = handler.get("Proxy")
     if isinstance(proxy, str) and proxy:
         return proxy
-    path = root.get("Path")
+    path = handler.get("Path")
     if isinstance(path, str) and path:
         return f"files from {path}"
-    text = root.get("Text")
+    text = handler.get("Text")
     if isinstance(text, str) and text:
         return "static text"
-    # Any other non-empty handler still owns "/" on this port.
-    return "another Serve handler" if any(root.values()) else ""
+    # Any other non-empty handler still owns the mount.
+    return "another Serve handler" if any(handler.values()) else ""
 
 
 def serve_routes(*, strict: bool = False) -> dict[int, str]:
@@ -213,7 +213,7 @@ def serve_routes(*, strict: bool = False) -> dict[int, str]:
         handlers = value.get("Handlers")
         if not isinstance(handlers, dict):
             continue
-        routes[port] = _root_handler(handlers) or routes.get(port, "")
+        routes[port] = _describe_handler(handlers, "/") or routes.get(port, "")
     tcp = payload.get("TCP")
     for key, value in (tcp.items() if isinstance(tcp, dict) else ()):
         if not isinstance(key, str) or not key.isdecimal() or not isinstance(value, dict):
@@ -317,20 +317,21 @@ def _port_of(host_and_port: str) -> str:
 
 
 def _mounted(status: dict, path: str, https_port: int) -> str | None:
+    """What ``path`` serves: the address it forwards to, or a description of fixed content."""
+
     web = status.get("Web")
     for key, value in (web.items() if isinstance(web, dict) else ()):
         if not isinstance(key, str) or not isinstance(value, dict) or _port_of(key) != str(https_port):
             continue
         handlers = value.get("Handlers")
-        handler = handlers.get(path) if isinstance(handlers, dict) else None
-        proxy = handler.get("Proxy") if isinstance(handler, dict) else None
-        if isinstance(proxy, str):
-            return proxy
+        served = _describe_handler(handlers, path) if isinstance(handlers, dict) else ""
+        if served:
+            return served
     return None
 
 
 def mount_target(path: str, *, https_port: int = 443, strict: bool = False) -> str | None:
-    """Return the loopback target mounted at ``path`` on ``https_port``, or None."""
+    """Return what is mounted at ``path`` on ``https_port``, or None."""
 
     return _mounted(_serve_status(strict=strict), path, https_port)
 

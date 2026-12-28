@@ -37,7 +37,7 @@ def _joined_columns(piece: str, columns: int, character: str) -> int | None:
     """Columns of ``piece`` once ``character`` joins it, or None when it starts a new piece."""
 
     if character == "\ufe0f":
-        return columns if _apple_terminal or piece.isalpha() else 2
+        return columns if _apple_terminal else 2
     if character == "\u20e3" or (_is_flag_letter(piece) and _is_flag_letter(character)):
         return 2
     if "\U0001f3fb" <= character <= "\U0001f3ff" and piece[0] >= "\u261d" and not _apple_terminal:
