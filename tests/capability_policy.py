@@ -79,7 +79,7 @@ UNIVERSAL_BENIGN_FIELDS = frozenset(
 # Every remaining argparse destination in the current parser.  The manifest is
 # intentionally exact: adding a field anywhere requires an explicit review.
 EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
-    "<root>": frozenset({"version"}),
+    "<root>": frozenset({"apple_terminal", "version"}),
     "batch": frozenset({"operation", "items", "folder", "dry_run", "timeout"}),
     "add-table": frozenset(
         {"identifier", "if_folder_identifier", "rows", "scope_guard"}
@@ -195,6 +195,7 @@ EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
     "fetch-attachment": frozenset({"note_id", "attachment_identifier", "max_bytes"}),
     "reveal": frozenset({"identifier", "kind", "note_id", "separately"}),
     "folders": frozenset({"include_deleted", "tree"}),
+    "completion": frozenset({"shell"}),
     "help": frozenset({"topic"}),
     "highlight": frozenset(
         {"color", "identifier", "if_folder_identifier", "match", "scope_guard"}
@@ -253,6 +254,7 @@ EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
             "clients",
             "detected",
             "dry_run",
+            "https_port",
             "path",
             "port",
             "restart_claude",
