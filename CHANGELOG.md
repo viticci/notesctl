@@ -2,6 +2,13 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## 1.3.0
+
+- Tables line up when a title or folder name has emoji, or Chinese, Japanese, or Korean text. Column widths counted characters, and those take two columns in Terminal. Apple's Terminal draws a few emoji narrower or wider than other terminals do, so NotesCTL measures for the one you use. Thanks to @jimmcslim for the report (#5).
+- `notesctl completion zsh`, `bash`, or `fish` prints a script that completes commands, flags, folder names, and note IDs with Tab. [Tab completion](docs/commands.md#tab-completion) says how to turn it on. Thanks to @sjoerger for the idea and a first version (#6).
+- `notesctl mcp install tailscale --https-port PORT` serves NotesCTL to your other devices on a port other than 443. Later installs and updates keep the port. When you change it, the new address works before the old one goes away. See [Another port](docs/mcp.md#another-port).
+- `notesctl mcp install tailscale` stops when Tailscale Funnel makes the port public. It would have put the tools, still behind their token, on the public internet.
+
 ## 1.2.0
 
 `~/.local/bin` now holds only commands: `notesctl` and its short names `notes` and `nctl`. NotesCTL's own files (its helpers, library, and private Python) moved out of `~/.local/bin` and `~/.local/share/notesctl` into `~/Library/Application Support/NotesCTL/Client`. Thanks to @alessionossa for asking for this (#3).
