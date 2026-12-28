@@ -192,7 +192,7 @@ The endpoint is then `https://<your-mac>.<tailnet>.ts.net:8443/notesctl`. NotesC
 
 When you change the port, NotesCTL starts serving the new address and checks it before it removes the old one, and it leaves routes that belong to other programs alone. If the new port doesn't work, the old address stays. Update the address on your other devices afterwards; the token doesn't change.
 
-NotesCTL refuses the port of the [template editor](markdown-templates.md#tailnet-service) (`tailnet.editor-port`), port 9390, which [paragraph links](paragraph-links.md) use, any port that Tailscale Funnel makes public, and any port whose main address (`/`) already serves something else.
+NotesCTL refuses the port of the [template editor](markdown-templates.md#tailnet-service) (`tailnet.editor-port`), port 9390, which [paragraph links](paragraph-links.md) use, any port that Tailscale Funnel makes public, and any port other than 443 whose main address (`/`) already serves something else.
 
 ### Check, rotate, or stop
 
