@@ -22,6 +22,7 @@ def checkout(tmp_path, installer):
 
     env, home, _state = _prebuilt_env(tmp_path, ())
     env["NOTESCTL_SKIP_LAUNCHSERVICES"] = "1"
+    env["NOTESCTL_TEST_LOGIN_SHELL"] = "/bin/zsh"
     for name in ("NOTESCTL_CAPABILITY_PYTHON", "NOTESCTL_CODESIGN_IDENTITY", "NOTESCTL_SIGNING_DIRECTORY"):
         env.pop(name, None)
     folder, tools, temporary = tmp_path / "checkout", tmp_path / "tools", tmp_path / "temporary"
