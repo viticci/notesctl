@@ -2,6 +2,10 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
+## Unreleased
+
+- `notesctl mcp install tailscale` stops when Tailscale already shares a folder at `/notesctl`. It replaced the folder.
+
 ## 1.3.0
 
 - Tables line up when a title or folder name has emoji, or Chinese, Japanese, or Korean text. Column widths counted characters, and those take two columns in Terminal. Apple's Terminal draws a few emoji narrower or wider than other terminals do, so NotesCTL measures for the one you use. Thanks to @jimmcslim for the report (#5).

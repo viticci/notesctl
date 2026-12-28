@@ -297,9 +297,12 @@ def test_a_failed_https_port_change_keeps_the_old_address(serve, monkeypatch) ->
     serve["others"] = {
         "mac.example.ts.net:9500": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:58877"}}},
         "mac.example.ts.net:9501": {"Handlers": {"/notesctl": {"Text": "another app"}}},
+        # Tailscale keeps a folder with a slash at the end.
+        "mac.example.ts.net:9502": {"Handlers": {"/notesctl/": {"Path": "/Users/me/Shared"}}},
     }
     assert "already serves http://127.0.0.1:58877" in refused(9500)
     assert "already serves static text" in refused(9501)
+    assert "already serves files from /Users/me/Shared" in refused(9502)
     monkeypatch.setattr(tailscale, "http_health", lambda config: {"ok": False})
     assert "stays on port 443" in refused(8445)
     assert 8445 not in serve["routes"]

@@ -317,14 +317,20 @@ def _port_of(host_and_port: str) -> str:
 
 
 def _mounted(status: dict, path: str, https_port: int) -> str | None:
-    """What ``path`` serves: the address it forwards to, or a description of fixed content."""
+    """What ``path`` serves: the address it forwards to, or a description of fixed content.
+
+    Tailscale keeps a folder under the path with a slash at the end, and drops
+    it when the path is set without one, so both spellings count.
+    """
 
     web = status.get("Web")
     for key, value in (web.items() if isinstance(web, dict) else ()):
         if not isinstance(key, str) or not isinstance(value, dict) or _port_of(key) != str(https_port):
             continue
         handlers = value.get("Handlers")
-        served = _describe_handler(handlers, path) if isinstance(handlers, dict) else ""
+        if not isinstance(handlers, dict):
+            continue
+        served = _describe_handler(handlers, path) or _describe_handler(handlers, path + "/")
         if served:
             return served
     return None
