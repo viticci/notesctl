@@ -113,7 +113,7 @@ Read these fields:
 
 **macOS versions.** NotesCTL needs macOS 26 Tahoe or later and is tested on 26.2 and macOS Golden Gate 27.0. Native section-link chips, PaperKit vector decoding, and Paper authoring need macOS 27. On Tahoe, a Paper read returns Notes' raster fallback and can sometimes recover strokes (`bestEffort: true`); that is not full decoding.
 
-**Handshake.** The installed stack must match: Capability Host protocol 5, public protocol 2 with all 11 bridge actions, and private protocol 21 with all 29 private actions. The CLI and `notesctl-private` share the private protocol version (currently 21). A checkout that was pulled but not reinstalled can pair a new CLI with a stale helper. `doctor --verbose --json` shows the mismatch, and the fix is `./install.sh` from the checkout. Never probe the helper with an invented `--version` command.
+**Handshake.** The installed stack must match: Capability Host protocol 5, public protocol 2 with all 11 bridge actions, and private protocol 21 with all 29 private actions. The CLI and `notesctl-private` share the private protocol version (currently 21). A checkout that was pulled but not reinstalled can pair a new CLI with a stale helper. `doctor --verbose --json` shows the mismatch, and the fix is `./install.sh --from-source` from the checkout. Never probe the helper with an invented `--version` command.
 
 **Permissions.** These steps need the user. Tell them what to click.
 
@@ -124,7 +124,7 @@ notesctl permissions restart-host --json    # after granting Full Disk Access
 
 macOS applies a Full Disk Access grant only to a freshly started host. `restart-host` restarts it and exits 0 only on `status: "ok"`. If access still reads as denied after an update, have the user turn **NotesCTL Capability Host** off and on in System Settings → Privacy & Security → Full Disk Access, then run `restart-host` again.
 
-**Install and update.** Don't install or reinstall unless the user asks. The two ways are **Install NotesCTL.app** from `NotesCTL-arm64.dmg`, and `./install.sh` from a checkout, which builds and signs everything. The installer supplies its own Python; don't suggest changing Homebrew or system Python. After a `git pull` in a checkout, rerun `./install.sh`, then check `notesctl --version`, `doctor --verbose --json`, and `capabilities --json`.
+**Install and update.** Don't install or reinstall unless the user asks. The two ways are the signed release (**Install NotesCTL.app** from `NotesCTL-arm64.dmg`, or `./install.sh` from a checkout, which downloads it) and `./install.sh --from-source`, which builds and signs the checkout. Keep to the one the user has; switching makes them grant the permissions again. The installer supplies its own Python; don't suggest changing Homebrew or system Python. After a `git pull` in a checkout, rerun the same command, then check `notesctl --version`, `doctor --verbose --json`, and `capabilities --json`.
 
 **Routing.** Don't set `NOTESCTL_CAPABILITY_HOST` in ordinary instructions; `direct` makes the calling process do the work with its own permissions and is for deliberate diagnostics. With `NOTESCTL_STORE_PATH` or `NOTESCTL_STORE_DIR` set, the caller reads that database itself, and a deep write stays inside it. `completion`, `config`, `doctor`, `help`, `mcp`, `onboard`, `permissions`, `template`, `url-handler`, `paper --analyze-svg`, and paragraph-link orchestration always run in the caller.
 

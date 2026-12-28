@@ -309,7 +309,7 @@ This is not a Core Data transaction, so failures fall into three groups:
 
 ## Build and install
 
-`install.sh` builds the bridge. The equivalent manual build:
+`install.sh --from-source` builds the bridge. The equivalent manual build:
 
 ```bash
 NATIVE_ARCH=$(uname -m)

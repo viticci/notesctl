@@ -250,25 +250,25 @@ def _paperkit_build_hint(label: str, build: dict) -> str:
     if reason == "no_compatible_toolchain":
         return (
             f"Install Xcode 27 or newer with the macOS 27 SDK, then run "
-            f"./install.sh to compile {label}."
+            f"./install.sh --from-source to compile {label}."
         )
     if reason == "compile_failed":
         return (
             f"The selected toolchain exposes the required PaperKit APIs, but {label} "
-            "did not compile. Rerun ./install.sh and inspect its compiler error."
+            "did not compile. Rerun ./install.sh --from-source and inspect its compiler error."
         )
     if reason == "runtime_self_test_failed":
         return (
             f"{label} compiled but could not load on this macOS runtime. Update macOS "
-            "or Xcode, then run ./install.sh again."
+            "or Xcode, then run ./install.sh --from-source again."
         )
     if reason == "toolchain_probe_failed":
-        return f"The PaperKit toolchain probe failed. Rerun ./install.sh to compile {label}."
+        return f"The PaperKit toolchain probe failed. Rerun ./install.sh --from-source to compile {label}."
     if reason == "source_missing":
-        return f"The NotesCTL source distribution is incomplete; restore {label} and rerun ./install.sh."
+        return f"The NotesCTL source distribution is incomplete; restore {label} and rerun ./install.sh --from-source."
     if reason == "swiftc_not_found":
-        return f"Install Xcode command-line tools, then run ./install.sh to compile {label}."
-    return f"Run ./install.sh to compile {label}."
+        return f"Install Xcode command-line tools, then run ./install.sh --from-source to compile {label}."
+    return f"Run ./install.sh --from-source to compile {label}."
 
 
 def _localized_key(value: object) -> str | None:
@@ -341,13 +341,13 @@ def private_frameworks_metadata() -> dict:
 
 def _helper_status(path, label: str, *, executable: bool = True) -> dict:
     if not path:
-        return {"installed": False, "path": None, "hint": f"Run ./install.sh to compile {label}."}
+        return {"installed": False, "path": None, "hint": f"Run ./install.sh to reinstall {label}."}
     path = Path(path)
     installed = path.is_file() and (not executable or os.access(path, os.X_OK))
     return {
         "installed": installed,
         "path": str(path),
-        "hint": None if installed else f"Run ./install.sh to compile {label}.",
+        "hint": None if installed else f"Run ./install.sh to reinstall {label}.",
     }
 
 

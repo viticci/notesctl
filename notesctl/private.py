@@ -376,7 +376,7 @@ def private_call_result(payload: dict, timeout: int = DEFAULT_TIMEOUT) -> Privat
     if not path or not private_available():
         raise PrivateError(
             "notesctl-private helper is not installed or executable. "
-            "Run ./install.sh to compile it, then retry with --private.",
+            "Run ./install.sh to reinstall NotesCTL, then retry with --private.",
             code="helper_unavailable",
         )
     from .capability_consumer import rewrite_for_subprocess
@@ -537,7 +537,7 @@ def require_private(enabled: bool) -> None:
     if not private_available():
         raise PrivateError(
             "notesctl-private helper is not installed or executable. "
-            "Run ./install.sh to compile it."
+            "Run ./install.sh to reinstall NotesCTL."
         )
     probe = probe_protocol_version()
     if not probe.get("reachable"):

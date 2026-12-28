@@ -361,7 +361,7 @@ def test_local_certificate_signs_source_builds_and_is_remembered(tmp_path):
 
     def install() -> str:
         result = subprocess.run(
-            ["/bin/sh", str(ROOT / "install.sh")], capture_output=True, text=True, env=env, timeout=300,
+            ["/bin/sh", str(ROOT / "install.sh"), "--from-source"], capture_output=True, text=True, env=env, timeout=300,
         )
         assert result.returncode == 0, result.stderr
         return subprocess.run(
@@ -387,7 +387,7 @@ def test_a_failed_source_build_reports_its_step_and_error(tmp_path):
     env["NOTESCTL_PROGRESS"] = "1"
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")], capture_output=True, text=True, env=env, timeout=300,
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"], capture_output=True, text=True, env=env, timeout=300,
     )
 
     assert result.returncode == 1
@@ -408,7 +408,7 @@ def test_dry_run_builds_and_verifies_without_installing(tmp_path):
     env, bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh"), "--dry-run"], capture_output=True, text=True, env=env, timeout=300,
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source", "--dry-run"], capture_output=True, text=True, env=env, timeout=300,
     )
 
     assert result.returncode == 0, result.stderr

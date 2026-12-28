@@ -12,20 +12,20 @@ Everything goes through **NotesCTL Capability Host**, a small signed app that ho
 
 You need a Mac running macOS 26 Tahoe or macOS 27 Golden Gate, with Apple Notes set up. NotesCTL is tested on Tahoe 26.2 and Golden Gate 27.0.
 
-**Download (recommended).** On a Mac with Apple silicon, download `NotesCTL-arm64.dmg` from [Releases](https://github.com/viticci/notesctl/releases), open it, and double-click 'Install NotesCTL'. The app opens a short installer in Terminal, then a native setup window for permissions and AI apps. You don't need to type commands, install Xcode or Homebrew, or bring your own Python. The installer never asks for an administrator password, but System Settings may when you turn on Full Disk Access.
+**Download (recommended).** On a Mac with Apple silicon, download `NotesCTL-arm64.dmg` from [Releases](https://github.com/viticci/notesctl/releases), open it, and double-click 'Install NotesCTL'. The app opens a short installer in Terminal, then a native setup window for permissions and AI apps. You don't need to type commands, install Xcode or Homebrew, or bring your own Python. If you have a clone of this repo, `git pull && ./install.sh` downloads and installs the same release. The installer never asks for an administrator password, but System Settings may when you turn on Full Disk Access.
 
 **Build it yourself.** This is also the route for Intel Macs. Install Apple's Command Line Tools with `xcode-select --install` and wait for that installer to finish. Then clone the repo and run NotesCTL's installer:
 
 ```bash
 git clone https://github.com/viticci/notesctl.git
 cd notesctl
-./install.sh --add-to-path
+./install.sh --from-source --add-to-path
 ~/.local/bin/notesctl onboard
 ```
 
 Open a new Terminal window to use plain `notesctl`.
 
-`./install.sh` compiles everything on your Mac and signs it with a certificate that NotesCTL creates for you, without signing in to Apple. It lives in `~/Library/Application Support/NotesCTL Signing`: keep that folder, because future builds need the same certificate to keep your permissions. The drawing features that use PaperKit also need Xcode 27, which the installer finds on its own. [Installation](docs/install.md) covers both routes, updates, and custom locations.
+`./install.sh --from-source` compiles everything on your Mac and signs it with a certificate that NotesCTL creates for you, without signing in to Apple. It lives in `~/Library/Application Support/NotesCTL Signing`: keep that folder, because future builds need the same certificate to keep your permissions. The drawing features that use PaperKit also need Xcode 27, which the installer finds on its own. [Installation](docs/install.md) covers both routes, updates, and custom locations.
 
 ### Permissions
 

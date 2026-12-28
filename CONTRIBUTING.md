@@ -62,7 +62,7 @@ both app roles for macOS 26 with their own archives, proves that each
 executable carries its archive section, builds the private helper, and runs
 the full suite against it. It doesn't build the macOS 27 PaperKit helpers, and
 neither does CI, whose runner is macOS 26: compile those on a macOS 27 Mac
-(`./install.sh` does it).
+(`./install.sh --from-source` does it).
 
 ```sh
 native_build=$(mktemp -d /tmp/notesctl-contributor.XXXXXX)
@@ -139,7 +139,7 @@ Notes store or write a real attachment.
 After native, installer, or protocol work, install and check the real product:
 
 ```sh
-./install.sh
+./install.sh --from-source
 notesctl --version
 notesctl doctor --verbose --json
 notesctl capabilities --json
@@ -264,7 +264,7 @@ widget resource, and the tests in `tests/mcp`.
   and workspace assets. That's enough to read, search, export, analyze SVG,
   and run `notesctl mcp serve`. Plain `create` can fall back to `osascript`;
   other writes need the compiled helpers.
-- The source distribution holds everything `install.sh` needs: the Swift,
+- The source distribution holds everything `install.sh --from-source` needs: the Swift,
   Objective-C, and C sources, the scripts, and the plugin.
 - Compiled binaries ship only inside the notarized installer. Never commit them
   or add them to the wheel or source distribution.

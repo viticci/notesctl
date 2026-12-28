@@ -179,21 +179,21 @@ def _verify_catalog(server_info: dict[str, Any], tools: list[dict[str, Any]], ve
     from notesctl.mcp.catalog import TOOLS_BY_NAME
 
     if server_info.get("version") != VERSION:
-        raise SmokeError(f"server version differs from source on {version}; rerun ./install.sh")
+        raise SmokeError(f"server version differs from source on {version}; rerun ./install.sh --from-source")
     names = [tool.get("name") for tool in tools]
     if len(names) != len(set(names)) or set(names) != set(TOOLS_BY_NAME):
         missing = sorted(set(TOOLS_BY_NAME) - set(names))
         extra = sorted(set(names) - set(TOOLS_BY_NAME), key=str)
         raise SmokeError(
             f"tool catalog differs from source on {version}: missing={missing}, extra={extra}; "
-            "rerun ./install.sh"
+            "rerun ./install.sh --from-source"
         )
     for tool in tools:
         expected = TOOLS_BY_NAME[tool["name"]].descriptor()
         for field in ("inputSchema", "outputSchema", "annotations"):
             if tool.get(field) != expected[field]:
                 raise SmokeError(
-                    f"{tool['name']} {field} differs from source on {version}; rerun ./install.sh"
+                    f"{tool['name']} {field} differs from source on {version}; rerun ./install.sh --from-source"
                 )
 
 

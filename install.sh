@@ -5,11 +5,13 @@
 # ~/Library/Application Support/NotesCTL/Client. Before 1.2.0 that last part was
 # spread over ~/.local/bin and ~/.local/share/notesctl; an upgrade moves it.
 #
-#   ./install.sh                  Build this checkout with scripts/build_payload.sh
+#   ./install.sh                  Download the latest release with
+#                                 scripts/download_release.sh, then install it.
+#   ./install.sh --from-source    Build this checkout with scripts/build_payload.sh
 #                                 into a temporary folder, then install that payload.
 #   ./install.sh --prebuilt APP   Verify "Install NotesCTL.app" and install its payload.
 #
-# Both routes share one transaction: stage the new generation beside its
+# All of them share one transaction: stage the new generation beside its
 # destinations, stop the running services once, publish every path with
 # rollback, then start the services and probe the Capability Host.
 set -eu
@@ -18,7 +20,11 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
 
+Downloads the latest signed release and installs it, unless you choose
+--from-source or --prebuilt.
+
 Options:
+  --from-source         Build this checkout instead, signed with your own certificate
   --prebuilt APP        Install the payload of a verified "Install NotesCTL.app"
   --allow-local-build   With --prebuilt, accept a locally signed (not notarized) installer
   --migrate-signing     Accept a new signing identity; macOS permissions must be granted again
@@ -28,10 +34,10 @@ Options:
   -h, --help            Show this help
 
 Environment:
-  PREFIX                       Install root (default: $HOME)
+  PREFIX                       Install root (default: $HOME); another one needs --from-source
   NOTESCTL_BIN_DIR             Folder for the commands (default: ~/.local/bin). An upgrade
                                keeps the folder an earlier install chose
-  NOTESCTL_CODESIGN_IDENTITY   Signing identity for source builds; "-" signs ad hoc
+  NOTESCTL_CODESIGN_IDENTITY   Signing identity for --from-source; "-" signs ad hoc
   NOTESCTL_SIGNING_DIRECTORY   Folder of the free local signing certificate
                                (default: ~/Library/Application Support/NotesCTL Signing)
   NOTESCTL_PROGRESS=1          Print "@@notesctl step|error" lines for scripted callers
@@ -39,6 +45,7 @@ EOF
 }
 
 PREBUILT_APP=
+FROM_SOURCE=0
 ALLOW_LOCAL_BUILD=0
 MIGRATE_SIGNING=0
 ADD_TO_PATH=0
@@ -51,6 +58,7 @@ while [ "$#" -gt 0 ]; do
       PREBUILT_APP=$2
       shift 2
       ;;
+    --from-source) FROM_SOURCE=1; shift ;;
     --allow-local-build) ALLOW_LOCAL_BUILD=1; shift ;;
     --migrate-signing) MIGRATE_SIGNING=1; shift ;;
     --add-to-path) ADD_TO_PATH=1; shift ;;
@@ -62,6 +70,10 @@ while [ "$#" -gt 0 ]; do
 done
 if [ "$ALLOW_LOCAL_BUILD" -eq 1 ] && [ -z "$PREBUILT_APP" ]; then
   printf 'ERROR: --allow-local-build applies only to --prebuilt.\n' >&2
+  exit 2
+fi
+if [ "$FROM_SOURCE" -eq 1 ] && [ -n "$PREBUILT_APP" ]; then
+  printf 'ERROR: choose --from-source or --prebuilt, not both.\n' >&2
   exit 2
 fi
 
@@ -255,6 +267,8 @@ if [ -n "$PREBUILT_APP" ]; then
   if [ "$SCRIPT_DIR" != "$PREBUILT_PAYLOAD" ]; then
     STEP_PROGRESS=0
   fi
+elif [ "$FROM_SOURCE" -eq 0 ]; then
+  STEP_PROGRESS=0
 fi
 
 step verify
@@ -340,6 +354,30 @@ if { [ -e "$BIN_DIR/notesctl" ] || [ -L "$BIN_DIR/notesctl" ]; } && ! is_our_lau
   fail launcher_conflict "$BIN_DIR/notesctl is not NotesCTL's command, so nothing was changed. Move or rename it, then run the installer again."
 fi
 
+# Say what the download can't do before downloading it.
+if [ -z "$PREBUILT_APP" ] && [ "$FROM_SOURCE" -eq 0 ]; then
+  [ -f "$SCRIPT_DIR/scripts/download_release.sh" ] || \
+    fail source_incomplete "incomplete notesctl source distribution; missing $SCRIPT_DIR/scripts/download_release.sh."
+  [ "$NATIVE_ARCH" = arm64 ] || \
+    fail download_architecture "The download needs a Mac with Apple silicon. Build NotesCTL on this Mac with ./install.sh --from-source."
+  for build_setting in NOTESCTL_CODESIGN_IDENTITY NOTESCTL_SIGNING_DIRECTORY NOTESCTL_CAPABILITY_PYTHON
+  do
+    eval "build_value=\${$build_setting:-}"
+    [ -z "$build_value" ] || \
+      fail build_setting "$build_setting applies only to your own build. Add --from-source, or unset it to install the release."
+  done
+  [ "$PREFIX" = "$HOME" ] || \
+    fail prefix_not_home "The download installs into your home folder, not $PREFIX. For another folder, run ./install.sh --from-source."
+  [ -z "${NOTESCTL_BIN_DIR:-}" ] || [ "$BIN_DIR" = "$HOME/.local/bin" ] || \
+    fail bin_dir_custom "The download installs commands into ~/.local/bin, not $BIN_DIR. For another folder, run ./install.sh --from-source."
+  set --
+  [ "$MIGRATE_SIGNING" -eq 0 ] || set -- "$@" --migrate-signing
+  [ "$ADD_TO_PATH" -eq 0 ] || set -- "$@" --add-to-path
+  [ "$DRY_RUN" -eq 0 ] || set -- "$@" --dry-run
+  trap - 0
+  exec /bin/bash "$SCRIPT_DIR/scripts/download_release.sh" "$@"
+fi
+
 if [ -n "$PREBUILT_APP" ]; then
   [ -d "$PREBUILT_APP" ] || fail prebuilt_missing "No installer app at $PREBUILT_APP."
   [ "$(basename "$PREBUILT_APP")" = "$INSTALLER_APP_NAME" ] || \
@@ -392,7 +430,7 @@ if [ -n "$PREBUILT_APP" ]; then
     exec /bin/sh "$PAYLOAD_DIR/install.sh" --prebuilt "$PREBUILT_APP" "$@"
   fi
   [ "$PREFIX" = "$HOME" ] || [ -z "$FOUND_PREFIX" ] || \
-    fail prefix_not_home "NotesCTL is already installed in $PREFIX, and this installer works only in your home folder. Update that copy from its source code, or remove it first with $LIB_DIR/uninstall.sh."
+    fail prefix_not_home "NotesCTL is already installed in $PREFIX, and this installer works only in your home folder. Update that copy from its source code with ./install.sh --from-source, or remove it first with $LIB_DIR/uninstall.sh."
   [ "$PREFIX" = "$HOME" ] || fail prefix_not_home "An installer app installs into your home folder; unset PREFIX (it is $PREFIX)."
   [ -z "${NOTESCTL_BIN_DIR:-}" ] || [ "$BIN_DIR" = "$HOME/.local/bin" ] || \
     fail bin_dir_custom "An installer app installs commands into ~/.local/bin; unset NOTESCTL_BIN_DIR."

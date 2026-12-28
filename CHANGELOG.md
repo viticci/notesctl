@@ -4,6 +4,7 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 
 ## Unreleased
 
+- From a checkout, `./install.sh` downloads and installs the latest signed release, as RemCTL, MailCTL, and PhotoCTL do. To build the checkout as before, run `./install.sh --from-source`. If you built the NotesCTL you have now, keep using `--from-source`: the release is signed by a different certificate, so switching to it means granting the permissions again, and the installer stops before it does that. Thanks to @alessionossa for asking for this (#7).
 - `notesctl mcp install tailscale` stops when Tailscale already shares a folder at `/notesctl`. It replaced the folder.
 
 ## 1.3.0

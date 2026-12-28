@@ -424,18 +424,18 @@ def test_doctor_rejects_inconsistent_build_report_states(tmp_path, invalid_part)
         (
             "no_compatible_toolchain",
             "Install Xcode 27 or newer with the macOS 27 SDK, then run "
-            "./install.sh to compile notesctl-paperkit-decode.",
+            "./install.sh --from-source to compile notesctl-paperkit-decode.",
         ),
         (
             "compile_failed",
             "The selected toolchain exposes the required PaperKit APIs, but "
-            "notesctl-paperkit-decode did not compile. Rerun ./install.sh and inspect "
+            "notesctl-paperkit-decode did not compile. Rerun ./install.sh --from-source and inspect "
             "its compiler error.",
         ),
         (
             "runtime_self_test_failed",
             "notesctl-paperkit-decode compiled but could not load on this macOS runtime. "
-            "Update macOS or Xcode, then run ./install.sh again.",
+            "Update macOS or Xcode, then run ./install.sh --from-source again.",
         ),
     ],
 )

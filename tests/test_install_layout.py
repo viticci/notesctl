@@ -323,7 +323,7 @@ def test_a_source_upgrade_finds_an_install_with_its_own_prefix(tmp_path):
     env["HOME"] = str(home)
     env["PATH"] += f":{bin_dir}"
 
-    result = subprocess.run(["/bin/sh", str(ROOT / "install.sh")], capture_output=True, text=True, env=env, timeout=120)
+    result = subprocess.run(["/bin/sh", str(ROOT / "install.sh"), "--from-source"], capture_output=True, text=True, env=env, timeout=120)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert (prefix / PRIVATE_FOLDER / "notesctl/cli.py").is_file() and not (prefix / OLD_LIBRARY).exists()

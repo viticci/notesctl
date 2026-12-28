@@ -301,7 +301,9 @@ entitlement, and it's the Apple Events one. The result is a payload folder
 with a `distribution.json` that describes it.
 
 **Installing.** `install.sh` installs a payload in six steps: verify, prepare,
-stop, install, start, and check. From a checkout it builds the payload first.
+stop, install, start, and check. With `--from-source`, it builds the payload
+from the checkout first. With no option, `scripts/download_release.sh` downloads
+the latest release, checks its signature, and runs `--prebuilt` with it.
 With `--prebuilt`, it verifies `Install NotesCTL.app` and hands over to the
 payload's own `install.sh`. It stages files next to their destinations, stops
 the services once, publishes every path with rollback, then starts the host and

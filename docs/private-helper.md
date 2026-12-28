@@ -1622,7 +1622,7 @@ JSON-safe attribute map.
 
 ## Build and test
 
-`./install.sh` is the canonical build. The equivalent manual build links
+`./install.sh --from-source` is the canonical build. The equivalent manual build links
 public frameworks only:
 
 ```bash

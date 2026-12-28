@@ -51,6 +51,7 @@ INSTALLER_SOURCE_FILES = (
     "scripts/build_capability_archive.py",
     "scripts/paperkit_toolchain.py",
     "scripts/build_payload.sh",
+    "scripts/download_release.sh",
     "scripts/sign_payload.py",
     "scripts/local_signing.py",
     "notesctl-apple-events.entitlements",
@@ -708,7 +709,7 @@ def test_installer_rejects_non_macos_without_creating_destination(tmp_path):
     env["PATH"] = f"{fake_bin}:/usr/bin:/bin:/usr/sbin:/sbin"
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -825,7 +826,7 @@ def test_live_prefix_rejects_user_owned_capability_python_before_writing(tmp_pat
     )
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -876,7 +877,7 @@ def test_stable_signing_failure_preserves_existing_host(tmp_path):
     old_launcher.write_text(f"{OUR_LAUNCHER}old launcher\n", encoding="utf-8")
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -917,7 +918,7 @@ def test_broken_remembered_identity_shows_codesign_reason_and_both_overrides(tmp
     remembered.write_text(f"{identity}\n", encoding="utf-8")
 
     failed = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -935,7 +936,7 @@ def test_broken_remembered_identity_shows_codesign_reason_and_both_overrides(tmp
 
     # The documented override recovers, and later runs remember it instead.
     recovered = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -957,7 +958,7 @@ def test_ad_hoc_upgrade_prints_how_to_renew_full_disk_access(tmp_path):
 
     def install(**overrides: str) -> subprocess.CompletedProcess[str]:
         result = subprocess.run(
-            ["/bin/sh", str(ROOT / "install.sh")],
+            ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
             check=False,
             capture_output=True,
             text=True,
@@ -1038,7 +1039,7 @@ def test_installer_publishes_complete_native_outputs_from_temporary_paths(tmp_pa
     (legacy_host / "Contents").mkdir(parents=True)
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1229,7 +1230,7 @@ def test_installed_launchers_quote_a_hostile_python_path_and_fail_closed(tmp_pat
     )
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1304,7 +1305,7 @@ def test_installer_passes_x86_64_targets_through_paths_with_spaces(tmp_path):
     env["TMPDIR"] = str(temporary)
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1376,7 +1377,7 @@ def test_tahoe_install_omits_failed_golden_gate_vector_helpers(tmp_path):
     (bin_dir / ".notesctl-lib-dir").touch()
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1477,7 +1478,7 @@ def test_installer_uses_compatible_alternate_xcode_only_for_paperkit(tmp_path):
     )
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1601,7 +1602,7 @@ def test_installer_omits_helper_when_runtime_self_test_fails(tmp_path):
     env["NOTESCTL_TEST_PAPERKIT_SELF_TEST"] = "1"
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1666,7 +1667,7 @@ def test_installer_times_out_and_reaps_a_hung_paperkit_self_test(tmp_path):
     )
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1706,7 +1707,7 @@ def test_custom_prefix_installed_cli_uses_its_own_link_assets_at_runtime(tmp_pat
     )
     env, bin_dir, lib_dir = _fake_installer_env(tmp_path, compiler)
     install_result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -1858,7 +1859,7 @@ def test_installer_removes_stale_native_outputs_when_compilers_fail(tmp_path):
         path.write_text("stale helper\n", encoding="utf-8")
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -2044,7 +2045,7 @@ def test_control_c_after_quiesce_restores_the_prior_service_markers(tmp_path):
     env["NOTESCTL_TEST_INTERRUPT_AFTER_REMOVING"] = str(markers[1])
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         capture_output=True,
         text=True,
         env=env,
@@ -2174,7 +2175,7 @@ def test_backup_cleanup_failure_keeps_committed_generation_and_recovery_copy(tmp
     env["NOTESCTL_TEST_BACKUP_CLEANUP_FAIL_AT"] = str(LAUNCHER_PAIR)
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=True,
         capture_output=True,
         text=True,
@@ -2206,7 +2207,7 @@ def test_stale_transaction_backup_fails_closed_without_erasing_it(tmp_path):
     (stale_app / "old-generation").write_text("recovery app\n", encoding="utf-8")
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -2243,7 +2244,7 @@ def test_failure_before_publish_preserves_aliases_and_optional_old_generation(tm
     (old_setup / "old-generation").write_text("old app\n", encoding="utf-8")
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -2275,7 +2276,7 @@ def test_upgrade_preserves_all_user_owned_notesctl_state(tmp_path):
             path.chmod(0o600)
 
     subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=True,
         capture_output=True,
         text=True,
@@ -2293,7 +2294,7 @@ def test_installer_publishes_launch_agents_launchd_accepts_under_umask_002(tmp_p
     _executable(Path(env["PATH"].split(":", 1)[0]) / "codesign", "#!/bin/sh\nexit 0\n")
 
     result = subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -2341,7 +2342,7 @@ def test_installer_ignores_finder_metadata_in_the_unpacked_folder(tmp_path):
         (source / relative_path).write_bytes(b"\x00\x05\x16\x07Finder metadata")
 
     result = subprocess.run(
-        ["/bin/sh", str(source / "install.sh")],
+        ["/bin/sh", str(source / "install.sh"), "--from-source"],
         check=False,
         capture_output=True,
         text=True,
@@ -2379,7 +2380,7 @@ def test_signed_capability_host_rejects_a_tampered_sealed_resource(tmp_path):
         }
     )
     subprocess.run(
-        ["/bin/sh", str(ROOT / "install.sh")],
+        ["/bin/sh", str(ROOT / "install.sh"), "--from-source"],
         check=True,
         capture_output=True,
         text=True,
@@ -2481,6 +2482,7 @@ def test_source_manifest_contains_full_native_installer_surface():
             "uninstall.sh",
             "notesctl-apple-events.entitlements",
             "scripts/build_payload.sh",
+            "scripts/download_release.sh",
             "scripts/sign_payload.py",
             "scripts/local_signing.py",
             "scripts/build_capability_archive.py",

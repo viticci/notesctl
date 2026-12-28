@@ -68,6 +68,10 @@ timestamp. Only `notesctl-bridge`, `notesctl-private`, and the Capability Host
 carry an entitlement, and it's the one for Apple Events. The signed apps
 contain no home-folder paths, so the same signature is valid in every account.
 
+From a checkout, `./install.sh` downloads the same disk image from GitHub over
+HTTPS. It checks the image's signature against NotesCTL's publisher before macOS
+opens it, then continues at step 2.
+
 Before it installs anything, the installer:
 
 1. Opens a temporary command in Terminal that verifies the complete app against

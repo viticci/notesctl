@@ -20,7 +20,7 @@ once for each audio attachment in a note. You do not normally run it yourself.
 
 ## Build
 
-`install.sh` builds the helper. The equivalent manual build:
+`install.sh --from-source` builds the helper. The equivalent manual build:
 
 ```bash
 NATIVE_ARCH=$(uname -m)

@@ -40,6 +40,7 @@ jobs:
           sh -n scripts/build_payload.sh
           sh -n scripts/build_installer_app.sh
           bash -n scripts/notarize_distribution.sh
+          bash -n scripts/download_release.sh
           python -m py_compile scripts/sign_payload.py scripts/local_signing.py scripts/build_distribution.py
           node --check notesctl/template_editor_assets/app.js
           node --test ui/test.mjs
@@ -199,7 +200,7 @@ jobs:
           test "$source_count" -eq 1
           source_dir=$(find "$source_parent" -mindepth 1 -maxdepth 1 -type d -print -quit)
 
-          NOTESCTL_SKIP_LAUNCHSERVICES=1 PREFIX="$install_prefix" "$source_dir/install.sh"
+          NOTESCTL_SKIP_LAUNCHSERVICES=1 PREFIX="$install_prefix" "$source_dir/install.sh" --from-source
           installed_bin="$install_prefix/.local/bin"
           installed_lib="$install_prefix/Library/Application Support/NotesCTL/Client"
           client_python="$installed_lib/runtime/bin/python3.13"

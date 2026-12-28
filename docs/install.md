@@ -49,7 +49,9 @@ It verifies itself and every app and helper before it installs them;
 fails, the installer shows the error, and the full log is in
 `~/Library/Logs/NotesCTL/installer.log`.
 
-To update, download the new disk image and run the installer again. See
+To update, download the new disk image and run the installer again. With a clone
+of the repository you can do the same from Terminal: `./install.sh` downloads the
+latest release, checks its signature, and installs it. See
 [Upgrade and reinstall](#upgrade-and-reinstall) for what an update keeps.
 
 To [check setup](permissions.md#health-checks), run `notesctl doctor` for
@@ -64,13 +66,13 @@ that installer to finish. Then run:
 ```bash
 git clone https://github.com/viticci/notesctl.git
 cd notesctl
-./install.sh --add-to-path
+./install.sh --from-source --add-to-path
 ~/.local/bin/notesctl onboard
 ```
 
 Open a new Terminal window to use plain `notesctl`.
 
-`./install.sh` builds everything in a temporary folder, then installs the
+`./install.sh --from-source` builds everything in a temporary folder, then installs the
 result the same way the downloaded installer does. The first build downloads a
 pinned Python from the python-build-standalone project, checks its SHA-256
 checksum, and caches it in `~/Library/Caches/NotesCTL`. `notesctl onboard` then
@@ -79,9 +81,10 @@ opens the setup window for permissions and AI apps.
 | Option | What it does |
 | --- | --- |
 | `--add-to-path` | Adds `~/.local/bin` to `PATH` in your login shell's profile: `~/.zprofile` for zsh (or `.zprofile` in `$ZDOTDIR`, if you set that), the first of `~/.bash_profile`, `~/.bash_login`, and `~/.profile` that exists for bash, or a fish `conf.d` file. |
-| `--dry-run` | Builds, verifies, and stages everything, then stops before it installs. |
+| `--from-source` | Builds the checkout. Without it, `./install.sh` downloads and installs the latest release. |
+| `--dry-run` | Downloads or builds, verifies, and stages everything, then stops before it installs. |
 | `--migrate-signing` | Accepts a Capability Host signed by a different identity. See [below](#switching-between-the-download-and-your-own-build). |
-| `--prebuilt APP` | Installs a downloaded `Install NotesCTL.app` instead of building. |
+| `--prebuilt APP` | Installs an `Install NotesCTL.app` you already have. |
 | `--allow-local-build` | With `--prebuilt`, accepts an installer signed with your own certificate instead of NotesCTL's notarized one. |
 
 ### Stable signing identity
@@ -91,7 +94,7 @@ macOS ties each permission to the app's code signature. A build signed ad hoc
 Full Disk Access after each rebuild, even though the switch in System Settings
 still looks on.
 
-To avoid that, `./install.sh` signs with a free local certificate called
+To avoid that, `./install.sh --from-source` signs with a free local certificate called
 **NotesCTL Signing**. It creates the certificate once, in its own keychain in
 `~/Library/Application Support/NotesCTL Signing`, and doesn't need an Apple
 account. The password for that keychain is stored in your login keychain as an
@@ -111,8 +114,8 @@ if you set it, then the identity it remembered from the last build (in
 certificate.
 
 ```bash
-NOTESCTL_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install.sh   # your certificate
-NOTESCTL_CODESIGN_IDENTITY=- ./install.sh                                         # ad hoc
+NOTESCTL_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install.sh --from-source   # your certificate
+NOTESCTL_CODESIGN_IDENTITY=- ./install.sh --from-source                                         # ad hoc
 ```
 
 If signing fails, for example because a certificate expired, the installer
@@ -129,7 +132,8 @@ anything: `./install.sh` exits with status 3, and the Terminal installer asks
 before it continues. To switch anyway:
 
 ```bash
-./install.sh --migrate-signing
+./install.sh --migrate-signing                 # to the download
+./install.sh --from-source --migrate-signing   # to your own build
 notesctl onboard
 ```
 
@@ -385,11 +389,17 @@ run. What NotesCTL can read from Paper drawings on each OS is in
 
 ## Upgrade and reinstall
 
-With the download, run the new installer. From a checkout:
+With the download, run the new installer, or run `./install.sh` from a checkout.
+It installs the latest release, whichever version the checkout holds.
+
+If you built NotesCTL yourself, keep building it. The release has a different
+signature, so `./install.sh` alone stops and changes nothing. See
+[Switching](#switching-between-the-download-and-your-own-build).
 
 ```bash
 git pull
-./install.sh
+./install.sh                 # the latest release
+./install.sh --from-source   # or your own build
 notesctl --version
 notesctl doctor --verbose --json
 notesctl capabilities --json
@@ -397,7 +407,7 @@ notesctl capabilities --json
 
 A `git pull` alone isn't enough. The CLI and the `notesctl-private` helper
 share a protocol version (currently 21), and a new CLI refuses to talk to an
-old helper; `doctor --verbose --json` reports the mismatch. `./install.sh` rebuilds both.
+old helper; `doctor --verbose --json` reports the mismatch. The installer replaces both.
 
 An update keeps your preferences, saved searches, connected apps, and signing
 identity. It also:
@@ -443,7 +453,8 @@ and their library in `~/.local/share/notesctl`. The upgrade moves both into
    cp ~/"Library/Application Support/NotesCTL/Client/.notesctl-url-handler-signing-identity" ~/.local/bin/
    ```
 
-2. Run the earlier version's installer, or its `./install.sh`. It puts its files
+2. Run the earlier version's installer, or its `./install.sh`. (Add `--from-source`
+   if its `--help` lists that option; without it, you get the latest release.) It puts its files
    back in `~/.local/bin` and `~/.local/share/notesctl`. An earlier version
    doesn't remember folders you chose, so build it from source and name them
    again, for example `NOTESCTL_BIN_DIR="$HOME/bin" ./install.sh`. In step 1,

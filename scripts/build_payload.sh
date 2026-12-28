@@ -6,7 +6,7 @@
 #   scripts/build_payload.sh --output DIR [--identity ID] [--signing-directory DIR]
 #                            [--release] [--portable]
 #
-# ./install.sh runs this into a temporary folder and then installs the result;
+# ./install.sh --from-source runs this into a temporary folder and then installs the result;
 # scripts/build_distribution.py runs it for the notarized release, and wraps
 # the payload in "Install NotesCTL.app".
 #
@@ -394,7 +394,7 @@ if [ -z "$CAPABILITY_PYTHON_PATH" ]; then
   if [ -n "${NOTESCTL_CAPABILITY_PYTHON:-}" ]; then
     # 1.x installers told people to set this variable. A leftover setting must
     # not read like the old permission bug that the private runtime fixed.
-    printf 'ERROR: NOTESCTL_CAPABILITY_PYTHON is set, so this installer did not use its own private Python. That override requires a protected root-owned Python 3.13+; world-writable paths, extended ACLs, and group-write access outside root-only wheel are refused. Standard Homebrew and Python.org installations do not qualify. To install normally, run unset NOTESCTL_CAPABILITY_PYTHON, remove it from your shell startup files (such as ~/.zshrc or ~/.zprofile), and run sh ./install.sh again. Nothing was installed.\n' >&2
+    printf 'ERROR: NOTESCTL_CAPABILITY_PYTHON is set, so this installer did not use its own private Python. That override requires a protected root-owned Python 3.13+; world-writable paths, extended ACLs, and group-write access outside root-only wheel are refused. Standard Homebrew and Python.org installations do not qualify. To install normally, run unset NOTESCTL_CAPABILITY_PYTHON, remove it from your shell startup files (such as ~/.zshrc or ~/.zprofile), and run ./install.sh --from-source again. Nothing was installed.\n' >&2
   else
     printf 'ERROR: Capability Host requires a protected root-owned Python 3.13+; world-writable paths, extended ACLs, and group-write access outside root-only wheel are refused. Set NOTESCTL_CAPABILITY_PYTHON to a compliant interpreter.\n' >&2
   fi
@@ -878,22 +878,22 @@ paperkit_omission_hint() {
   reason=$2
   case "$reason" in
     no_compatible_toolchain)
-      printf '%s was omitted because no installed developer toolchain exposes the required PaperKit APIs. Install Xcode 27 or newer with the macOS 27 SDK, then run ./install.sh again.\n' "$helper_name" >&2
+      printf '%s was omitted because no installed developer toolchain exposes the required PaperKit APIs. Install Xcode 27 or newer with the macOS 27 SDK, then run ./install.sh --from-source again.\n' "$helper_name" >&2
       ;;
     compile_failed)
-      printf '%s was omitted because its full source build failed. Rerun ./install.sh and inspect the compiler error.\n' "$helper_name" >&2
+      printf '%s was omitted because its full source build failed. Rerun ./install.sh --from-source and inspect the compiler error.\n' "$helper_name" >&2
       ;;
     runtime_self_test_failed)
-      printf '%s was omitted because it compiled but could not load on this macOS runtime. Update macOS or Xcode, then run ./install.sh again.\n' "$helper_name" >&2
+      printf '%s was omitted because it compiled but could not load on this macOS runtime. Update macOS or Xcode, then run ./install.sh --from-source again.\n' "$helper_name" >&2
       ;;
     toolchain_probe_failed)
-      printf '%s was omitted because the PaperKit toolchain probe failed. Rerun ./install.sh and inspect the probe error.\n' "$helper_name" >&2
+      printf '%s was omitted because the PaperKit toolchain probe failed. Rerun ./install.sh --from-source and inspect the probe error.\n' "$helper_name" >&2
       ;;
     source_missing)
-      printf '%s was omitted because its source file is missing. Restore the complete NotesCTL source distribution, then run ./install.sh again.\n' "$helper_name" >&2
+      printf '%s was omitted because its source file is missing. Restore the complete NotesCTL source distribution, then run ./install.sh --from-source again.\n' "$helper_name" >&2
       ;;
     swiftc_not_found)
-      printf '%s was omitted because swiftc is unavailable. Install Xcode command-line tools, then run ./install.sh again.\n' "$helper_name" >&2
+      printf '%s was omitted because swiftc is unavailable. Install Xcode command-line tools, then run ./install.sh --from-source again.\n' "$helper_name" >&2
       ;;
   esac
 }

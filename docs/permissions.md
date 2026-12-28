@@ -165,7 +165,7 @@ The installed stack uses Capability Host protocol 5, public protocol 2 with
 all 11 bridge actions, and private protocol 21 with all 29 private actions. A
 checkout that was pulled but not reinstalled can pair a new CLI with an old
 helper. The handshake fails closed and `doctor --verbose --json` shows why. Run
-`./install.sh` again.
+`./install.sh --from-source` again.
 
 Deep writes use private Apple APIs that can change in any macOS update. Run
 `doctor` and `capabilities` again after every macOS update.
