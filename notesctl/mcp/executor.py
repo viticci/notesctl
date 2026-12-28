@@ -55,7 +55,7 @@ _RUN_FOLDER_OPTIONS = frozenset({"export_dir", "assets_dir"})
 # or because they run services, change setup, or read files (template save --file).
 ALWAYS_DENIED_COMMANDS = frozenset(
     {
-        "attach", "config", "delete", "edit", "mcp", "onboard", "paragraph-link", "permissions", "rmfolder",
+        "attach", "completion", "config", "delete", "edit", "mcp", "onboard", "paragraph-link", "permissions", "rmfolder",
         "smart-folder", "template", "workspace",
     }
 )

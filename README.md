@@ -92,7 +92,7 @@ echo '{"mode":"create","title":"Review","blocks":[
 
 ![A search by tag, then one note exported as Markdown with its table and checklist](assets/readme/terminal-commands.jpg)
 
-Every read command has `--json`, and every note has a numeric `id`, specific to this Mac, and a Notes UUID. `notes` and `nctl` are short names for the same command. [Everyday commands](docs/everyday.md) walks through reading, searching, exporting, and writing; the [command reference](docs/commands.md) has every flag.
+Every read command has `--json`, and every note has a numeric `id`, specific to this Mac, and a Notes UUID. `notes` and `nctl` are short names for the same command. Tab completes commands, folder names, and note IDs once you [turn it on](docs/commands.md#tab-completion). [Everyday commands](docs/everyday.md) walks through reading, searching, exporting, and writing; the [command reference](docs/commands.md) has every flag.
 
 ## Use it in Claude and other AI apps
 
@@ -110,7 +110,7 @@ AI apps get dedicated tools to search and read notes, create them, add text, che
 
 The server supports the latest MCP revision (2026-07-28). Apps that support it too can load the Notes skill from the server, and keep working while a slow job, such as a long transcription, runs in the background. The server also takes files an app uploads, although Claude can't send them to a private server yet.
 
-To use NotesCTL from your other devices, `notesctl mcp install tailscale` serves the same tools over your private Tailscale network. The [MCP guide](docs/mcp.md) has the full tool list and the other apps NotesCTL can connect.
+To use NotesCTL from your other devices, `notesctl mcp install tailscale` serves the same tools over your private Tailscale network, on port 443 or [another one](docs/mcp.md#another-port). The [MCP guide](docs/mcp.md) has the full tool list and the other apps NotesCTL can connect.
 
 ## How it keeps your notes safe
 

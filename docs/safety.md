@@ -196,8 +196,8 @@ rules:
   work the same way, and an uncertain result stops the rest of the batch.
 - `notesctl_run` runs other notesctl commands from exact argument lists. It
   allows only reads until the `mcp.run-writes` preference is true. Even then
-  it always refuses `attach`, `config`, `delete`, `edit`, `mcp`, `onboard`,
-  `paragraph-link`, `permissions`, `rmfolder`, `smart-folder`, `template`,
+  it always refuses `attach`, `completion`, `config`, `delete`, `edit`, `mcp`,
+  `onboard`, `paragraph-link`, `permissions`, `rmfolder`, `smart-folder`, `template`,
   and `workspace`, `batch` without `--dry-run`, `--unguarded`,
   `checklist --replace`, and any input that would read a file on this Mac
   into a note, except a drawing for `paper --from-svg` or `--drawing-json`. Every option that names a file or folder must point inside

@@ -112,7 +112,7 @@ your user can open (mode `0600`, in a `0700` folder). When you run a protected
 command, `notesctl` parses it and sends it over the socket as one `run`
 request with Capability Host protocol 5. The host runs one command at a time.
 
-**What runs where.** `config`, `doctor`, `help`, `mcp`, `onboard`,
+**What runs where.** `completion`, `config`, `doctor`, `help`, `mcp`, `onboard`,
 `permissions`, `template`, and `url-handler` run in your own process. `doctor`
 uses the host's `status` operation to summarize readiness and permissions.
 With `--verbose`, it also checks local helpers, build information, and
@@ -266,7 +266,8 @@ in-process, so protected work still goes through the Capability Host.
 `notesctl mcp install tailscale` adds a second way in for your other devices:
 the LaunchAgent `net.macstories.notesctl.mcp-http` serves the same tools on
 `127.0.0.1:7363`, and Tailscale Serve publishes them at
-`https://<mac>.<tailnet>.ts.net/notesctl` behind a bearer token.
+`https://<mac>.<tailnet>.ts.net/notesctl` behind a bearer token, or on another
+port chosen with `--https-port`.
 
 The ChatGPT plugin ships inside the Capability Host, so it always matches the
 installed build. Its workspace is a React app from `ui/`, built into one HTML

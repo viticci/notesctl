@@ -180,6 +180,22 @@ Claude Desktop can't connect to a private address directly, so the printed Claud
 
 Tailscale must be running and signed in on this Mac, with MagicDNS and HTTPS certificates turned on for the tailnet (Tailscale admin console, DNS page); `install tailscale` names whatever is missing. Running it again is safe: it keeps the token, rewrites the LaunchAgent with current settings, and repairs the Serve route.
 
+### Another port
+
+If something else needs port 443 on this Mac's tailnet name, choose another one:
+
+```bash
+notesctl mcp install tailscale --https-port 8443
+```
+
+The endpoint is then `https://<your-mac>.<tailnet>.ts.net:8443/notesctl`. NotesCTL remembers the port: running `install tailscale` again without the option, or updating NotesCTL, keeps it. To go back, pass `--https-port 443`. `--port` is a different setting, the port on this Mac that Tailscale forwards to.
+
+When you change the port, NotesCTL starts serving the new address and checks it before it removes the old one, and it leaves routes that belong to other programs alone. If the new port doesn't work, the old address stays. Update the address on your other devices afterwards; the token doesn't change.
+
+NotesCTL refuses the port of the [template editor](markdown-templates.md#tailnet-service) (`tailnet.editor-port`), port 9390, which [paragraph links](paragraph-links.md) use, and any port that Tailscale Funnel makes public.
+
+### Check, rotate, or stop
+
 ```bash
 notesctl mcp status                   # includes the endpoint state
 notesctl mcp token                    # print the token
@@ -315,7 +331,7 @@ A long recording takes minutes. The Capability Host runs one command at a time, 
 
 `notesctl_run` runs any other notesctl command from exact argv items, with no shell, and adds `--json`. It parses the argv the way the CLI does, so a global option such as `--format` can't hide the command. These read-only commands always work: `accounts`, `attachments`, `capabilities`, `default-location`, `doctor`, `drawing`, `export`, `fetch-attachment`, `folder-tree`, `folders`, `help`, `links`, `locked`, `notes`, `open`, `paper`, `pinned`, `quick-notes`, `recent`, `search`, `selection`, `show`, `smart-folders`, `stats`, `sync-status`, `table`, `tags`, `transcribe`, `trash`, and `url-handler`.
 
-`transcribe` runs only with `--stored`, which returns the text Notes already saved. To make a new transcript, use [`notesctl_transcribe_audio`](#transcription), which can be stopped. `locked` leaves out password hints.
+`transcribe` runs only with `--stored`, which returns the text Notes already saved. To make a new transcript, use [`notesctl_transcribe_audio`](#transcription), which can be stopped. `locked` leaves out password hints. `completion` is refused: its script is for your shell.
 
 Every other command, including `reveal` (which drives Notes.app), live `transcribe`, and the options that write files or open Notes (`export --output` or `--assets-dir`, `attachments --export-dir`, `paper --png`, `--from-svg`, or `--drawing-json`, and `open --launch`) need the preference. An option counts as given even when its value is empty, so `--output=` needs it too.
 
@@ -325,7 +341,7 @@ notesctl config set mcp.run-writes true
 
 Turning it on lets `notesctl_run` change notes, within these limits:
 
-- It refuses `attach`, `config`, `delete`, `edit`, `mcp`, `onboard`, `paragraph-link`, `permissions`, `rmfolder`, `smart-folder`, `template`, `workspace`, and `batch` without `--dry-run`. Those belong to a dedicated tool or to Terminal: setup, services, permissions, and preferences stay out of MCP by design.
+- It refuses `attach`, `completion`, `config`, `delete`, `edit`, `mcp`, `onboard`, `paragraph-link`, `permissions`, `rmfolder`, `smart-folder`, `template`, `workspace`, and `batch` without `--dry-run`. Those belong to a dedicated tool or to Terminal: setup, services, permissions, and preferences stay out of MCP by design.
 - Every write keeps its revision guard. `--unguarded` and `checklist --replace` are refused.
 - It reads no local files into notes, except `paper --from-svg` and `paper --drawing-json`, whose file must be inside `mcp.attach-roots`. `compose --file PATH` and `import-markdown --file PATH` are refused; send the document as standard input with `--file -`. Compose blocks, from `--blocks` or standard input, follow the same rules as the content tools below.
 - Rich links need the `mcp.rich-links` preference too, so `link` in its default `--mode rich` is refused while it's off; `--mode hyperlink`, `raw`, and `note` still work.

@@ -691,6 +691,7 @@ def install_one(
     write_config: bool = False,
     restart_claude: bool = False,
     port: int | None = None,
+    https_port: int | None = None,
     runner: RunProc | None = None,
     open_url: OpenUrl | None = None,
     replace_stale: bool = False,
@@ -703,6 +704,7 @@ def install_one(
             write_config=write_config,
             restart_claude=restart_claude,
             port=port,
+            https_port=https_port,
             runner=runner,
             open_url=open_url,
             replace_stale=replace_stale,
@@ -718,6 +720,7 @@ def _install_one(
     write_config: bool,
     restart_claude: bool,
     port: int | None,
+    https_port: int | None,
     runner: RunProc | None,
     open_url: OpenUrl | None,
     replace_stale: bool,
@@ -725,7 +728,7 @@ def _install_one(
     if client_id == TAILSCALE_CLIENT:
         if dry_run:
             return {"client": TAILSCALE_CLIENT, "name": tailscale.CLIENT_NAME, "strategy": TAILSCALE_CLIENT, "ok": True, "dryRun": True, "tailscale": tailscale.overview()}
-        result = tailscale.install(launcher_mod.launcher_path(), port=port)
+        result = tailscale.install(launcher_mod.launcher_path(), port=port, new_https_port=https_port)
         if result["ok"]:
             preferences.add_mcp_client(TAILSCALE_CLIENT)
         return result
@@ -858,6 +861,7 @@ def install_clients(
     write_config: bool = False,
     restart_claude: bool = False,
     port: int | None = None,
+    https_port: int | None = None,
     runner: RunProc | None = None,
     open_url: OpenUrl | None = None,
 ) -> dict[str, Any]:
@@ -891,6 +895,7 @@ def install_clients(
             write_config=write_config,
             restart_claude=restart_claude,
             port=port,
+            https_port=https_port,
             runner=runner,
             open_url=open_url,
         )

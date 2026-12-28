@@ -12,7 +12,7 @@ from typing import Any
 # (scripts/build_capability_archive.py), so notesctl.cli degrades to no `mcp` command there.
 from ..output import emit_json
 from . import HTTP_DEFAULT_PORT
-from .clients import CONFIG_FOR_CLIENTS, current_client_id
+from .clients import CONFIG_FOR_CLIENTS, TAILSCALE_CLIENT, current_client_id
 
 
 def register_mcp_command(command_parser, add_output_flags) -> argparse.ArgumentParser:
@@ -56,6 +56,12 @@ def register_mcp_command(command_parser, add_output_flags) -> argparse.ArgumentP
 
 def _flag(parser: argparse.ArgumentParser, *names: str, dest: str | None = None, help: str) -> None:
     parser.add_argument(*names, action="store_true", default=argparse.SUPPRESS, dest=dest, help=help)
+
+
+def _port(value: str) -> int:
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 65535:
+        raise argparse.ArgumentTypeError("must be a port between 1 and 65535")
+    return int(value)
 
 
 def _client_flag(parser: argparse.ArgumentParser) -> None:
@@ -116,6 +122,7 @@ def _add_actions(sub: argparse._SubParsersAction) -> None:
     _flag(install, "--write-config", dest="write_config", help="Write ~/.cursor/mcp.json, the file Grok Build reads, instead of opening its install link")
     _flag(install, "--restart-claude", dest="restart_claude", help="Quit and reopen Claude Desktop after connecting it")
     install.add_argument("--port", type=int, default=argparse.SUPPRESS, help=f"Loopback port for the Tailscale endpoint (default {HTTP_DEFAULT_PORT})")
+    install.add_argument("--https-port", dest="https_port", type=_port, default=argparse.SUPPRESS, metavar="PORT", help="Tailnet HTTPS port for the Tailscale endpoint, 1-65535 (default: the one in use, or 443)")
 
     uninstall = sub.add_parser(
         "uninstall",
@@ -504,6 +511,9 @@ def run_install(args: argparse.Namespace, json_mode: bool) -> int:
             )
         except ValueError as exc:
             return _usage_error(str(exc), json_mode)
+        https_port = getattr(args, "https_port", None)
+        if https_port is not None and TAILSCALE_CLIENT not in client_ids:
+            return _usage_error("--https-port is for the Tailscale endpoint: notesctl mcp install tailscale --https-port PORT", json_mode)
         payload = installers.install_clients(
             client_ids,
             yes=bool(getattr(args, "yes", False)),
@@ -511,6 +521,7 @@ def run_install(args: argparse.Namespace, json_mode: bool) -> int:
             write_config=bool(getattr(args, "write_config", False)),
             restart_claude=bool(getattr(args, "restart_claude", False)),
             port=getattr(args, "port", None),
+            https_port=https_port,
         )
     if json_mode:
         emit_json(payload)

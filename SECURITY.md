@@ -121,8 +121,8 @@ one of three optional services: the tailnet MCP endpoint, the template editor,
 and the paragraph-link resolver.
 
 All three bind only to `127.0.0.1`. Tailscale Serve can publish them to your
-tailnet, your private Tailscale network. NotesCTL never uses Tailscale Funnel,
-so none of them is reachable from the public internet. Publishing refuses a
+tailnet, your private Tailscale network. NotesCTL never turns on Tailscale Funnel,
+so it puts none of them on the public internet. Publishing refuses a
 non-loopback target and a port that already serves something else, and stops
 when it can't read Tailscale's current routes. Turning a service off withdraws
 only its own route. Each service handles at
@@ -132,7 +132,9 @@ line and headers, and answers HTTP 503 when it's full.
 ### Tailnet MCP endpoint
 
 `notesctl mcp install tailscale` serves the MCP tools on `127.0.0.1:7363` and
-publishes them at `https://<mac>.<tailnet>.ts.net/notesctl`.
+publishes them at `https://<mac>.<tailnet>.ts.net/notesctl`, or on another
+port with `--https-port`. It refuses a port that Funnel already makes public. It
+checks that when you run the command, so don't turn Funnel on for that port later.
 
 - Every MCP request needs `Authorization: Bearer <token>`. The token lives in
   `~/Library/Application Support/NotesCTL/mcp-http.json` (mode `0600`). The
@@ -177,7 +179,8 @@ notes.
   trust.
 - The editor can't use HTTPS port 443, which other tailnet apps share, so no
   other page on that address can read its stored token. The preference refuses
-  it, and so does `template editor --tailnet` run by hand.
+  it, and so does `template editor --tailnet` run by hand. Both also refuse the
+  MCP endpoint's port when it has another one.
 
 ### Paragraph-link resolver
 

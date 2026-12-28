@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from notesctl import preferences, tailnet
+from notesctl.cli import main
 from notesctl.mcp import http_transport, installers, tailscale
 
 
@@ -215,10 +216,111 @@ def test_remove_withdraws_only_its_own_mount(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(tailscale, "remove_http_agent", lambda: {"ok": True, "removed": True})
     monkeypatch.setattr(tailnet, "tailscale_path", lambda: Path("/opt/tailscale"))
     monkeypatch.setattr(tailnet, "mount_target", lambda path, **_: "http://127.0.0.1:9999")
-    monkeypatch.setattr(tailnet, "withdraw_path", lambda *, path: calls.append(path))
+    monkeypatch.setattr(tailnet, "withdraw_path", lambda *, path, https_port: calls.append((path, https_port)))
     result = tailscale.remove()
     assert result["ok"] and calls == [], "a mount that points elsewhere is left alone"
     assert "tailscale" not in saved[-1]
     monkeypatch.setattr(tailnet, "mount_target", lambda path, **_: None if calls else "http://127.0.0.1:7363")
     tailscale.remove()
-    assert calls == ["/notesctl"]
+    assert calls == [("/notesctl", 443)]
+
+
+@pytest.fixture
+def serve(endpoint, monkeypatch: pytest.MonkeyPatch):
+    """The connected endpoint again, with a stand-in that keeps a route table per HTTPS port."""
+
+    state = {"routes": {443: "http://127.0.0.1:7363"}, "funnel": {}, "log": [], "sticky": set(), "refuses": set()}
+
+    def run(argv, **kwargs):
+        if "status" in argv:
+            web = {f"mac.example.ts.net:{port}": {"Handlers": {"/notesctl": {"Proxy": target}}} for port, target in state["routes"].items()}
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"Web": web, "AllowFunnel": state["funnel"]}), "")
+        port = int(next(item for item in argv if item.startswith("--https=")).removeprefix("--https="))
+        if port in state["refuses"]:
+            return subprocess.CompletedProcess(argv, 1, "", "serve failed")
+        state["log"].append((port, argv[-1]))
+        if argv[-1] != "off":
+            state["routes"][port] = argv[-1]
+        elif port not in state["sticky"]:
+            state["routes"].pop(port, None)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(tailnet.subprocess, "run", run)
+    monkeypatch.setattr(tailscale, "http_agent_status", lambda: {"running": True})
+    monkeypatch.setattr(tailscale.time, "sleep", lambda seconds: None)
+    return state
+
+
+def test_https_port_moves_our_route_and_is_remembered(serve) -> None:
+    target = "http://127.0.0.1:7363"
+    result = tailscale.install(Path("/x/notesctl"), new_https_port=8443)
+    assert result["ok"] is True and result["url"] == "https://mac.example.ts.net:8443/notesctl"
+    assert serve["log"] == [(8443, target), (443, "off")], "the new address works before the old one goes"
+    assert serve["routes"] == {8443: target}
+
+    # An install without the option, as an upgrade or a repair runs it, keeps the port.
+    assert tailscale.install(Path("/x/notesctl"))["ok"] is True
+    assert serve["routes"] == {8443: target}
+    view = tailscale.overview()
+    assert view["httpsPort"] == 8443 and view["active"] is True
+    assert tailscale.state_text(view) == "serving at https://mac.example.ts.net:8443/notesctl"
+
+    # Another program's /notesctl on 443 stays when ours goes.
+    serve["routes"][443] = "http://127.0.0.1:9999"
+    assert tailscale.remove()["ok"] is True
+    assert serve["routes"] == {443: "http://127.0.0.1:9999"}
+    assert tailscale.https_port(http_transport.load_http_config()) == 443
+
+
+def test_a_failed_https_port_change_keeps_the_old_address(serve, monkeypatch) -> None:
+    before = http_transport.load_http_config()
+
+    def refused(port: int) -> str:
+        result = tailscale.install(Path("/x/notesctl"), new_https_port=port)
+        assert result["ok"] is False
+        assert serve["routes"].get(443) == "http://127.0.0.1:7363"
+        config = http_transport.load_http_config()
+        assert tailscale.https_port(config) == 443 and config["token"] == before["token"]
+        return result["error"]
+
+    serve["refuses"] = {8443}
+    assert "serve failed" in refused(8443)
+    serve["routes"][8444] = "http://127.0.0.1:9999"
+    assert "already serves" in refused(8444)
+    assert serve["routes"][8444] == "http://127.0.0.1:9999"
+    serve["funnel"] = {"mac.example.ts.net:10000": True}
+    assert "Funnel makes port 10000 public" in refused(10000)
+    assert "template editor" in refused(9392)
+    assert "paragraph links" in refused(9390)
+    monkeypatch.setattr(tailscale, "http_health", lambda config: {"ok": False})
+    assert "stays on port 443" in refused(8445)
+    assert 8445 not in serve["routes"]
+
+
+def test_an_unconfirmed_removal_of_the_old_port_is_reported(serve) -> None:
+    serve["sticky"] = {443}
+    result = tailscale.install(Path("/x/notesctl"), new_https_port=8443)
+    assert result["ok"] is False and "tailscale serve --https=443 --set-path=/notesctl off" in result["error"]
+    assert tailscale.https_port(http_transport.load_http_config()) == 8443
+
+
+def test_https_port_needs_the_tailscale_client_and_a_real_port(serve, capsys, monkeypatch, tmp_path) -> None:
+    launcher = tmp_path / "notesctl"
+    launcher.write_text("#!/bin/sh\n")
+    launcher.chmod(0o755)
+    monkeypatch.setenv("NOTESCTL_MCP_LAUNCHER", str(launcher))
+    assert main(["mcp", "install", "codex", "--https-port", "8443", "--yes", "--json"]) == 2
+    assert "mcp install tailscale --https-port" in json.loads(capsys.readouterr().out)["message"]
+    for value in ("0", "65536", "x"):
+        with pytest.raises(SystemExit):
+            main(["mcp", "install", "tailscale", "--https-port", value])
+    assert main(["mcp", "install", "tailscale", "--https-port", "8443", "--yes", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["clients"][0]["httpsPort"] == 8443
+
+
+def test_the_editor_refuses_the_endpoint_port(serve, capsys) -> None:
+    assert tailscale.install(Path("/x/notesctl"), new_https_port=8443)["ok"] is True
+    for argv in (["config", "set", "tailnet.editor-port", "8443"], ["template", "editor", "--tailnet", "--tailnet-port", "8443"]):
+        assert main(argv) == 1
+        assert "MCP endpoint" in capsys.readouterr().err
+    assert preferences.get("tailnet.editor-port") == 9392

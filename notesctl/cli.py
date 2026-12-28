@@ -14,7 +14,6 @@ import sys
 import textwrap
 import threading
 import time
-import unicodedata
 from collections.abc import Callable
 from typing import TYPE_CHECKING, NoReturn
 from uuid import UUID, uuid4
@@ -28,9 +27,9 @@ from . import read_broker as read_broker_mod
 from .bridge import BridgeError
 from .attachment_policy import validate_attachment_filename
 from .colors import C
-from .colors import safe_display
+from .colors import safe_display, safe_table_cell
 from .input_io import load_user_json, read_bounded_utf8_file, read_bounded_utf8_stream
-from .output import emit_json, emit_table
+from .output import clip_to_width, display_width, emit_json, emit_table, pad_to_width, set_apple_terminal
 from .output_capabilities import write_output_text
 from .private import PrivateError
 from .runtime import resolve_binary_path
@@ -302,7 +301,7 @@ COMMAND_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "Links": ("link", "link-section", "paragraph-link", "url-handler"),
     "Agents & MCP": ("mcp",),
-    "Setup & help": ("onboard", "doctor", "capabilities", "permissions", "config", "help"),
+    "Setup & help": ("onboard", "doctor", "capabilities", "permissions", "config", "completion", "help"),
 }
 # Parsed and hosted like any command, but left out of the grouped help: internal plumbing.
 HIDDEN_COMMANDS = frozenset({"workspace"})
@@ -494,32 +493,8 @@ def _print_splash_command(command: str, description: str, *, columns: int) -> No
     _print_splash_text(description, columns=columns, indent="      ")
 
 
-def _splash_display_width(value: object) -> int:
-    width = 0
-    for character in safe_display(value):
-        category = unicodedata.category(character)
-        if unicodedata.combining(character) or category in {"Cf", "Mn", "Me"}:
-            continue
-        width += 2 if unicodedata.east_asian_width(character) in {"F", "W"} else 1
-    return width
-
-
 def _clip_splash_text(value: object, width: int) -> str:
-    text = " ".join(safe_display(value).split())
-    if _splash_display_width(text) <= width:
-        return text
-    budget = max(0, width - 1)
-    clipped: list[str] = []
-    used = 0
-    for character in text:
-        cell_width = _splash_display_width(character)
-        if cell_width and used + cell_width > budget:
-            break
-        clipped.append(character)
-        used += cell_width
-    while clipped and unicodedata.category(clipped[-1]) in {"Cf", "Mn", "Me"}:
-        clipped.pop()
-    return "".join(clipped) + "…"
+    return clip_to_width(" ".join(safe_table_cell(value).split()), width)
 
 
 def _splash_modified(value: object) -> str:
@@ -559,9 +534,9 @@ def _print_splash_recent(
         return
     # Pad IDs to the widest one so the titles line up.
     identifiers = [_clip_splash_text(f"#{note.get('id', '?')}", 8) for note in visible_notes]
-    id_width = max(_splash_display_width(item) for item in identifiers)
+    id_width = max(display_width(item) for item in identifiers)
     for note, identifier in zip(visible_notes, identifiers):
-        identifier += " " * (id_width - _splash_display_width(identifier))
+        identifier = pad_to_width(identifier, id_width)
         modified = _splash_modified(note.get("modified"))
         if columns >= 72:
             folder = _clip_splash_text(note.get("folder") or "—", 18)
@@ -572,13 +547,25 @@ def _print_splash_recent(
         title_width = max(
             1,
             available
-            - _splash_display_width(identifier)
-            - _splash_display_width(metadata)
+            - display_width(identifier)
+            - display_width(metadata)
             - 4,
         )
         title = _clip_splash_text(note.get("title") or "(Untitled)", title_width)
         print(f"    {C.bold(identifier)}  {title}  {C.dim(metadata)}")
     print()
+
+
+def _hosted_rows(argv: list[str], timeout: float) -> list[dict] | None:
+    """Rows of one JSON list command run in the Capability Host, or None when it fails."""
+
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+        exit_code = read_broker_mod.execute(argv, timeout=timeout)
+    payload = json.loads(stdout.getvalue()) if exit_code == 0 else None
+    if not isinstance(payload, list) or any(not isinstance(row, dict) for row in payload):
+        return None
+    return payload
 
 
 def _load_splash_recent_notes(
@@ -592,24 +579,38 @@ def _load_splash_recent_notes(
         if host_eligible and (
             read_broker_mod.force_requested() or read_broker_mod.routing_available()
         ):
-            stdout = io.StringIO()
-            stderr = io.StringIO()
-            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                # The host reserves five seconds for returning the response. Give
-                # this cosmetic read five additional seconds to execute.
-                exit_code = read_broker_mod.execute(argv, timeout=10.0)
-            if exit_code != 0:
-                return [], True
-            payload = json.loads(stdout.getvalue())
-            if not isinstance(payload, list) or any(
-                not isinstance(note, dict) for note in payload
-            ):
-                return [], True
-            return payload[:5], False
+            # The host reserves five seconds for returning the response. Give
+            # this cosmetic read five additional seconds to execute.
+            payload = _hosted_rows(argv, timeout=10.0)
+            return ([], True) if payload is None else (payload[:5], False)
         with NotesStore() as store:
             return store.notes(limit=5), False
     except (json.JSONDecodeError, OSError, NotesStoreError, read_broker_mod.ReadBrokerError):
         return [], True
+
+
+def _completion_rows(argv: list[str]) -> list[dict]:
+    """Folders or notes for Tab: never an error, a long wait, or a permission question."""
+
+    argv = [*argv, "--json", "--no-color"]
+    if read_broker_mod.can_fallback_for_store(parse_command_line(argv)):
+        # Two seconds to run, plus the five the host keeps for its answer.
+        return (_hosted_rows(argv, timeout=7.0) or []) if read_broker_mod.routing_available() else []
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+        exit_code = _main(argv)
+    return json.loads(stdout.getvalue()) if exit_code == 0 else []
+
+
+def _answer_completion(argv: list[str]) -> int:
+    """Answer one Tab press from the script that `completion` prints. Silent when anything fails."""
+
+    from .shell_completion import SHELLS, answer
+
+    if argv and argv[0] in SHELLS:
+        with contextlib.suppress(Exception):
+            print(answer(argv[0], argv[1:], shared_parser(), _completion_rows))
+    return 0
 
 
 def show_splash(
@@ -740,6 +741,9 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         action="store_true",
         help="Use the deep-write route (NotesShared) on commands that have one",
     )
+    # The Capability Host prints tables but can't see the caller's terminal, so
+    # _run_in_host passes this on. Not meant to be typed.
+    parser.add_argument("--apple-terminal", action="store_true", help=argparse.SUPPRESS)
     # Subcommands must stay plain ArgumentParsers; GroupedHelpParser's custom
     # format_help only makes sense for the top-level command reference.
     sub = parser.add_subparsers(
@@ -1650,6 +1654,27 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         metavar="COMMAND",
         help="Command to show help for, such as search or template save",
     )
+
+    p_completion = add_output_flags(
+        command_parser(
+            "completion",
+            help="Print a tab-completion script for zsh, bash, or fish",
+            description="Print a script that completes commands, flags, folder names, and note IDs with Tab.",
+            epilog=help_epilog(
+                notes=(
+                    "zsh: add this line to ~/.zshrc, after compinit: source <(notesctl completion zsh)",
+                    "bash: add this line to ~/.bash_profile: eval \"$(notesctl completion bash)\"",
+                    "fish: save the script as ~/.config/fish/completions/notesctl.fish.",
+                    "On each Tab the script asks the installed notesctl, so it stays right after an update.",
+                ),
+                examples=(
+                    "source <(notesctl completion zsh)",
+                    "notesctl completion fish > ~/.config/fish/completions/notesctl.fish",
+                ),
+            ),
+        )
+    )
+    p_completion.add_argument("shell", nargs="?", choices=["zsh", "bash", "fish"], default="zsh", help="zsh, bash, or fish")
 
     # --- Write commands (public, via notesctl-bridge / osascript) ---
     p_create = add_output_flags(
@@ -3054,6 +3079,8 @@ def run_and_exit() -> NoReturn:
 
 def _main(argv: list[str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
+    if argv[:1] == ["__complete"]:
+        return _answer_completion(argv[1:])
     json_requested = _argv_requests_json(argv)
     parse_stderr = io.StringIO()
     try:
@@ -3087,6 +3114,7 @@ def _main(argv: list[str] | None = None) -> int:
         )
         return int(exc.code or 2)
     C.configure(no_color=getattr(args, "no_color", False))
+    set_apple_terminal(args.apple_terminal or _in_apple_terminal())
     if not args.command:
         if wants_json(args):
             emit_json(
@@ -3120,6 +3148,12 @@ def _main(argv: list[str] | None = None) -> int:
             getattr(args, "topic", None),
             json_output=wants_json(args),
         )
+    if args.command == "completion":
+        from .shell_completion import script
+
+        text = script(args.shell)
+        emit_json({"status": "ok", "shell": args.shell, "script": text}) if wants_json(args) else print(text, end="")
+        return 0
     if args.command == "mcp":
         from notesctl.mcp.cli import dispatch as run_mcp
 
@@ -3297,6 +3331,10 @@ def _report_template_error(
     return 1
 
 
+def _in_apple_terminal() -> bool:
+    return os.environ.get("TERM_PROGRAM") == "Apple_Terminal"
+
+
 def _run_in_host(argv: list[str], args: argparse.Namespace) -> int:
     """Run a parsed command in the Capability Host and report caller-side errors.
 
@@ -3310,6 +3348,8 @@ def _run_in_host(argv: list[str], args: argparse.Namespace) -> int:
     try:
         hosted_argv, capabilities = plan_explicit_input_files(list(argv), args)
         hosted_argv = plan_output_destinations(hosted_argv, args, capabilities)
+        if _in_apple_terminal() and not wants_json(args):
+            hosted_argv = ["--apple-terminal", *hosted_argv]
         return read_broker_mod.execute(hosted_argv, capabilities=capabilities)
     except (TemplateValidationError, TemplateStoreError) as exc:
         return _report_template_error(args, exc)
@@ -3821,6 +3861,17 @@ def _preference_text(value: object) -> str:
     return str(value)
 
 
+def _keep_editor_off_mcp_port(port: object) -> None:
+    """Refuse the MCP endpoint's port: pages there could read the editor's stored token."""
+
+    from notesctl.mcp.tailscale import configured_https_port
+
+    if port == configured_https_port():
+        raise ValueError(
+            f"port {port} serves NotesCTL's MCP endpoint to your other devices; choose another port for the editor"
+        )
+
+
 def run_config_command(args: argparse.Namespace) -> int:
     from . import preferences as preferences_mod
     from . import services as services_mod
@@ -3865,6 +3916,12 @@ def run_config_command(args: argparse.Namespace) -> int:
         return 0
 
     if action in {"set", "unset"}:
+        if args.name == preferences_mod.TAILNET_EDITOR_PORT:
+            _keep_editor_off_mcp_port(
+                preferences_mod.parse_value(args.name, args.value)
+                if action == "set"
+                else preferences_mod.key_for(args.name).default
+            )
         if action == "set":
             result = preferences_mod.set_value(args.name, args.value)
         else:
@@ -4008,6 +4065,7 @@ def run_template_command(args: argparse.Namespace) -> int:
         tailnet_port = None
         if args.tailnet:
             tailnet_port = args.tailnet_port or preferences_mod.get(preferences_mod.TAILNET_EDITOR_PORT)
+            _keep_editor_off_mcp_port(tailnet_port)
 
         try:
             return run_editor(

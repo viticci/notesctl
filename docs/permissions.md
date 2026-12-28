@@ -184,7 +184,7 @@ direct mode and needs the permissions itself.
   inside that copy, attachment files included. Public writes still go to
   Notes.app and your real notes.
 
-`config`, `doctor`, `help`, `mcp`, `onboard`, `permissions`, `template`,
+`completion`, `config`, `doctor`, `help`, `mcp`, `onboard`, `permissions`, `template`,
 `url-handler`, and `paper --analyze-svg` always run in the calling process. So
 does `paragraph-link`, which sends only its work in Notes to the host.
 [Commands → Setup](commands.md#setup) lists every setup command.

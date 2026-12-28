@@ -608,7 +608,7 @@ def test_every_nested_help_surface_parses_and_has_a_description(capsys):
 
 
 @pytest.mark.parametrize("columns", [80, 100, 120])
-def test_all_98_direct_and_json_help_surfaces_fit_terminal_and_match(
+def test_all_99_direct_and_json_help_surfaces_fit_terminal_and_match(
     columns,
     monkeypatch,
     capsys,
@@ -620,7 +620,7 @@ def test_all_98_direct_and_json_help_surfaces_fit_terminal_and_match(
     )
     parser = cli.build_parser()
     surfaces = [((), parser), *_parser_paths(parser)]
-    assert len(surfaces) == 98
+    assert len(surfaces) == 99
 
     for path, surface in surfaces:
         expected = surface.format_help()
@@ -660,7 +660,7 @@ def test_all_98_direct_and_json_help_surfaces_fit_terminal_and_match(
 def test_every_help_json_topic_is_exact_and_exhaustive(capsys):
     parser = cli.build_parser()
     surfaces = [((), parser), *_parser_paths(parser)]
-    assert len(surfaces) == 98
+    assert len(surfaces) == 99
 
     for path, surface in surfaces:
         assert cli.main(["help", *path, "--json"]) == 0

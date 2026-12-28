@@ -786,6 +786,7 @@ def test_live_broker_ping_remains_responsive_during_a_blocked_command(
         ["template", "list"],
         ["url-handler"],
         ["help"],
+        ["completion", "zsh"],
         ["mcp", "status", "--json"],
         ["paper", "--analyze-svg", "/tmp/in.svg"],
         ["paragraph-link", "setup"],
@@ -1117,6 +1118,7 @@ def test_every_cli_command_is_explicitly_local_or_hosted():
     )
     commands = set(subparsers.choices)
     assert read_broker.LOCAL_COMMANDS == {
+        "completion",
         "config",
         "doctor",
         "help",

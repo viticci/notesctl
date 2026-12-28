@@ -2,8 +2,9 @@
 
 ``notesctl mcp install tailscale`` mints a token, installs the LaunchAgent that
 runs ``notesctl mcp serve --http`` on loopback, and mounts it at
-``https://<mac>.<tailnet>.ts.net/notesctl`` with Tailscale Serve. Tailscale
-terminates HTTPS and only tailnet devices can reach it.
+``https://<mac>.<tailnet>.ts.net/notesctl`` with Tailscale Serve, on HTTPS port
+443 or the one given with ``--https-port``. Tailscale terminates HTTPS and only
+tailnet devices can reach it.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import tailnet
+from .. import preferences, resilient_links, tailnet
 from . import SERVER_NAME
 from .http_transport import (
     HTTP_DEFAULT_PORT,
@@ -28,6 +29,7 @@ from .http_transport import (
 )
 
 MOUNT_PATH = f"/{SERVER_NAME}"
+DEFAULT_HTTPS_PORT = 443
 TOKEN_ENV = "NOTESCTL_MCP_TOKEN"
 CLIENT_ID = "tailscale"
 CLIENT_NAME = "Your other devices (Tailscale)"
@@ -37,19 +39,59 @@ def _target(config: dict[str, Any]) -> str:
     return f"http://127.0.0.1:{config.get('port', HTTP_DEFAULT_PORT)}"
 
 
+def _settings(config: dict[str, Any] | None) -> dict[str, Any]:
+    """The Tailscale part of the endpoint config, or {} when remote access is off."""
+
+    value = config.get("tailscale") if isinstance(config, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def https_port(config: dict[str, Any] | None) -> int:
+    """The tailnet port in use. Setups from before 1.3.0 have none recorded and use 443."""
+
+    port = _settings(config).get("httpsPort")
+    return port if type(port) is int and 1 <= port <= 65535 else DEFAULT_HTTPS_PORT
+
+
+def configured_https_port() -> int | None:
+    """The tailnet port of the MCP endpoint, or None when remote access is off."""
+
+    config = load_http_config()
+    return https_port(config) if _settings(config) else None
+
+
 def tailscale_url(config: dict[str, Any] | None) -> str | None:
-    tailscale = config.get("tailscale") if isinstance(config, dict) and isinstance(config.get("tailscale"), dict) else None
-    if not tailscale or not tailscale.get("hostname"):
+    settings = _settings(config)
+    if not settings.get("hostname"):
         return None
-    return f"https://{tailscale['hostname']}{tailscale.get('path') or MOUNT_PATH}"
+    port = https_port(config)
+    host = settings["hostname"] if port == DEFAULT_HTTPS_PORT else f"{settings['hostname']}:{port}"
+    return f"https://{host}{settings.get('path') or MOUNT_PATH}"
 
 
-def _serves(target: str) -> bool:
-    return (tailnet.mount_target(MOUNT_PATH, strict=True) or "").rstrip("/") == target
+def _serves(target: str, port: int) -> bool:
+    return (tailnet.mount_target(MOUNT_PATH, https_port=port, strict=True) or "").rstrip("/") == target
 
 
-def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
-    """Expose the MCP server to the tailnet: token, LaunchAgent, and Serve mount."""
+def _stop_serving(targets: set[str], port: int) -> tuple[bool, bool]:
+    """Remove our own mount on ``port``. Returns whether there was one, and whether it is surely gone now."""
+
+    found = False
+    try:
+        if any(_serves(target, port) for target in targets):
+            found = True
+            tailnet.withdraw_path(path=MOUNT_PATH, https_port=port)
+        return found, not (found and any(_serves(target, port) for target in targets))
+    except tailnet.TailnetError:
+        return found, False
+
+
+def install(launcher: Path, *, port: int | None = None, new_https_port: int | None = None) -> dict[str, Any]:
+    """Expose the MCP server to the tailnet: token, LaunchAgent, and Serve mount.
+
+    Without ``new_https_port`` the tailnet port in use stays. With a different
+    one, the new address has to work before the old one goes.
+    """
 
     status = tailnet.tailscale_status()
     entry: dict[str, Any] = {"client": CLIENT_ID, "name": CLIENT_NAME, "strategy": CLIENT_ID}
@@ -64,26 +106,36 @@ def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
             "error": "This tailnet has no HTTPS certificate for this Mac. Enable MagicDNS and HTTPS certificates in the Tailscale admin console (DNS page), then rerun.",
         }
     saved = load_http_config()
+    old_port = https_port(saved)
+    serve_port = new_https_port or old_port
+    taken = {
+        preferences.get(preferences.TAILNET_EDITOR_PORT): "the template editor (tailnet.editor-port)",
+        resilient_links.DEFAULT_HTTPS_PORT: "paragraph links",
+    }
+    if serve_port in taken:
+        return {**entry, "ok": False, "error": f"Port {serve_port} is for {taken[serve_port]}. Choose another --https-port."}
     config = ensure_http_config(port=port)
-    config["tailscale"] = {"hostname": status["dnsName"], "ips": status["ips"], "path": MOUNT_PATH}
+    config["tailscale"] = {"hostname": status["dnsName"], "ips": status["ips"], "path": MOUNT_PATH, "httpsPort": serve_port}
     save_http_config(config)
     previous = _target(saved) if saved else None
 
-    def keep_old_port() -> None:
+    def keep_old_ports() -> None:
         # The route normally still points at the old port. With the new one saved,
         # a retry would take that route for another program's and refuse it.
-        if previous and previous != _target(config):
-            save_http_config({**config, "port": saved.get("port", HTTP_DEFAULT_PORT)})
+        old = {**config, "port": saved.get("port", HTTP_DEFAULT_PORT) if saved else config["port"]}
+        old["tailscale"] = {**config["tailscale"], "httpsPort": old_port}
+        save_http_config(old)
+        if old["port"] != config["port"]:
             install_http_agent(launcher)
 
     agent = install_http_agent(launcher)
     if not agent["ok"]:
-        keep_old_port()
+        keep_old_ports()
         return {**entry, "ok": False, "error": f"Could not start the endpoint service: {agent['error']}"}
     try:
-        tailnet.publish_path(path=MOUNT_PATH, target=_target(config), previous=previous)
+        tailnet.publish_path(path=MOUNT_PATH, target=_target(config), https_port=serve_port, previous=previous)
     except tailnet.TailnetError as exc:
-        keep_old_port()
+        keep_old_ports()
         return {**entry, "ok": False, "error": str(exc), "agent": agent}
     health = http_health(config)
     for _ in range(20):
@@ -91,12 +143,31 @@ def install(launcher: Path, *, port: int | None = None) -> dict[str, Any]:
             break
         time.sleep(0.25)
         health = http_health(config)
+    if serve_port != old_port and _settings(saved):
+        try:
+            works = health["ok"] and _serves(_target(config), serve_port)
+        except tailnet.TailnetError:
+            works = False
+        if not works:
+            tailnet.withdraw_path(path=MOUNT_PATH, https_port=serve_port)
+            keep_old_ports()
+            return {**entry, "ok": False, "error": f"The endpoint did not answer on port {serve_port}, so it stays on port {old_port}.", "agent": agent}
+        _found, gone = _stop_serving({_target(config), previous or _target(config)}, old_port)
+        if not gone:
+            return {
+                **entry,
+                "ok": False,
+                "url": tailscale_url(config),
+                "error": f"NotesCTL now answers at {tailscale_url(config)}, but Tailscale did not confirm that it stopped serving "
+                f"port {old_port}. Run 'tailscale serve --https={old_port} --set-path={MOUNT_PATH} off'.",
+            }
     return {
         **entry,
         "ok": True,
         "verified": bool(health["ok"]),
         "url": tailscale_url(config),
         "port": config["port"],
+        "httpsPort": serve_port,
         "token": config["token"],
         "health": health,
         "agent": agent,
@@ -117,13 +188,7 @@ def remove() -> dict[str, Any]:
     config = load_http_config()
     withdrawn = False
     if config and tailnet.tailscale_path():
-        try:
-            if _serves(_target(config)):
-                tailnet.withdraw_path(path=MOUNT_PATH)
-                withdrawn = True
-            confirmed = not (withdrawn and _serves(_target(config)))
-        except tailnet.TailnetError:
-            confirmed = False
+        withdrawn, confirmed = _stop_serving({_target(config)}, https_port(config))
         if not confirmed and config.get("tailscale"):
             return {
                 **entry,
@@ -159,10 +224,11 @@ def overview() -> dict[str, Any]:
         "configured": configured,
         "url": tailscale_url(config),
         "port": config.get("port") if config else None,
+        "httpsPort": https_port(config),
     }
     if configured and config is not None:
         agent = http_agent_status()
-        served = status["installed"] and tailnet.mount_target(MOUNT_PATH) == _target(config)
+        served = status["installed"] and tailnet.mount_target(MOUNT_PATH, https_port=https_port(config)) == _target(config)
         health = http_health(config)
         result.update(agentRunning=agent["running"], served=served, healthy=health["ok"], active=agent["running"] and served and health["ok"])
     return result

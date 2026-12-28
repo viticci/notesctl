@@ -24,6 +24,7 @@ leaves out: receipt fields, limits, and what each guard proves.
 | Transcribe audio | `transcribe` | [`transcribe`](#transcribe) |
 | Export notes | `export`, `template` | [Export](#export), [Markdown export templates](#markdown-export-templates) |
 | Set up and check NotesCTL | `onboard`, `doctor`, `capabilities`, `permissions`, `config`, `mcp`, `help` | [Setup](#setup) |
+| Complete commands with Tab | `completion` | [Tab completion](#tab-completion) |
 | Read or change what Notes.app shows | `selection`, `default-location`, `reveal`, `sync-status` | [Native automation commands](#native-automation-commands) |
 | Write through Notes.app | `create`, `append`, `prepend`, `import-markdown`, `move`, `delete`, `mkfolder` | [Write (public)](#write-public-via-notesctl-bridge) |
 | Wake or start a sync | `sync-nudge`, `sync-push` | [Sync commands](#sync-commands) |
@@ -787,7 +788,7 @@ non-zero when deep writes are unavailable on the route the caller will use.
 | Preference | Default | Effect |
 | --- | --- | --- |
 | `tailnet.auto-serve` | `false` | Runs the template editor as a LaunchAgent on `127.0.0.1:9393`, publishes it through Tailscale Serve on `tailnet.editor-port`, and starts the paragraph-link resolver when its own prerequisites are met. Funnel is never used. Turning it off stops the editor and removes its route, but leaves the resolver to `paragraph-link setup` and `paragraph-link disable`. |
-| `tailnet.editor-port` | `9392` | Tailnet HTTPS port for the editor. Changing it withdraws the old route before publishing the new one, and makes a new editor token. Port 443 is refused, because other tailnet apps share it. |
+| `tailnet.editor-port` | `9392` | Tailnet HTTPS port for the editor. Changing it withdraws the old route before publishing the new one, and makes a new editor token. Port 443 is refused, because other tailnet apps share it, and so is the port of the [MCP endpoint](mcp.md#another-port). |
 | `mcp.run-writes` | `false` | Lets `notesctl_run` execute write commands, within the limits in [Local MCP](mcp.md#notesctl_run). Dedicated write tools keep their own preview-then-apply contracts. |
 | `mcp.rich-links` | `false` | Lets MCP tools write rich link cards, which make this Mac download the page. Off, link blocks from AI apps are plain links. |
 | `mcp.installed-clients` | | Records the AI apps NotesCTL last connected as an MCP server. |
@@ -806,7 +807,7 @@ the caller's own process, never through the Capability Host. With no action,
 | `serve [--client ID] [--verbose] [--isolate] [--http]` | Runs the MCP server on stdin and stdout. Apps launch it themselves. |
 | `probe [--json] [--isolate]` | Runs `initialize`, `tools/list`, and one `notesctl_folders` call in-process and reports timing. |
 | `tools [--json]` | Prints the tool catalog. |
-| `install [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json] [--path FILE --root-key KEY] [--write-config] [--restart-claude] [--port N]` | Connects Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another known client. |
+| `install [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json] [--path FILE --root-key KEY] [--write-config] [--restart-claude] [--port N] [--https-port PORT]` | Connects Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another known client. |
 | `uninstall [CLIENT ...] [--client NAME] [--all \| --detected] [--yes] [--dry-run] [--json]` | Removes the server from client configs. `remove` does the same. |
 | `token [--rotate] [--json]` | Prints the Tailscale endpoint's token, or replaces it and restarts the endpoint. |
 | `status [--json]` | Shows which apps have NotesCTL configured, flags a launcher path that no longer matches the installed `notesctl`, and says when NotesCTL is turned off in Antigravity. |
@@ -833,6 +834,8 @@ the caller's own process, never through the Capability Host. With no action,
 - `install tailscale` serves the tools to your other devices over Tailscale:
   a token, a LaunchAgent on loopback port `--port` (default 7363), and a Serve
   mount at `/notesctl`. `uninstall tailscale` stops that and keeps the token.
+  `--https-port` is the port your other devices use, from 1 to 65535. Without
+  it, NotesCTL keeps the port in use, or 443 the first time.
 - `install codex-plugin` adds the NotesCTL workspace plugin to the ChatGPT app
   for Mac and removes a plain `codex` entry that runs the same `notesctl`.
   `uninstall codex-plugin` removes it. `status --json` reports it under
@@ -843,6 +846,27 @@ because GUI apps start servers with a minimal `PATH`. The server exposes 36
 `notesctl_*` tools, including the `notesctl_run` escape hatch. See
 [Local MCP server](mcp.md) for the protocol, the tool contract, the
 preview-then-apply rule, and the widget.
+
+### Tab completion
+
+`notesctl completion [zsh|bash|fish]` prints a script for that shell, or for
+zsh when you name none. It completes commands, flags and their choices, folder
+names, note IDs, templates, preferences, and the apps `mcp` knows.
+
+| Shell | How to turn it on |
+| --- | --- |
+| zsh | Add `source <(notesctl completion zsh)` to `~/.zshrc`, after the line that runs `compinit`. If there is none, add `autoload -Uz compinit && compinit` first. |
+| bash | Add `eval "$(notesctl completion bash)"` to `~/.bash_profile`. It works with the bash 3.2 in macOS. |
+| fish | Run `notesctl completion fish > ~/.config/fish/completions/notesctl.fish`. |
+
+Then open a new Terminal window. The script also covers the short names that
+belong to NotesCTL. On each Tab it asks the installed `notesctl`, so you don't
+load it again after an update. Note IDs come with the note's title in zsh and
+fish. They cover the 50 most recent notes.
+
+Completion only reads. When NotesCTL can't answer, for example because it has no
+access to Notes, Tab offers nothing and prints no error. `--json` returns
+`status`, `shell`, and `script`.
 
 ## Native automation commands
 

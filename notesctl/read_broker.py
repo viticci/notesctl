@@ -114,6 +114,7 @@ _SERVICE_STOPPING = threading.Event()
 # every top-level command belongs to exactly one side of this split.
 LOCAL_COMMANDS = frozenset(
     {
+        "completion",
         "config",
         "doctor",
         "help",

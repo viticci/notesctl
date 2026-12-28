@@ -31,6 +31,7 @@ EXPECTED_COMMANDS = {
     "capabilities",
     "check",
     "checklist",
+    "completion",
     "compose",
     "config",
     "create",
@@ -193,7 +194,7 @@ def test_splash_respects_terminal_width(columns, monkeypatch, capsys):
         ]
     )
     lines = capsys.readouterr().out.splitlines()
-    assert max(map(cli._splash_display_width, lines)) <= columns
+    assert max(map(cli.display_width, lines)) <= columns
 
 
 def test_narrow_splash_uses_compact_commands_and_footer(monkeypatch, capsys):

@@ -497,7 +497,9 @@ The uninstaller:
    which file it's in.
 
 If you added NotesCTL to the [Gemini app for Mac](mcp.md#gemini-app-for-mac),
-remove it there too. The uninstaller can't.
+remove it there too. The uninstaller can't. If you turned on
+[Tab completion](commands.md#tab-completion), delete its line from your shell
+profile, or the file you saved for fish.
 
 It keeps your notes, saved Markdown templates, the paragraph-link registry, the
 ChatGPT workspace's saved searches, and the `NotesCTL Signing` folder. The

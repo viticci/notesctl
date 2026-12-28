@@ -304,24 +304,22 @@ def base_url(dns_name: str, https_port: int) -> str:
     return f"https://{dns_name.rstrip('.')}:{port}"
 
 
-# ── Path mounts on port 443 ──────────────────────────────────────────────────
+# ── Path mounts ──────────────────────────────────────────────────────────────
 #
-# The MCP endpoint is mounted under a path on the default HTTPS port, the way
-# RemCTL mounts /remctl, so several local servers share one hostname.
+# The MCP endpoint is mounted under a path, by default on HTTPS port 443, the
+# way RemCTL mounts /remctl, so several local servers share one hostname.
 
 
-def mount_target(path: str, *, strict: bool = False) -> str | None:
-    """Return the loopback target mounted at ``path`` on port 443, or None."""
+def _port_of(host_and_port: str) -> str:
+    """The port in a Serve status key. Port 443 can be left out."""
 
-    payload = _serve_status(strict=strict)
-    web = payload.get("Web")
-    if not isinstance(web, dict):
-        return None
-    for key, value in web.items():
-        if not isinstance(key, str) or not isinstance(value, dict):
-            continue
-        _, separator, raw_port = key.rpartition(":")
-        if separator and raw_port != "443":
+    return host_and_port.rpartition(":")[2] if ":" in host_and_port else "443"
+
+
+def _mounted(status: dict, path: str, https_port: int) -> str | None:
+    web = status.get("Web")
+    for key, value in (web.items() if isinstance(web, dict) else ()):
+        if not isinstance(key, str) or not isinstance(value, dict) or _port_of(key) != str(https_port):
             continue
         handlers = value.get("Handlers")
         handler = handlers.get(path) if isinstance(handlers, dict) else None
@@ -331,15 +329,22 @@ def mount_target(path: str, *, strict: bool = False) -> str | None:
     return None
 
 
-def publish_path(*, path: str, target: str, previous: str | None = None) -> None:
-    """Mount a loopback target at ``path`` on the tailnet's HTTPS port 443.
+def mount_target(path: str, *, https_port: int = 443, strict: bool = False) -> str | None:
+    """Return the loopback target mounted at ``path`` on ``https_port``, or None."""
 
-    ``previous`` is our own earlier target, which a port change replaces.
+    return _mounted(_serve_status(strict=strict), path, https_port)
+
+
+def publish_path(*, path: str, target: str, https_port: int = 443, previous: str | None = None) -> None:
+    """Mount a loopback target at ``path`` on one of the tailnet's HTTPS ports.
+
+    ``previous`` is our own earlier target, which a loopback port change replaces.
     Raises ``TailnetError`` when Tailscale is missing, when its Serve status
-    cannot be read, when the path already serves something else, or when
-    Tailscale rejects the route.
+    cannot be read, when Funnel makes the port public, when the path already
+    serves something else, or when Tailscale rejects the route.
     """
 
+    port = _valid_port(https_port)
     parsed = urlsplit(target)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}:
         raise TailnetError(f"refusing to publish a non-loopback target: {target}")
@@ -347,14 +352,21 @@ def publish_path(*, path: str, target: str, previous: str | None = None) -> None
         raise TailnetError(f"invalid mount path: {path!r}")
     if not tailscale_path():
         raise TailnetError("Tailscale is not installed; install it from " + TAILSCALE_DOWNLOAD_URL)
-    existing = mount_target(path, strict=True)
+    status = _serve_status(strict=True)
+    funnel = status.get("AllowFunnel")
+    if isinstance(funnel, dict) and any(public and _port_of(str(key)) == str(port) for key, public in funnel.items()):
+        raise TailnetError(
+            f"Tailscale Funnel makes port {port} public, and NotesCTL is only for your own devices; "
+            "turn Funnel off for that port, or choose another one with --https-port"
+        )
+    existing = _mounted(status, path, port)
     if existing and existing.rstrip("/") not in {target.rstrip("/"), (previous or target).rstrip("/")}:
         raise TailnetError(
             f"{path} on the tailnet already serves {existing}; clear it with "
-            f"'tailscale serve --https=443 --set-path={path} off'"
+            f"'tailscale serve --https={port} --set-path={path} off'"
         )
     proc = _run_tailscale(
-        ["serve", "--bg", "--yes", "--https=443", f"--set-path={path}", target],
+        ["serve", "--bg", "--yes", f"--https={port}", f"--set-path={path}", target],
         timeout=SERVE_TIMEOUT,
     )
     if proc is None:
@@ -367,9 +379,9 @@ def publish_path(*, path: str, target: str, previous: str | None = None) -> None
         raise TailnetError(f"could not configure Tailscale Serve: {detail}")
 
 
-def withdraw_path(*, path: str) -> None:
+def withdraw_path(*, path: str, https_port: int = 443) -> None:
     """Remove a path mount. Best effort: teardown must never raise."""
 
     if not path.startswith("/") or len(path) < 2:
         return
-    _run_tailscale(["serve", "--yes", "--https=443", f"--set-path={path}", "off"], timeout=WITHDRAW_TIMEOUT)
+    _run_tailscale(["serve", "--yes", f"--https={https_port}", f"--set-path={path}", "off"], timeout=WITHDRAW_TIMEOUT)
