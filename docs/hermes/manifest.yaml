@@ -35,7 +35,8 @@ auth:
   type: none
 
 # Read-only by default: diagnostics, accounts, folders, tags, search, recent
-# and incremental change listings, one note as JSON, attachment metadata,
+# and incremental change listings, one note as JSON or Markdown (long notes in
+# pages), attachment metadata,
 # links, tables, stored transcripts, and deep links. Live transcription
 # (notesctl_transcribe_audio, which can take minutes), the preview tools, and
 # every write tool stay off until the user enables them at install time:

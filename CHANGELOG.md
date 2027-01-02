@@ -4,6 +4,7 @@ All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versio
 
 ## Unreleased
 
+- `notesctl_show` returns long notes as valid JSON. A note over 48,000 bytes came back with an empty `result` and cut-off text, which looked like an empty note. Now it leaves out repeated fields such as `blocks` and lists them in `omittedFields`. `format: "markdown"` asks for the text alone, and `offset` reads a very long note page by page. `notesctl_run` shortens `show` and `export --note` the same way. See [Long notes](docs/mcp.md#long-notes). Thanks to @tabuchid for the report (#11).
 - From a checkout, `./install.sh` downloads and installs the latest signed release, as RemCTL, MailCTL, and PhotoCTL do. To build the checkout as before, run `./install.sh --from-source`. If you built the NotesCTL you have now, keep using `--from-source`: the release is signed by a different certificate, so switching to it means granting the permissions again, and the installer stops before it does that. Thanks to @alessionossa for asking for this (#7).
 - `notesctl mcp install tailscale` stops when Tailscale already shares a folder at `/notesctl`. It replaced the folder.
 

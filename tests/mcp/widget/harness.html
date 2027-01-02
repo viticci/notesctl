@@ -441,6 +441,18 @@ const FIXTURES = {
     status: "ok", format: "markdown", count: 1,
     markdown: "# Literal Safety\n\n<scr" + "ipt>window.pwned = true</scr" + "ipt>\n\n<b>not bold</b>\n\n[unsafe](javascript:alert(1))\n\ncat food\n\nfind passport"
   }, { tool: "notesctl_show" })),
+  // What notesctl_show sends for a note whose text alone is over the limit.
+  notespage: notesResult({
+    toolTitle: "Get Note", toolName: "notesctl_show", actions: [CHECK_ITEM, UNCHECK_ITEM]
+  }, Object.assign(envelope({
+    tool: "notesctl_show", stdout: "",
+    result: {
+      id: 42, identifier: NOTE_ID, title: "Field Journal", folderIdentifier: "Folder-Notes",
+      markdown: "# Field Journal\n\n" + "A long entry about the walk.\n\n".repeat(1300) + "- [x] Pack boots\n- [ ] Last item on the page\n",
+      omittedFields: ["decodedStrings", "body", "blocks"],
+      page: { offset: 0, nextOffset: 39060, totalLength: 90000 }
+    }
+  }), { profile: "noteRows" })),
   notestranscripts: notesResult({
     toolTitle: "Stored Transcripts", toolName: "notesctl_transcribe"
   }, withResult({
@@ -875,6 +887,12 @@ function updateAssertions() {
     // The diagnostic-output filter is not for a note's own lines.
     checks.noteLinesShown = report.documentBodyText.includes("cat food") &&
       report.documentBodyText.includes("find passport");
+  }
+  if (fixtureName === "notespage") {
+    checks.pageDocument = report.documentTitle === "Field Journal" && !report.hasTree &&
+      report.documentBodyText.includes("Last item on the page");
+    checks.pageExplained = report.renderedText.includes("Part of a long note") &&
+      !report.renderedText.includes("omittedFields") && !report.renderedText.includes("decodedStrings");
   }
   if (fixtureName === "notestranscripts") {
     checks.transcriptDocuments = report.documentItems === 4 && !report.hasTree &&

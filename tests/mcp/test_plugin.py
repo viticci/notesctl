@@ -145,7 +145,7 @@ def test_model_tools_fit_codex_plugin_size_limit(dispatcher):
 def test_limits_left_out_of_the_plugin_schemas_still_apply(dispatcher):
     for arguments, error in (
         ({"note_id": "x" * 129}, "Argument note_id is longer than 128 characters"),
-        ({"note_id": "1", "extra": 1}, "Unknown argument: extra. Allowed: note_id"),
+        ({"note_id": "1", "extra": 1}, "Unknown argument: extra. Allowed: note_id, format, offset"),
     ):
         response = _send(dispatcher, "tools/call", {"name": "notesctl_show", "arguments": arguments})
         assert response["error"]["message"] == error

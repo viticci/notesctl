@@ -71,7 +71,8 @@ SERVER_INFO_WITH_ICON = {
 SERVER_INSTRUCTIONS = (
     "NotesCTL exposes the user's Apple Notes on this Mac. Read tools return the same JSON as "
     "`notesctl <command> --json`: note rows carry a numeric `id`, the note UUID as `identifier`, "
-    "and `folderIdentifier`. Pass a numeric id or UUID as note_id to notesctl_show; pass the UUID "
+    "and `folderIdentifier`. Pass a numeric id or UUID as note_id to notesctl_show (a very long note "
+    "comes in pages: pass page.nextOffset as offset until it is null); pass the UUID "
     "as note_uuid plus the note's exact folderIdentifier to every guarded write. Changing an "
     "existing note is two steps: call notesctl_preview_edit, notesctl_preview_add_content, or "
     "notesctl_preview_trash, then pass its revisionBefore unchanged to notesctl_apply_edit, "

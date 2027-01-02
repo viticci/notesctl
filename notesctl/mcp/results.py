@@ -187,3 +187,128 @@ def _strip_path_keys(value: Any) -> Any:
     if isinstance(value, list):
         return [_strip_path_keys(item) for item in value]
     return value
+
+
+# ── Notes too large for one result ───────────────────────────────────────────
+
+# Copies of the text and lists derived from it, in the order they go when a
+# note is over the limit. The first two repeat `markdown`; `blocks` goes next.
+_DROPPABLE_FIELDS = ("decodedStrings", "body", "blocks", "tokenRuns", "links", "attachments", "firstImage")
+# What a Markdown-only read keeps beside the text.
+_MARKDOWN_FIELDS = (
+    "id", "identifier", "title", "folder", "folderIdentifier", "account", "created", "modified",
+    "modifiedCheckpoint", "deepLink", "isShared", "isLocked", "textDecoded", "attachmentCount",
+    "charCount", "wordCount", "tags",
+)
+_KEPT_FIELDS = frozenset({"id", "identifier", "title", "folderIdentifier", "markdown"})
+_READ_IN_PAGES = 'Read the whole note in pages with notesctl_show: pass format "markdown", then each page.nextOffset as offset.'
+
+
+def _size(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def _page_end(text: str, start: int, room: int) -> int:
+    """Where a page from ``start`` ends so that its JSON string takes at most ``room`` bytes."""
+
+    low, high = start, min(len(text), start + max(room, 0))
+    while low < high:
+        middle = (low + high + 1) // 2
+        if _size(text[start:middle]) <= room:
+            low = middle
+        else:
+            high = middle - 1
+    if low == len(text):
+        return low
+    # End on a line break when one is near, so pages rarely split a paragraph.
+    newline = text.rfind("\n", start + (low - start) // 2, low)
+    return newline + 1 if newline >= 0 else max(low, start + 1)
+
+
+def _paged(result: dict[str, Any], key: str, text: str, offset: int, limit: int) -> dict[str, Any]:
+    offset = min(offset, len(text))
+    page = {"offset": offset, "nextOffset": len(text), "totalLength": len(text)}
+    end = _page_end(text, offset, limit - _size({**result, key: "", "page": page}))
+    page["nextOffset"] = end if end < len(text) else None
+    return {**result, key: text[offset:end], "page": page}
+
+
+def fit_note(
+    note: Any, *, markdown_only: bool = False, offset: int | None = None,
+    limit: int = RESULT_BYTE_LIMIT, hint: str | None = None,
+) -> Any:
+    """One note as valid JSON within ``limit`` bytes.
+
+    A note that fits comes back unchanged. A larger one loses its redundant and
+    derived fields, named in ``omittedFields``. When the text alone is too
+    large, or the caller asks for an ``offset``, ``markdown`` holds one page and
+    ``page`` says where the next one starts.
+    """
+
+    if not isinstance(note, dict) or note.get("status") == "error":
+        return note
+    asked = markdown_only or offset is not None
+    if not asked and _size(note) <= limit:
+        return note
+    text = str(note.get("markdown") or note.get("body") or "")
+    kept = {key: note[key] for key in _MARKDOWN_FIELDS if key in note} if asked else dict(note)
+    kept["markdown"] = text
+    omitted: list[str] = []
+
+    def drop(key: str) -> None:
+        kept.pop(key)
+        if not asked:
+            omitted.append(key)
+            kept["omittedFields"] = omitted
+
+    def fits() -> bool:
+        return _size(kept) <= limit
+
+    if not asked:
+        for key in _DROPPABLE_FIELDS:
+            if fits():
+                return kept
+            if kept.get(key):
+                drop(key)
+    if offset is None and fits():
+        return kept
+    # Whatever else is large goes before the text is cut, largest first.
+    others = sorted((key for key in kept if key not in _KEPT_FIELDS and key != "omittedFields"),
+                    key=lambda key: -_size(kept[key]))
+    for key in others:
+        if _size(kept[key]) < 1_000:
+            break
+        drop(key)
+        if offset is None and fits():
+            return kept
+    if isinstance(kept.get("title"), str) and len(kept["title"]) > 1_000:
+        kept["title"] = kept["title"][:1_000]
+    if hint:
+        kept["hint"] = hint
+    return _paged(kept, "markdown", text, offset or 0, limit)
+
+
+def fit_run_note(note: Any) -> Any:
+    """``notesctl_run show``: the same fitting, with a pointer to the tool that reads the next page."""
+
+    return fit_note(note, hint=_READ_IN_PAGES)
+
+
+def fit_export(export: Any, *, one_note: bool) -> Any:
+    """``notesctl_run export`` of one note: valid JSON when the export is over the limit."""
+
+    if not one_note or not isinstance(export, dict) or _size(export) <= RESULT_BYTE_LIMIT:
+        return export
+    notes = export.get("notes")
+    if isinstance(notes, list) and len(notes) == 1:
+        room = RESULT_BYTE_LIMIT - _size({**export, "notes": []})
+        return {**export, "notes": [fit_note(notes[0], limit=room, hint=_READ_IN_PAGES)]}
+    key = export.get("format")
+    if key in ("markdown", "html") and isinstance(export.get(key), str):
+        rest = {name: value for name, value in export.items() if name != key}
+        if _size(rest) > RESULT_BYTE_LIMIT // 4:
+            rest = {name: rest[name] for name in ("status", "format", "count") if name in rest}
+        rest = {**rest, "clipped": True, "hint": _READ_IN_PAGES}
+        end = _page_end(export[key], 0, RESULT_BYTE_LIMIT - _size({**rest, key: ""}))
+        return {**rest, key: export[key][:end]}
+    return export

@@ -283,6 +283,9 @@ class TestMCPAppsWidgetBrowser:
             exercise="teardown",
         )
 
+    def test_one_page_of_a_long_note_renders_whole_and_says_so(self) -> None:
+        _render_harness(fixture="notespage", serverTools="1", openLinks="1")
+
     def test_parsed_result_renders_without_stdout(self) -> None:
         _render_harness(
             fixture="notesresultonly",

@@ -95,6 +95,7 @@ def _messages_for(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
     elif name == "summarize-note":
         text = (
             f"Summarize Apple Note {arguments.get('note_id')} using notesctl_show. "
+            "If the result has page.nextOffset, read every page by passing it as offset. "
             "Return title, folder, key points, open checklists, and follow-ups. "
             "Do not expose raw attachment paths."
         )

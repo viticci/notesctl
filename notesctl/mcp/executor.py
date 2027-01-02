@@ -14,6 +14,7 @@ import time
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from ..input_io import load_user_json
 from .attachments import check_run_path, staged_attachment
 from .catalog import STAGED_FILE, ToolSpec, check_mcp_content
 from .jsonrpc import INVALID_PARAMS, JsonRpcError
-from .results import RESULT_BYTE_LIMIT, envelope
+from .results import RESULT_BYTE_LIMIT, envelope, fit_export, fit_run_note
 
 # notesctl_run policy: these commands never need the mcp.run-writes preference ...
 READ_ALLOWLIST = frozenset(
@@ -132,8 +133,8 @@ def _check_run_content(args: argparse.Namespace, stdin_text: str) -> None:
         check_mcp_content(label, value)
 
 
-def _validate_run_argv(argv: list[str], stdin_text: str = "") -> None:
-    """Refuse a notesctl_run call the MCP policy does not allow; return None to let it run."""
+def _validate_run_argv(argv: list[str], stdin_text: str = "") -> argparse.Namespace | None:
+    """Refuse a notesctl_run call the MCP policy does not allow; return its parsed arguments to let it run."""
 
     args = _parse_run_argv(argv)
     command = args.command if args is not None else _first_command(argv)
@@ -182,7 +183,7 @@ def _validate_run_argv(argv: list[str], stdin_text: str = "") -> None:
         if _is_set(value) and value != "-":
             check_run_path(str(value), f"{command} {flag}", folder=dest in _RUN_FOLDER_OPTIONS)
     if not run_writes:
-        return
+        return args
     # mcp.run-writes is on: notes may change, but only through revision guards,
     # without reading local files, and without rich links unless mcp.rich-links is on.
     if getattr(args, "unguarded", False):
@@ -201,6 +202,7 @@ def _validate_run_argv(argv: list[str], stdin_text: str = "") -> None:
             "notesctl_run refuses link --mode rich, which makes this Mac download the page, unless the "
             "mcp.rich-links preference is on; use --mode hyperlink or raw",
         )
+    return args
 
 
 def _without_password_hints(rows: Any) -> Any:
@@ -273,12 +275,20 @@ class Executor:
                 argv, tool=spec.name, cancelled=stopped, shape=spec.shape_result, limit=spec.result_limit, long_read=True
             )
         stdin_text = ""
+        shape = spec.shape_result
+        if spec.shape_for_call is not None:
+            shape = partial(spec.shape_for_call, arguments)
         if spec.name == "notesctl_run":
             # Validate on the worker: argparse prints while it parses, and only that thread redirects stdout.
             stdin_text = str(arguments.get("stdin") or "")
-            self._on_worker(cancelled, _validate_run_argv, argv, stdin_text)
+            args = self._on_worker(cancelled, _validate_run_argv, argv, stdin_text)
+            command = getattr(args, "command", None)
+            if command == "show":
+                shape = fit_run_note
+            elif command == "export":
+                shape = partial(fit_export, one_note=args.note_id is not None)
         return self.run(
-            argv, stdin_text=stdin_text, tool=spec.name, cancelled=cancelled, shape=spec.shape_result, limit=spec.result_limit
+            argv, stdin_text=stdin_text, tool=spec.name, cancelled=cancelled, shape=shape, limit=spec.result_limit
         )
 
     def run(

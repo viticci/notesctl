@@ -134,10 +134,10 @@ The plugin starts the ordinary MCP server, `notesctl mcp serve`, with the first 
 
 - **The workspace**, an MCP Apps resource named `ui://notesctl/workspace-<build>.html`. The name changes with every build, so ChatGPT never pairs a cached copy with a newer server.
 - **Eleven plugin tools.** Only `open_workspace` is offered to the model. The rest are marked `visibility: ["app"]`: the workspace and ChatGPT's own interface call them.
-- **Resources for notes the user attaches or mentions.** `notesctl://note/<UUID>` returns the note's details and up to 64 KiB of Markdown (`truncated` says when it was cut), in place of the plain server's export. `notesctl://folder/<identifier>` returns a folder or smart folder with its first 50 notes.
+- **Resources for notes the user attaches or mentions.** `notesctl://note/<UUID>` returns the note's details and up to 64 KiB of Markdown (`truncated` says when it was cut, and [`notesctl_show` reads the rest in pages](mcp.md#long-notes)), in place of the plain server's export. `notesctl://folder/<identifier>` returns a folder or smart folder with its first 50 notes.
 - **A settings declaration**, `openai/settings`, that points ChatGPT's plugin settings at `read_settings` and `update_settings`.
 
-It also makes one thing shorter. Codex gives all plugins of this kind 64,000 bytes for their tool definitions, copies the server's instructions into each one, and hides the tools that don't fit without saying so. So in the plugin the server sends one line of instructions, with the full guidance in `plugins/notesctl/skills/notes/SKILL.md`, and leaves text-length limits out of the tool schemas. The server still refuses text that is too long. A test keeps the plugin's tools within 32,000 bytes, which leaves room for other plugins such as RemCTL.
+It also makes one thing shorter. Codex gives all plugins of this kind 64,000 bytes for their tool definitions, copies the server's instructions into each one, and hides the tools that don't fit without saying so. So in the plugin the server sends one line of instructions, with the full guidance in `plugins/notesctl/skills/notes/SKILL.md`, and leaves text-length limits and the repeated descriptions of `note_uuid` and `folder_identifier` out of the tool schemas. The server still refuses text that is too long. A test keeps the plugin's tools within 32,000 bytes, which leaves room for other plugins such as RemCTL.
 
 | Tool | Called by | What it does |
 | --- | --- | --- |

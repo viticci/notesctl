@@ -106,7 +106,7 @@ Results show up in the conversation the way they look in Notes: a table of match
 
 ![A note with a checklist, read by Claude and summarized below it](assets/readme/claude-note.jpg)
 
-AI apps get dedicated tools to search and read notes, create them, add text, check off items, pin, tag, move, delete, attach files, and transcribe recordings. Edits, added text, moves, and deletes use the same review step as the ChatGPT workspace. Claude Code gets a native plugin with those tools and a Notes skill, and updating NotesCTL refreshes it.
+AI apps get dedicated tools to search and read notes, create them, add text, check off items, pin, tag, move, delete, attach files, and transcribe recordings. [Long notes](docs/mcp.md#long-notes) come back in pages, so an app can read a note of any length. Edits, added text, moves, and deletes use the same review step as the ChatGPT workspace. Claude Code gets a native plugin with those tools and a Notes skill, and updating NotesCTL refreshes it.
 
 The server supports the latest MCP revision (2026-07-28). Apps that support it too can load the Notes skill from the server, and keep working while a slow job, such as a long transcription, runs in the background. The server also takes files an app uploads, although Claude can't send them to a private server yet.
 

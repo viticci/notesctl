@@ -120,11 +120,11 @@ def test_show_is_shaped_before_the_size_limit_so_paths_never_leak(executor, monk
     # Too large only because of its paths: once they are stripped, the note fits.
     payload = executor.call_tool(TOOLS_BY_NAME["notesctl_show"], {"note_id": "N"})
     assert payload["truncated"] is False and payload["result"]["attachments"][0] == {"identifier": "ATT-0"}
-    # Too large even without them: the clipped text is the shaped note, not the raw output.
+    # Too large even without them: the shortened note is the shaped note, not the raw output.
     note["markdown"] = "x" * 60_000
     payload = executor.call_tool(TOOLS_BY_NAME["notesctl_show"], {"note_id": "N"})
-    assert payload["truncated"] is True and payload["result"] == {}
-    assert payload["stdout"].startswith('{"identifier":"N"') and media not in payload["stdout"]
+    assert payload["truncated"] is False and payload["result"]["identifier"] == "N"
+    assert media not in json.dumps(payload)
 
 
 def test_result_limit_counts_utf8_bytes(executor, monkeypatch):

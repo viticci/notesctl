@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from .. import preferences
 from .jsonrpc import INVALID_PARAMS, JsonRpcError
-from .results import LONG_RESULT_BYTE_LIMIT, RESULT_BYTE_LIMIT, shape_show_result, strip_local_paths
+from .results import LONG_RESULT_BYTE_LIMIT, RESULT_BYTE_LIMIT, fit_note, shape_show_result, strip_local_paths
 from .schema import TOOL_OUTPUT_SCHEMA, array_prop, boolean_prop, integer_prop, object_schema, string_prop
 from .ui_actions import actions_for_tool
 from .uploads import FILE_INPUT
@@ -36,6 +36,7 @@ class ToolSpec:
     profile: str = "noteRows"  # widget layout: noteRows | semanticResult
     stages_file: bool = False  # the executor stages the call's one file as STAGED_FILE first
     shape_result: Callable[[Any], Any] | None = None  # applied to a successful result
+    shape_for_call: Callable[[dict[str, Any], Any], Any] | None = None  # the same, given the call's arguments
     result_limit: int = RESULT_BYTE_LIMIT  # larger JSON results come back as clipped text
     long_read: bool = False  # can take minutes and changes nothing: runs apart from other calls and can be stopped
     fetches_links: bool = False  # can write rich link cards, which download the page when mcp.rich-links is on
@@ -293,6 +294,14 @@ def _recent_argv(arguments: dict[str, Any]) -> list[str]:
     _opt(argv, "--since", arguments.get("since"))
     _opt(argv, "--changed-after", arguments.get("changed_after"))
     return argv
+
+
+def _shape_show(arguments: dict[str, Any], result: Any) -> Any:
+    return fit_note(
+        shape_show_result(result),
+        markdown_only=arguments.get("format") == "markdown",
+        offset=arguments.get("offset"),
+    )
 
 
 def _attachments_argv(arguments: dict[str, Any]) -> list[str]:
@@ -626,8 +635,17 @@ TOOLS: tuple[ToolSpec, ...] = (
         "notesctl_show",
         "Get Note",
         "Return one note as JSON: title, identifier, folderIdentifier, markdown, and "
-        "blocks with indexed checklist items. Attachment file paths are omitted.",
-        _NOTE_ONLY, READ_ONLY, lambda a: ["show", str(a["note_id"])], shape_result=shape_show_result,
+        "blocks with indexed checklist items. Attachment file paths are omitted. "
+        "A long note leaves out fields listed in omittedFields.",
+        object_schema(
+            {
+                "note_id": NOTE_ID,
+                "format": string_prop("markdown: only identifiers, details, and Markdown.", enum=["full", "markdown"]),
+                "offset": integer_prop("page.nextOffset from the previous page of a very long note.", minimum=0),
+            },
+            required=["note_id"],
+        ),
+        READ_ONLY, lambda a: ["show", str(a["note_id"])], shape_for_call=_shape_show,
     ),
     ToolSpec(
         "notesctl_attachments",

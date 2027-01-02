@@ -232,7 +232,7 @@ Call `notesctl_doctor` with no arguments for the setup summary. In `result`, che
 | `notesctl_tags` | none | `tags` |
 | `notesctl_search` | `query`, `limit` (1 to 250, default 25), `scan_limit`, `folder`, `account` | `search --query=QUERY ...`, always in the query language |
 | `notesctl_recent` | `limit`, `folder`, and `since` or `changed_after` | `recent ...` |
-| `notesctl_show` | `note_id` | `show ID` |
+| `notesctl_show` | `note_id`, `format` (`full` or `markdown`), `offset` | `show ID`; see [Long notes](#long-notes) |
 | `notesctl_attachments` | `note_id`, `first_image` | `attachments --note-id ID` |
 | `notesctl_links` | `note_id`, `account`, `folder`, `include_inline` | `links ...` |
 | `notesctl_table` | `note_id` | `table ID` |
@@ -317,6 +317,24 @@ The report's `status` is `completed` only when every note succeeded, otherwise `
 - A malformed cursor is an error. Pass `changeCursor` unchanged.
 - A device that was offline can later sync a change dated before your cursor. The cursor is a position in this Mac's library, not proof that iCloud finished syncing.
 
+### Long notes
+
+`notesctl_show` always returns a note as valid JSON. A note whose JSON is over 48,000 bytes loses the fields that repeat its text or derive from it, one at a time until it fits: `decodedStrings`, `body`, `blocks`, `tokenRuns`, `links`, `attachments`, and `firstImage`. The identifiers, the note's details, and `markdown` stay, and `omittedFields` lists what was left out. `notesctl_links` and `notesctl_attachments` still return those lists. Without `blocks` there are no checklist indexes, so check an item off with `match`.
+
+Pass `format: "markdown"` to get only the identifiers, the details (title, folder, account, dates, counts, and tags), and `markdown`, whatever the note's size. `format: "full"` is the default.
+
+When the text alone is too long, `markdown` holds the first page and `page` says where it sits:
+
+```json
+{"identifier": "0A1B2C3D-0000-4000-8000-000000000042", "title": "Field Journal",
+ "markdown": "# Field Journal\n\n...", "omittedFields": ["decodedStrings", "body", "blocks"],
+ "page": {"offset": 0, "nextOffset": 46120, "totalLength": 102384}}
+```
+
+Call `notesctl_show` again with `offset` set to `page.nextOffset` until `nextOffset` is `null`. Offsets count characters of `markdown`, a page ends at a line break when one is near, and joining the pages gives the whole text. A call with `offset` returns the Markdown-only fields. If `modifiedCheckpoint` changed between pages, the note changed: start again. These results have `truncated: false`, because `result` is complete JSON.
+
+`notesctl_run` with `show`, or with `export --note`, shortens a long note the same way. When the text itself is cut, `hint` points to `notesctl_show` for the rest, and a Markdown or HTML export has `clipped: true`. An export of several notes is clipped like any other result.
+
 ### Checklists
 
 `notesctl_show` stamps each checklist item with its `index`, the note's `identifier`, and `folderIdentifier`: exactly what `notesctl_check` and `notesctl_uncheck` take as `index`, `note_uuid`, and `folder_identifier`. The index is the item's 0-based position among all checklist items in the note, in document order, empty items included. An empty item keeps its number but gets no stamp, so the widget shows it without a Check button. `match` picks an item by text instead: the item whose whole text equals it, ignoring case, or else the one item that contains it. Pass the item's text as `expected_text` with `index`: if the note changed and that position now holds a different item, the write is refused with `conflict` instead of checking the wrong one. The widget and the ChatGPT workspace always send it.
@@ -371,9 +389,9 @@ Every tool returns `structuredContent` with these keys:
 
 When the widget is linked, `structuredContent` also carries `profile` and `ui`, for apps that drop `_meta`. The text content repeats the same JSON for apps that ignore structured results.
 
-Results are clipped above 48,000 bytes. A clipped result has `truncated: true`, an empty `result`, and the cut-off JSON in `stdout`: don't parse it, ask for less with a smaller `limit`, a `folder`, or one note. The two batch tools and `notesctl_transcribe_audio` allow 128,000 bytes, so a 100-note preview reaches the apply call whole and a long transcript isn't cut. A command whose output is too large for the Capability Host to return at all fails with `broker_output_too_large`; narrow the request the same way.
+Results are clipped above 48,000 bytes, except [one long note](#long-notes), which stays valid JSON. A clipped result has `truncated: true`, an empty `result`, and the cut-off JSON in `stdout`: don't parse it, ask for less with a smaller `limit`, a `folder`, or one note. The two batch tools and `notesctl_transcribe_audio` allow 128,000 bytes, so a 100-note preview reaches the apply call whole and a long transcript isn't cut. A command whose output is too large for the Capability Host to return at all fails with `broker_output_too_large`; narrow the request the same way.
 
-`notesctl_show`, `notesctl_attach_file`, and `notesctl_create_with_attachment` remove local file paths before the size check, so clipped text never contains them. `notesctl_attachments` does list paths: keep them on this Mac, and don't pass them to a browser or another tool.
+`notesctl_show`, `notesctl_attach_file`, and `notesctl_create_with_attachment` remove local file paths before the size check, so neither a shortened note nor clipped text contains them. `notesctl_attachments` does list paths: keep them on this Mac, and don't pass them to a browser or another tool.
 
 A tool that ran and failed returns `isError: true`, with the CLI's error in `result` or `stderr`. An unknown tool or invalid arguments is a JSON-RPC error (`-32602`) that never reaches the CLI. Typed arguments also accept whole numbers and booleans written as text, such as `"3"` or `"true"`, because widget actions and some models send them that way.
 
@@ -430,7 +448,7 @@ Claude currently sends files this way only to approved servers on the public int
 NotesCTL ships one self-contained MCP Apps widget (`text/html;profile=mcp-app`). Its address, `ui://notesctl/widget-<digest>.html`, changes whenever the widget does, so an AI app that caches widgets loads the new one after an update. It loads nothing from the network and never renders result text as HTML.
 
 - **Note rows** (`notesctl_search`, `notesctl_recent`): title and preview, modified date, folder, and attachment count, with View Note and Open in Notes buttons. The account appears when rows come from more than one, and the pinned and locked columns when a row has that mark.
-- **Note document** (`notesctl_show`): the note's Markdown, with Check and Uncheck buttons on non-empty checklist items.
+- **Note document** (`notesctl_show`): the note's Markdown, with Check and Uncheck buttons on non-empty checklist items. A long note scrolls inside the card. When `blocks` was left out, checklist items show without buttons, and a page of a very long note says which part it shows.
 - **Edit, add-content, and trash previews**: an Apply button (Move to Recently Deleted for trash) that sends the previewed request, with its exact `revisionBefore`, to the matching apply tool.
 - **Everything else**: a readable summary of the JSON. A result that was clipped for size says it was too large to display, not that it was empty.
 

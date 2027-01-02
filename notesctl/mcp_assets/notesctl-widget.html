@@ -131,6 +131,8 @@ tr.mrw-inputrow td { background: var(--panel); padding: 0; }
   overflow: visible;
   border-top: 1px solid var(--line2);
 }
+/* A long note scrolls inside the card instead of filling the conversation. */
+.mrw-document-long { max-height: 480px; overflow-y: auto; }
 
 /* ════════ TABLE state — the hero ════════ */
 .mrw-table { width: 100%; max-width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
@@ -892,7 +894,8 @@ const NotesCTLWidget = (() => {
     if (!hint || !isObject(j)) return null;
     const bodyValue = firstFieldValue(j, hint.bodyKey);
     if (typeof bodyValue !== 'string' || !bodyValue.trim()) return null;
-    let body = safeDisplayText(bodyValue, { maximum: 32_000, noteText: true });
+    // A tool result holds at most 48,000 bytes, so this shows all of one page.
+    let body = safeDisplayText(bodyValue, { maximum: 48_000, noteText: true });
     if (!body) return null;
     let titleValue = firstFieldValue(j, hint.titleKey);
     let title = typeof titleValue === 'string'
@@ -1228,6 +1231,12 @@ const NotesCTLWidget = (() => {
   function renderTruncated(t) {
     const n = el('div', 'mrw-truncated');
     n.append(I.scissors());
+    if (t.page) {
+      const { from, to, total } = t.page;
+      const range = el('b', null, from.toLocaleString() + '–' + to.toLocaleString());
+      n.append('Part of a long note: characters ', range, ' of ' + total.toLocaleString() + '.');
+      return n;
+    }
     const unit = t.unit || 'lines';
     if (t.total == null) {
       const strong = el('b', null, 'first ' + t.shown.toLocaleString() + ' ' + unit);
@@ -2179,6 +2188,10 @@ const NotesCTLWidget = (() => {
     const article = el('article', 'mrw-document');
     if (document.title) article.append(el('div', 'mrw-document-title', document.title));
     const body = el('div', 'mrw-document-body');
+    if (document.body.length > 6_000) {
+      body.classList.add('mrw-document-long');
+      body.tabIndex = 0;
+    }
     const lines = document.body.replace(/\r\n?/g, '\n').split('\n');
     const interactiveChecklist = checklistItemsFrom(p.payload);
     let paragraph = [];
@@ -2830,7 +2843,7 @@ const NotesCTLWidget = (() => {
     // hidden content never enter the clipboard through this pretty UI: every
     // part of the card was filtered as it was rendered, so the visible note
     // text is copied as shown rather than filtered a second time.
-    const visibleResult = safeDisplayText(card.innerText, { maximum: 32_000, noteText: true });
+    const visibleResult = safeDisplayText(card.innerText, { maximum: 50_000, noteText: true });
     card.append(renderFooter(p, visibleResult || null));
 
     root.append(card);
@@ -3458,9 +3471,17 @@ function renderResult() {
   const stdout = env
     ? env.stdout
     : (task ? "" : (hasStructuredContent ? structuredContentText(structuredContent) : firstTextContent(result)));
+  const page = isPlainObject(payload) && isPlainObject(payload.page) && typeof payload.markdown === "string"
+    ? payload.page : null;
   const truncated = env && (env.truncated === true || env.truncatedStdout === true)
     ? { shown: (env.stdout || "").length, total: null, unit: "characters" }
-    : null;
+    : page && Number.isFinite(page.offset) && Number.isFinite(page.totalLength) && payload.markdown
+      ? { page: {
+          from: page.offset + 1,
+          to: Number.isFinite(page.nextOffset) ? page.nextOffset : page.totalLength,
+          total: page.totalLength
+        } }
+      : null;
   NotesCTLWidget.mount(rootEl, {
     tool: { name: typeof meta.toolTitle === "string"
       ? meta.toolTitle

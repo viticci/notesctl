@@ -22,7 +22,7 @@ for the full report.
 - **Pin.** `transport.version` is the NotesCTL release the entry was checked
   against.
 - **Tools.** 13 read tools are on by default: diagnostics, accounts, folders,
-  tags, search, recent and incremental listings, one note as JSON, attachment
+  tags, search, recent and incremental listings, one note as JSON or Markdown (long notes in pages), attachment
   metadata, links, tables, stored transcripts, and deep links. Live
   transcription, the preview tools, and every write tool, including `notesctl_run`, stay off until you
   enable them in the install checklist or with `hermes mcp configure

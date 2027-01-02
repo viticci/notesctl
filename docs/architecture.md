@@ -262,7 +262,9 @@ repair. [Paragraph links](paragraph-links.md) covers setup and healing.
 `notesctl mcp serve` is an MCP server (MCP, the Model Context Protocol, is the
 standard AI apps use to call tools). It speaks JSON-RPC over standard input and
 output, and AI apps start it themselves. Each tool runs the same CLI code
-in-process, so protected work still goes through the Capability Host.
+in-process, so protected work still goes through the Capability Host. The
+server fits a note that is too large for one tool result in
+`notesctl/mcp/results.py`, after the CLI has returned all of it.
 `notesctl mcp install tailscale` adds a second way in for your other devices:
 the LaunchAgent `net.macstories.notesctl.mcp-http` serves the same tools on
 `127.0.0.1:7363`, and Tailscale Serve publishes them at

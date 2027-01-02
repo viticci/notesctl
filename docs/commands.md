@@ -404,6 +404,8 @@ stderr.
   as `#42` in a sentence, is not a tag in Notes and is not one here.
 - `show --markdown` prints Markdown instead of plain text. `show --wrap N`
   wraps plain or Markdown output at `N` columns (`0` turns wrapping off).
+- `show --json` always prints the whole note. Over MCP, `notesctl_show`
+  shortens a long note or returns it in pages; see [Long notes](mcp.md#long-notes).
 
 Markdown output (`show --markdown` and Markdown export) keeps code literal:
 text inside a code fence gets no link or bold markup, even where Notes
