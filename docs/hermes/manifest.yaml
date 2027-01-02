@@ -28,7 +28,7 @@ transport:
     - "serve"
     - "--client"
     - "hermes"
-  version: "1.3.0"
+  version: "1.4.0"
 
 # Everything runs locally through the Capability Host; there are no credentials.
 auth:

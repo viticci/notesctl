@@ -2,7 +2,7 @@
 
 All notable changes to NotesCTL are recorded here. NotesCTL uses semantic versioning.
 
-## Unreleased
+## 1.4.0
 
 - `notesctl sync-status --note NOTE` says whether this Mac has uploaded one note to iCloud. A reviewed deep write to one note now returns `syncReceipt`, and `notesctl sync-status --receipt RECEIPT --wait 20` waits up to 20 seconds for that write to upload. AI apps get the same check as `notesctl_sync_status`. The answer comes from this Mac and doesn't show that another device has the change. See [Sync status for one note](docs/commands.md#sync-status-for-one-note). Thanks to @0xdevalias for asking for this (#13).
 - `notesctl config set mcp.widget compact` shrinks the widget AI apps show for each tool result to one line, such as "Found 3 notes" or "Created note" with its title. Previews of edits, moves, and deletions keep the full widget. `off` hides the widget, and the tools return the same results. Restart the AI app after changing it. See [Shrink or hide the widget](docs/mcp.md#shrink-or-hide-the-widget). Thanks to @fredcozic for asking for this (#12).
