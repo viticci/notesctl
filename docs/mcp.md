@@ -380,7 +380,7 @@ Call `notesctl_show` again with `offset` set to `page.nextOffset` until `nextOff
 
 `state` is `saved_locally` (the account doesn't sync with iCloud), `pending`, `upload_observed`, or `unknown`, and `reason` says why. `upload_observed` is what this Mac recorded. It doesn't show that another device has the change. `unknown` with `content_changed` means the note changed after that write.
 
-`wait` holds the call for up to 30 seconds while the state is `pending`. If it is still pending then, the call succeeds with `timedOut: true`. Other NotesCTL calls wait meanwhile. The tool never opens Notes or starts a sync. [Sync status for one note](commands.md#sync-status-for-one-note) lists every field and reason. For the whole library's counters, call `notesctl_run` with `["sync-status"]`.
+`wait` holds the call for up to 30 seconds while the state is `pending`. If it is still pending then, the call succeeds with `timedOut: true`. Other NotesCTL calls wait meanwhile, even if this call is cancelled. The tool never opens Notes or starts a sync. [Sync status for one note](commands.md#sync-status-for-one-note) lists every field and reason. For the whole library's counters, call `notesctl_run` with `["sync-status"]`.
 
 ### Checklists
 

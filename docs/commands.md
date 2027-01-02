@@ -978,7 +978,8 @@ is anything but `pending`. If the state is still `pending` at the end,
 to 15 seconds while Notes.app is open. The wait only reads. It never opens or
 restarts Notes.app, so a change made while Notes.app is closed stays
 `pending`. The Capability Host runs one command at a time, and other NotesCTL
-commands wait until this one ends. To wait longer than 30 seconds, call again.
+commands wait until this one ends, even if you stop the command that is
+waiting. To wait longer than 30 seconds, call again.
 
 **Fields.**
 
@@ -1195,6 +1196,9 @@ the public route uses `paragraph`. Pass the flag to get the same result on both.
 - An escaped backslash (`\\`) at the end of a line is text. A hard break on the
   last line of a paragraph is not a break, so a backslash there stays as text.
 - `--private` drops a line break inside the text of a link.
+- Export doesn't escape Markdown typed in a note. A line after a break that
+  starts like a list item, heading, or quote, such as `- milk`, comes back as
+  that. Two breaks in a row come back as two paragraphs.
 - Notes.app keeps these line breaks on the public route. If one sits right
   before or after formatted text, such as a bold word or a link, a later
   public append to that note is [refused](#what-public-append-refuses). Use
