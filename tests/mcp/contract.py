@@ -20,6 +20,7 @@ MCP_TOOL_NAMES = (
     "notesctl_transcribe",
     "notesctl_transcribe_audio",
     "notesctl_open_link",
+    "notesctl_sync_status",
     "notesctl_create",
     "notesctl_preview_add_content",
     "notesctl_add_content",
@@ -62,6 +63,7 @@ CHEAP_READ_TOOLS = frozenset(
         "notesctl_table",
         "notesctl_transcribe",
         "notesctl_open_link",
+        "notesctl_sync_status",
         "notesctl_run",
     }
 )

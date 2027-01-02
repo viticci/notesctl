@@ -225,6 +225,9 @@ A missing or empty `revisionBefore` means the dry run failed. Never build a
 different request between the two steps. An apply that times out is
 indeterminate: inspect the note before you retry.
 
+An apply that saves a change to one note also returns `syncReceipt`. See
+[Verify writes](#verify-writes).
+
 ## Folder and scope guards
 
 Private changes to an existing note accept
@@ -289,8 +292,21 @@ durability fields: `parentDurability`, `folderDurability`, and
 `unverified` means the next sync can undo the change, so make it in Notes.app
 instead. `pushState` says whether Notes.app will upload the change, now or at
 its next launch (`queued`), or still needs `sync-push` or a relaunch
-(`stranded`). None of these prove upload; only reading the note on another
-device does.
+(`stranded`). None of these prove upload.
+
+To check whether this Mac uploaded a guarded write, pass the `syncReceipt`
+from its result to `sync-status`:
+
+```bash
+notesctl sync-status --receipt <syncReceipt> --wait 20 --json
+```
+
+`upload_observed` means this Mac recorded that iCloud accepted the write and
+the note hasn't changed since. `pending` means it still waits. `unknown` with
+the reason `content_changed` means the note changed after the write. Only
+reading the note on another device proves that device has it.
+[Sync status for one note](commands.md#sync-status-for-one-note) has every state
+and reason.
 
 Folder writes (`mkfolder`, `rename`, `rmfolder`) also return
 `notesAppRunning` and a `warnings` array. A running Notes.app does not show

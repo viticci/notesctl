@@ -102,7 +102,15 @@ HTML_REWRITE_NOTE = (
     "(unsupported_note). For those, use compose --mode {mode}. --private is rejected."
 )
 
+SYNC_RECEIPT_NOTE = (
+    "A guarded deep write that saves a change returns syncReceipt. Pass it to "
+    "notesctl sync-status --receipt to see whether this Mac has uploaded the change."
+)
+
 PUBLIC_WRITE_DEFAULT_TIMEOUT = 12
+# The wait holds the Capability Host, which runs one command at a time. 30 seconds
+# covers a usual upload and stays under the minute many AI apps give a tool.
+MAX_SYNC_WAIT = 30
 
 LOGO_LINES = [
     r"███╗   ██╗ ██████╗ ████████╗███████╗███████╗ ██████╗████████╗██╗     ",
@@ -429,6 +437,13 @@ def public_timeout(value: str) -> int:
     return parsed
 
 
+def sync_wait(value: str) -> int:
+    parsed = non_negative_int(value)
+    if parsed > MAX_SYNC_WAIT:
+        raise argparse.ArgumentTypeError(f"must be less than or equal to {MAX_SYNC_WAIT}")
+    return parsed
+
+
 def tcp_port(value: str) -> int:
     parsed = positive_int(value)
     if parsed > 65535:
@@ -713,6 +728,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
                     "Commands that have --dry-run change an existing note in two steps: "
                     "--dry-run, then the same command with --if-revision <revisionBefore>. "
                     "Smaller changes, such as pin, add-tag, and check, write at once.",
+                    SYNC_RECEIPT_NOTE,
                     "After a write timeout, including broker_command_timeout, inspect Notes "
                     "before retrying: the write may have finished. broker_busy and "
                     "broker_request_expired mean nothing ran.",
@@ -1062,7 +1078,40 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
 
     add_output_flags(command_parser("selection", help="Read the notes selected in Notes.app (never launches it)"))
     add_output_flags(command_parser("default-location", help="Read Notes.app's default account and folder (never launches it)"))
-    add_output_flags(command_parser("sync-status", help="Read local sync counters without starting a sync"))
+    p_sync_status = add_output_flags(command_parser(
+        "sync-status",
+        help="Read local sync state for all notes, one note, or one write",
+        description=(
+            "Read the local sync counters without starting a sync. Alone, it counts what waits "
+            "for upload in the whole library. With --note or --receipt, it reports one note or "
+            "one guarded deep write."
+        ),
+        epilog=help_epilog(
+            notes=(
+                "saved_locally: the note's account does not sync with iCloud. pending: the "
+                "change waits for upload. upload_observed: this Mac recorded that iCloud has "
+                "it. unknown: this Mac can't tell. reason says why.",
+                "upload_observed does not mean another device has the change.",
+                "--wait keeps checking while the state is pending, and returns timedOut: true "
+                "if it still is. It never opens or restarts Notes.app. Other NotesCTL commands "
+                "wait until it ends.",
+                "syncReceipt comes from compose, edit, and --private import-markdown, move, and "
+                f"delete run with --if-revision. Every reason is listed under 'Sync status for one note' in {COMMANDS_DOC}.",
+            ),
+            examples=(
+                "notesctl sync-status --json",
+                "notesctl sync-status --note <NOTE_UUID> --json",
+                "notesctl sync-status --receipt <syncReceipt> --wait 20 --json",
+            ),
+        ),
+    ))
+    sync_target = p_sync_status.add_mutually_exclusive_group()
+    sync_target.add_argument("--note", dest="note_id", metavar="NOTE", help="Report one note, by numeric NotesCTL ID or Notes UUID")
+    sync_target.add_argument("--receipt", help="Report one guarded deep write, by the syncReceipt it returned")
+    p_sync_status.add_argument(
+        "--wait", type=sync_wait, metavar="SECONDS",
+        help=f"With --note or --receipt: wait up to this long (0-{MAX_SYNC_WAIT}) while the state is pending",
+    )
     p_reveal = add_output_flags(command_parser("reveal", help="Show a note, folder, account, or attachment in Notes.app"))
     p_reveal.add_argument("identifier", help="Numeric NotesCTL ID or exact native identifier")
     p_reveal.add_argument("--kind", choices=["note", "folder", "account", "attachment"], default="note", help="Object kind (default: note)")
@@ -1749,6 +1798,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             epilog=help_epilog(
                 notes=(
                     GUARDED_WRITE_NOTE,
+                    SYNC_RECEIPT_NOTE,
                     "Takes a Notes Automation ID, or a note UUID with --private. A smart "
                     "folder cannot be the destination.",
                     "With --private --json, read folderDurability: stamped is good; "
@@ -1780,6 +1830,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             epilog=help_epilog(
                 notes=(
                     GUARDED_WRITE_NOTE,
+                    SYNC_RECEIPT_NOTE,
                     "Takes a Notes Automation ID, or a note UUID with --private. "
                     "--scope-guard, --if-folder-identifier, and the options marked "
                     "--private work only there.",
@@ -1945,6 +1996,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             "--private) or --append-title (first match, Notes.app only, needs "
             "--unguarded).",
             GUARDED_WRITE_NOTE,
+            SYNC_RECEIPT_NOTE,
             "By default Notes.app writes the note, and task items become plain rows "
             "with ☐ or ☑. --private writes native checklists and rich text: # is "
             "Title, ## is Heading, and ### or deeper is Subheading.",
@@ -2068,6 +2120,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             "guard it accepts.",
             "Append and prepend take two steps: run with --dry-run, then run the same "
             "command with --if-revision <revisionBefore>. --unguarded skips that check.",
+            SYNC_RECEIPT_NOTE,
             "A guarded target must have no attachments. For a note that has them, "
             "add --preserve-attachments in both steps (text blocks only) and apply "
             "with the dry run's digest in --if-attachment-snapshot-digest.",
@@ -2163,6 +2216,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             "--expected-count must equal the total number of matches, or nothing "
             "changes.",
             GUARDED_WRITE_NOTE,
+            SYNC_RECEIPT_NOTE,
             "A guarded edit needs a note without attachments; tags, mentions, note "
             "links, and dividers are fine.",
             "JSON files are UTF-8, at most 1 MiB, and not symlinks. The batch format "
@@ -4360,6 +4414,22 @@ def run_read_command(store: NotesStore, args: argparse.Namespace) -> int:
             emit(report["notes"], note_columns(word_counts=word_counts), args)
             for warning in report["warnings"]:
                 print(f"warning: {warning}", file=sys.stderr)
+    elif command == "sync-status" and (args.note_id is not None or args.receipt is not None):
+        from . import note_sync
+
+        receipt = note_sync.Receipt.decode(args.receipt) if args.receipt is not None else None
+        report = note_sync.observe(store, note=args.note_id, receipt=receipt, wait=args.wait or 0)
+        if wants_json(args):
+            emit_json(report)
+        else:
+            print(f"Sync state: {report['state']} ({report['reason']})")
+            print(report["message"])
+            if report["timedOut"]:
+                print(f"Still pending after {args.wait} seconds.")
+            if report["state"] == "upload_observed":
+                print("This does not show that another device has the change.")
+            for warning in report["warnings"]:
+                print(f"warning: {warning}", file=sys.stderr)
     elif command == "sync-status":
         report = store.sync_status()
         if wants_json(args):
@@ -4869,6 +4939,18 @@ def _require_reviewed_write(args: argparse.Namespace, payload: dict) -> None:
         print("warning: Explicit unguarded write; changes since your last read are not protected.", file=sys.stderr)
 
 
+def _guarded_private_write(payload: dict, timeout: int) -> private_mod.PrivateResult:
+    """Run one single-note deep write and add the receipt sync-status --receipt checks."""
+    from . import note_sync
+
+    before = note_sync.before_write(payload)
+    result = private_mod.private_call_result(payload, timeout=timeout)
+    receipt = note_sync.after_write(before, result.data)
+    if receipt is None:
+        return result
+    return private_mod.PrivateResult(result.status, {**result.data, "syncReceipt": receipt})
+
+
 def _public_review_options(args: argparse.Namespace) -> dict:
     return {"dry_run": bool(args.dry_run), "if_revision": args.if_revision, "unguarded": bool(args.unguarded)}
 
@@ -5179,6 +5261,8 @@ def _validate_read_arguments(args: argparse.Namespace) -> None:
 
     if command == "search" and not 0 <= args.scan_limit <= NotesStore.MAX_SEARCH_SCAN:
         raise ValueError("--scan-limit must be between 0 and 10000")
+    if command == "sync-status" and args.wait is not None and args.note_id is None and args.receipt is None:
+        raise ValueError("sync-status --wait requires --note or --receipt")
     if command == "fetch-attachment" and args.max_bytes > 25 * 1024 * 1024:
         raise ValueError("--max-bytes must not exceed 26214400")
     if command == "reveal" and ((args.kind == "attachment") != (args.note_id is not None)):
@@ -5971,7 +6055,7 @@ def run_write_command(args: argparse.Namespace) -> int:
             raise ValueError("compose create does not accept --unguarded")
         _add_private_scope_guard(payload, args)
         private_mod.require_private(True)
-        result = private_mod.private_call_result(payload, timeout=_link_preview_timeout(args, payload))
+        result = _guarded_private_write(payload, _link_preview_timeout(args, payload))
         return _emit_write(args, {"status": result.status, **result.data})
 
     if command == "edit":
@@ -6021,7 +6105,7 @@ def run_write_command(args: argparse.Namespace) -> int:
         _require_reviewed_write(args, payload)
         _add_private_scope_guard(payload, args)
         private_mod.require_private(use_private)
-        result = private_mod.private_call_result(payload, timeout=_link_preview_timeout(args, payload))
+        result = _guarded_private_write(payload, _link_preview_timeout(args, payload))
         return _emit_write(args, {"status": result.status, **result.data})
 
     if command in {"pin", "unpin"}:
@@ -6078,10 +6162,7 @@ def run_write_command(args: argparse.Namespace) -> int:
                 if args.folder:
                     payload["folder"] = args.folder
             _add_private_scope_guard(payload, args)
-            result = private_mod.private_call_result(
-                payload,
-                timeout=_private_write_timeout(args),
-            )
+            result = _guarded_private_write(payload, _private_write_timeout(args))
             return _emit_write(args, {"status": result.status, **result.data})
         warnings: list[str] = []
         if args.append_ref or args.append_title:
@@ -6338,10 +6419,7 @@ def run_write_command(args: argparse.Namespace) -> int:
                 args,
             )
             payload.update(_write_review_flags(args))
-            result = private_mod.private_call_result(
-                payload,
-                timeout=_private_write_timeout(args),
-            )
+            result = _guarded_private_write(payload, _private_write_timeout(args))
             return _emit_write(args, {"status": result.status, **result.data})
         res = bridge_mod.move_note(
             args.note_ref,
@@ -6363,10 +6441,7 @@ def run_write_command(args: argparse.Namespace) -> int:
             if args.preserve_attachments:
                 payload["preserveAttachments"] = True
             _add_private_scope_guard(payload, args)
-            result = private_mod.private_call_result(
-                payload,
-                timeout=_private_write_timeout(args),
-            )
+            result = _guarded_private_write(payload, _private_write_timeout(args))
             return _emit_write(args, {"status": result.status, **result.data})
         res = bridge_mod.delete_note(
             args.note_ref,
@@ -6425,6 +6500,8 @@ def _emit_write(args: argparse.Namespace, payload: dict) -> int:
             for key, value in payload.items():
                 if _is_guard_value(key, value):
                     print(f"  {key}: {safe_display(str(value))}")
+        if payload.get("syncReceipt"):
+            print(f"  syncReceipt: {payload['syncReceipt']}")
         # Helper warnings (e.g. "Notes.app is running and will not show this
         # folder") are plain strings; JSON mode already carries them verbatim.
         for warning in payload.get("warnings") or []:

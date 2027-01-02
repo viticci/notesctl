@@ -21,9 +21,9 @@ for the full report.
   own Python.
 - **Pin.** `transport.version` is the NotesCTL release the entry was checked
   against.
-- **Tools.** 13 read tools are on by default: diagnostics, accounts, folders,
+- **Tools.** 14 read tools are on by default: diagnostics, accounts, folders,
   tags, search, recent and incremental listings, one note as JSON or Markdown (long notes in pages), attachment
-  metadata, links, tables, stored transcripts, and deep links. Live
+  metadata, links, tables, stored transcripts, deep links, and sync status. Live
   transcription, the preview tools, and every write tool, including `notesctl_run`, stay off until you
   enable them in the install checklist or with `hermes mcp configure
   notesctl`. Each write that changes an existing note needs its preview tool
@@ -80,7 +80,7 @@ Submitting is a separate, explicit step. Copy the manifest to
 > - Changing an existing note takes a preview and an apply, and the apply is
 >   refused if the note changed since the preview. Batch moves and trash work
 >   the same way, note by note.
-> - 13 read-only tools are on by default. Previews and everything that writes
+> - 14 read-only tools are on by default. Previews and everything that writes
 >   stay off until enabled at install time.
 > - The entry connects an existing install instead of bootstrapping one,
 >   because the installer builds and signs local apps and the user grants

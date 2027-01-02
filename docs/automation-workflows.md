@@ -170,6 +170,37 @@ count or a quiet database does not prove the other side is up to date:
 includes the same observations. `sync-push` still needs explicit permission
 to restart Notes.
 
+### Wait for one write to upload
+
+A guarded deep write to one note returns `syncReceipt`. Pass it to
+`sync-status` to learn whether this Mac has uploaded that write:
+
+```bash
+result="$(notesctl compose --mode append --id "$NOTE_UUID" \
+  --blocks '[{"type":"body","text":"Added by a script"}]' \
+  --if-revision "$REVISION" --json)"
+receipt="$(jq -r '.syncReceipt // empty' <<<"$result")"
+if [ -n "$receipt" ]; then
+  notesctl sync-status --receipt "$receipt" --wait 20 --json
+fi
+```
+
+`$REVISION` is the `revisionBefore` from the same command with `--dry-run`.
+Act on `state`:
+
+- `upload_observed`: this Mac recorded that iCloud accepted the write. Another
+  device may not have it yet.
+- `pending` with `timedOut: true`: the write is saved here and still waits.
+  Check the same receipt again later. Don't repeat the write.
+- `saved_locally`: the note's account doesn't sync with iCloud.
+- `unknown`: read `reason`. `content_changed` means the note changed after
+  your write, so check your newest receipt or read the note.
+
+Check each receipt before you write to the same note again. For a write with
+no receipt, `notesctl sync-status --note "$NOTE_UUID" --json` reports the
+note as a whole. [Sync status for one note](commands.md#sync-status-for-one-note)
+lists every field and reason.
+
 ## Fetch an exact attachment
 
 ```bash

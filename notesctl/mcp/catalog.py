@@ -335,6 +335,16 @@ def _links_argv(arguments: dict[str, Any]) -> list[str]:
     return argv
 
 
+def _sync_status_argv(arguments: dict[str, Any]) -> list[str]:
+    if bool(arguments.get("note_id")) == bool(arguments.get("receipt")):
+        raise JsonRpcError(INVALID_PARAMS, "Pass either note_id or receipt")
+    argv = ["sync-status"]
+    _opt(argv, "--note", arguments.get("note_id"))
+    _opt(argv, "--receipt", arguments.get("receipt"))
+    _opt(argv, "--wait", arguments.get("wait"))
+    return argv
+
+
 def _create_argv(arguments: dict[str, Any]) -> list[str]:
     argv = ["compose", "--mode", "create"]
     _opt(argv, "--title", arguments.get("title"))
@@ -716,6 +726,18 @@ TOOLS: tuple[ToolSpec, ...] = (
         "Get Note Deep Link",
         "Return the applenotes:// deep link for one note without launching Notes.",
         _NOTE_ONLY, READ_ONLY, lambda a: ["open", str(a["note_id"])], profile="semanticResult",
+    ),
+    ToolSpec(
+        "notesctl_sync_status",
+        "Check Note Sync",
+        "Say whether this Mac has uploaded a note or one write to iCloud. Pass note_id or receipt. "
+        "It can't see other devices.",
+        object_schema({
+            "note_id": NOTE_ID,
+            "receipt": string_prop("syncReceipt from a write.", max_length=1024),
+            "wait": integer_prop("Seconds to wait while pending.", minimum=0, maximum=30),
+        }),
+        READ_ONLY, _sync_status_argv, profile="semanticResult",
     ),
     ToolSpec(
         "notesctl_create",

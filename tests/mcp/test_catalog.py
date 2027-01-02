@@ -57,6 +57,8 @@ def test_every_descriptor_carries_schemas_and_annotations() -> None:
         ("notesctl_links", {"include_inline": True}, ["links", "--include-inline"]),
         ("notesctl_transcribe", {"note_id": "9"}, ["transcribe", "9", "--stored"]),
         ("notesctl_open_link", {"note_id": "9"}, ["open", "9"]),
+        ("notesctl_sync_status", {"note_id": "9"}, ["sync-status", "--note=9"]),
+        ("notesctl_sync_status", {"receipt": "R", "wait": 20}, ["sync-status", "--receipt=R", "--wait=20"]),
         (
             "notesctl_create",
             {"title": "T", "blocks": BLOCKS, "folder": "Notes"},
@@ -350,3 +352,13 @@ def test_mcp_link_blocks_are_plain_links_unless_rich_links_are_allowed(monkeypat
     assert json.loads(argv[argv.index("--blocks") + 1]) == [rich]
     assert create.descriptor()["annotations"]["openWorldHint"] is True
     assert TOOLS_BY_NAME["notesctl_search"].descriptor()["annotations"]["openWorldHint"] is False
+
+
+def test_sync_status_needs_exactly_one_target() -> None:
+    tool = TOOLS_BY_NAME["notesctl_sync_status"]
+    assert tool.read_only
+    for arguments in ({}, {"note_id": "9", "receipt": "R"}, {"wait": 5}):
+        with pytest.raises(JsonRpcError, match="either note_id or receipt"):
+            tool.argv(arguments)
+    with pytest.raises(JsonRpcError):
+        validate_arguments(tool.input_schema, {"note_id": "9", "wait": 31})

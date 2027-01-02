@@ -116,6 +116,12 @@ With `private: true`, a single newline inside a paragraph joins the two lines wi
 
 `notesctl_create`, `notesctl_import_markdown`, `notesctl_mkfolder`, `notesctl_add_tags`, `notesctl_remove_tags`, `notesctl_checklist_add`, `notesctl_check`, `notesctl_uncheck`, `notesctl_pin`, and `notesctl_unpin` take one call. To check off an item, pass `notesctl_check` the `index` that `notesctl_show` stamps on it with the item's text as `expected_text`, or `match` with its text. A `conflict` error means the list changed: show the note again. Call `notesctl_capabilities` first when a write such as tagging depends on a feature this Mac may not have.
 
+## Check an upload
+
+`notesctl_apply_edit`, `notesctl_add_content`, `notesctl_trash`, and a reviewed `notesctl_move` return `syncReceipt` when they save a change. When you need to know that the change reached iCloud, call `notesctl_sync_status` with that value as `receipt` and `wait: 20`. For a write without a receipt, pass `note_id` instead.
+
+Read `state`. `upload_observed` means this Mac recorded that iCloud has it. Never say another device has the change. `pending` means it still waits, and `timedOut: true` means the wait ran out: check again later and don't repeat the write. `saved_locally` means the note's account doesn't sync with iCloud. `unknown` comes with a `reason`. `content_changed` means the note changed after that write, so check the newest receipt or read the note. `wait` is at most 30 seconds, and other NotesCTL calls wait meanwhile. The tool never opens Notes or starts a sync.
+
 ## Everything else
 
 `notesctl_run` runs most other `notesctl` commands. Pass exact argv items with no shell, for example `["stats"]`; `--json` is added for you. Read commands such as `stats` work by default. Commands that write, including some dry runs such as `batch --dry-run`, are refused unless the user turned on the `mcp.run-writes` preference. Even then it keeps revision guards (no `--unguarded`), reads no local files into notes except through `paper --from-svg` and `--drawing-json`, and refuses setup and service commands such as `delete`, `edit`, `config`, `permissions`, `mcp`, `template`, and `paragraph-link`. Any file or folder path must be absolute and inside the user's `mcp.attach-roots` folders. `transcribe` needs `--stored`; use `notesctl_transcribe_audio` for a new transcript. Prefer a dedicated tool when one exists.

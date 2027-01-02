@@ -137,6 +137,13 @@ means the sync was scheduled.
 
 Neither command proves upload or download.
 
+`sync-status` only reads the local database. `--wait` lasts at most 30
+seconds and never opens or restarts Notes.app. Other NotesCTL commands wait
+while it runs. Its `upload_observed` state reports what this Mac recorded, and
+says nothing about other devices. A `syncReceipt` holds the note's UUID, a
+version number, and SHA-256 digests, with no note text. See
+[Sync status for one note](commands.md#sync-status-for-one-note).
+
 ## Known limits
 
 - Apple can change the Notes database and private frameworks in any update.

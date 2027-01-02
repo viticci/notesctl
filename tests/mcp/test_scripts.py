@@ -61,7 +61,7 @@ def test_hermes_manifest_check_accepts_the_source_server(tmp_path: Path, mcp_env
     )
     report = json.loads(completed.stdout)
     assert completed.returncode == 0, report
-    assert report["problems"] == [] and report["toolCount"] == 36
+    assert report["problems"] == [] and report["toolCount"] == 37
 
 
 def test_mcp_smoke_never_writes_next_to_a_supplied_store(tmp_path: Path) -> None:

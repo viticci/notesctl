@@ -35,6 +35,7 @@ caller, never in the host.
 | --- | --- |
 | Command parser and every command | `notesctl/cli.py` |
 | Reading and decoding notes | `notesctl/store.py`, `notes_proto.py`, `table_decode.py`, `pencilkit.py`, `paper.py` |
+| Sync status for one note | `note_sync.py` |
 | Search and export | `search_query.py`, `html_export.py`, `markdown_html.py`, `template_*.py` |
 | Capability Host, client and server | `notesctl/read_broker.py`, with `capability_plan.py` and `output_capability_plan.py` (the caller opens files) and `capability_consumer.py` (the host uses them) |
 | Host and Link Service launcher | `notesctl-url-handler.swift` (built twice, once per role), `notesctl-python-runtime.c`, `scripts/build_capability_archive.py` |
@@ -229,6 +230,14 @@ update, so `capabilities` probes them first. With a custom database path, the
 helper writes only inside that database's folder, never to the live Notes
 library. [Deep writes](deep-writes.md) and the
 [private helper contract](private-helper.md) have the details.
+
+**Sync receipts** are built in Python around a guarded deep write.
+`note_sync.py` reads the note's sync counters and server revision before the
+helper runs, reads them and the content again afterwards, and encodes them in
+`syncReceipt`. The receipt is stateless, so nothing is stored. `sync-status
+--wait` polls the database inside the command, which holds the Capability
+Host for up to 30 seconds. See
+[Sync status for one note](commands.md#sync-status-for-one-note).
 
 **Transcription** uses `notesctl-transcribe`, which transcribes one audio file
 on the Mac with Apple's Speech framework. It only reads, so it's the one

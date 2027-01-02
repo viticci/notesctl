@@ -368,6 +368,7 @@ EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
     ),
     "sync-nudge": frozenset({"timeout", "wait"}),
     "sync-push": frozenset({"timeout", "verify_folders"}),
+    "sync-status": frozenset({"note_id", "receipt", "wait"}),
     "table": frozenset({"note_id"}),
     "template/delete": frozenset({"name"}),
     "template/editor": frozenset(

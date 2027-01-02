@@ -9187,6 +9187,34 @@ def test_note_writes_raise_the_change_count_so_they_upload(
     assert after["folder_date"] > before["folder_date"]
 
 
+def test_guarded_writes_return_a_receipt_sync_status_can_check(copy_store: CopyStoreHarness):
+    def notesctl(*argv: str) -> dict:
+        proc = subprocess.run(
+            [sys.executable, "-m", "notesctl", *argv, "--json"],
+            cwd=Path(__file__).resolve().parents[1], env=copy_store.env,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        return json.loads(proc.stdout)
+
+    folder = copy_store.call({"action": "create_folder", "title": "Receipts"})["identifier"]
+    note_id = copy_store.call({"action": "create_note", "title": "Receipt", "body": "Body"})["identifier"]
+    table = json.dumps([{"type": "table", "rows": [["a", "b"]]}])
+    writes = [
+        ("--private", "edit", note_id, "--old", "Body", "--new", "Edited"),
+        ("--private", "compose", "--mode", "append", "--id", note_id, "--blocks", table),
+        ("--private", "move", note_id, "--folder", folder),
+        ("--private", "delete", note_id, "--preserve-attachments"),
+    ]
+    for write in writes:
+        revision = notesctl(*write, "--dry-run")["revisionBefore"]
+        receipt = notesctl(*write, "--if-revision", revision)["syncReceipt"]
+        report = notesctl("sync-status", "--receipt", receipt)
+        assert (report["state"], report["reason"]) == ("pending", "awaiting_upload"), write
+        assert report["targetVersion"] == _sync_state(copy_store.path, "note", note_id)["local_version"]
+    assert report["pendingAttachments"] == 1
+
+
 @pytest.mark.skipif(not GOLDEN_GATE, reason="asks Notes.app on macOS 27 only")
 @pytest.mark.parametrize("case", ["plain", "no permission", "shared"])
 def test_a_saved_note_change_asks_a_running_notes_to_upload_it(

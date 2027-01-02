@@ -84,6 +84,7 @@ notesctl show <id> --markdown
 notesctl search -q 'folder:"Work" AND tag:release AND NOT locked'
 notesctl search -q 'has:image AND words:>250'
 notesctl export --note <id> --export-format html --output note.html
+notesctl sync-status --note <id>
 echo '{"mode":"create","title":"Review","blocks":[
   {"type":"heading","text":"Highlights"},
   {"type":"checklist","items":["Draft","Publish"]}
@@ -108,7 +109,7 @@ Results show up in the conversation the way they look in Notes: a table of match
 
 If those results take up too much room, `notesctl config set mcp.widget compact` shrinks each one to a single line and keeps the full view for changes you review. `notesctl config set mcp.widget off` [hides them](docs/mcp.md#shrink-or-hide-the-widget).
 
-AI apps get dedicated tools to search and read notes, create them, add text, check off items, pin, tag, move, delete, attach files, and transcribe recordings. [Long notes](docs/mcp.md#long-notes) come back in pages, so an app can read a note of any length. Edits, added text, moves, and deletes use the same review step as the ChatGPT workspace. Claude Code gets a native plugin with those tools and a Notes skill, and updating NotesCTL refreshes it.
+AI apps get dedicated tools to search and read notes, create them, add text, check off items, pin, tag, move, delete, attach files, transcribe recordings, and check whether a change has uploaded to iCloud. [Long notes](docs/mcp.md#long-notes) come back in pages, so an app can read a note of any length. Edits, added text, moves, and deletes use the same review step as the ChatGPT workspace. Claude Code gets a native plugin with those tools and a Notes skill, and updating NotesCTL refreshes it.
 
 The server supports the latest MCP revision (2026-07-28). Apps that support it too can load the Notes skill from the server, and keep working while a slow job, such as a long transcription, runs in the background. The server also takes files an app uploads, although Claude can't send them to a private server yet.
 
@@ -120,7 +121,7 @@ NotesCTL never changes the Notes database directly. Reads open it in read-only m
 
 ![Claude previews an edit to a note and waits for a yes before saving it](assets/readme/claude-edit.jpg)
 
-Editing, adding to, moving, or deleting a note takes two steps: a preview that returns a revision (a fingerprint of the note's current state), and an apply that passes that revision back. If the note changed in between, the apply fails and nothing is written. Smaller changes, such as pinning, tagging, or checking off an item, take one step.
+Editing, adding to, moving, or deleting a note takes two steps: a preview that returns a revision (a fingerprint of the note's current state), and an apply that passes that revision back. If the note changed in between, the apply fails and nothing is written. Smaller changes, such as pinning, tagging, or checking off an item, take one step. A reviewed change made through NotesShared returns a receipt, and [`notesctl sync-status --receipt`](docs/commands.md#sync-status-for-one-note) uses it to tell you whether this Mac has uploaded that change to iCloud.
 
 Some features use private Apple frameworks that can change in any macOS update, so `notesctl capabilities` reports what works on your Mac right now. The [safety model](docs/safety.md) explains all of this, including the known limits.
 

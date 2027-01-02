@@ -1,6 +1,6 @@
 # Local MCP server
 
-MCP (Model Context Protocol) is the open standard AI apps use to find and call tools. NotesCTL includes an MCP server, `notesctl mcp serve`. Connect Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another AI app to it, and the app gets 36 Apple Notes tools with typed arguments instead of a command line to learn.
+MCP (Model Context Protocol) is the open standard AI apps use to find and call tools. NotesCTL includes an MCP server, `notesctl mcp serve`. Connect Claude Code, Claude Desktop, Codex, Grok Build, Antigravity, or another AI app to it, and the app gets 37 Apple Notes tools with typed arguments instead of a command line to learn.
 
 `notesctl mcp install` connects the AI apps on this Mac, `notesctl mcp status` (or just `notesctl mcp`) shows which are connected, and `notesctl mcp probe` tests the server without any app.
 
@@ -100,7 +100,7 @@ To disconnect, remove NotesCTL on the same page. `notesctl mcp uninstall` and `n
 
 ### The Claude Code plugin
 
-`notesctl mcp install claude-code` registers the plugin marketplace inside the Capability Host with Claude Code and installs `notesctl@notesctl-local` for your user. The plugin contains the 36 Notes tools and a Notes skill, and runs the same `notesctl` command as every other app. It adds no hooks, no changes to Claude Code's interface, and no background service.
+`notesctl mcp install claude-code` registers the plugin marketplace inside the Capability Host with Claude Code and installs `notesctl@notesctl-local` for your user. The plugin contains the 37 Notes tools and a Notes skill, and runs the same `notesctl` command as every other app. It adds no hooks, no changes to Claude Code's interface, and no background service.
 
 - **Updates.** Updating NotesCTL refreshes the plugin if it is enabled. A disabled plugin stays disabled until you run `notesctl mcp install claude-code` again. If the refresh fails, the installer prints a retry command, and NotesCTL itself still works.
 - **Profiles.** NotesCTL follows `CLAUDE_CONFIG_DIR` when it is set, as the `claude` command does, so it reads and changes the same Claude Code profile.
@@ -240,6 +240,7 @@ Call `notesctl_doctor` with no arguments for the setup summary. In `result`, che
 | `notesctl_transcribe` | `note_id` | `transcribe ID --stored`: the transcript Notes already saved |
 | `notesctl_transcribe_audio` | `note_id`, `locale` (default `en-US`) | [`transcribe ID --locale=...`](#transcription): a new transcript, made on this Mac |
 | `notesctl_open_link` | `note_id` | `open ID`: the `applenotes://` link, without opening Notes |
+| `notesctl_sync_status` | `note_id` or `receipt`, `wait` (0 to 30) | [`sync-status --note ID` or `--receipt R`](#sync-status) |
 | `notesctl_create` | `title`, `blocks`, `folder`, `account` | `compose --mode create ...` |
 | `notesctl_preview_add_content` | `note_uuid`, `folder_identifier`, `position`, `blocks`, `preserve_attachments` | `compose --mode append\|prepend ... --dry-run` |
 | `notesctl_add_content` | the same without `preserve_attachments`, plus `revision_before` | `compose ... --if-revision R` |
@@ -368,6 +369,18 @@ When the text alone is too long, `markdown` holds the first page and `page` says
 Call `notesctl_show` again with `offset` set to `page.nextOffset` until `nextOffset` is `null`. Offsets count characters of `markdown`, a page ends at a line break when one is near, and joining the pages gives the whole text. A call with `offset` returns the Markdown-only fields. If `modifiedCheckpoint` changed between pages, the note changed: start again. These results have `truncated: false`, because `result` is complete JSON.
 
 `notesctl_run` with `show`, or with `export --note`, shortens a long note the same way. When the text itself is cut, `hint` points to `notesctl_show` for the rest, and a Markdown or HTML export has `clipped: true`. An export of several notes is clipped like any other result.
+
+### Sync status
+
+`notesctl_sync_status` says whether this Mac has uploaded a note to iCloud. Pass `note_id` for a note, or `receipt` for one write. `notesctl_apply_edit`, `notesctl_add_content`, `notesctl_trash`, and `notesctl_move` with a UUID and `revision_before` return that receipt as `syncReceipt` when they save a change. Batch results and one-step writes have none, so use `note_id` for those.
+
+```json
+{"receipt": "<syncReceipt>", "wait": 20}
+```
+
+`state` is `saved_locally` (the account doesn't sync with iCloud), `pending`, `upload_observed`, or `unknown`, and `reason` says why. `upload_observed` is what this Mac recorded. It doesn't show that another device has the change. `unknown` with `content_changed` means the note changed after that write.
+
+`wait` holds the call for up to 30 seconds while the state is `pending`. If it is still pending then, the call succeeds with `timedOut: true`. Other NotesCTL calls wait meanwhile. The tool never opens Notes or starts a sync. [Sync status for one note](commands.md#sync-status-for-one-note) lists every field and reason. For the whole library's counters, call `notesctl_run` with `["sync-status"]`.
 
 ### Checklists
 

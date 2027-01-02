@@ -278,6 +278,14 @@ The helper cannot upload by itself. The upload needs Notes.app's private
 CloudKit entitlements, and every CloudKit operation from an unentitled process
 fails.
 
+**Sync receipts.** `syncReceipt` is not a helper field. The CLI adds it to the
+result of `compose_note`, `edit_note`, `append_rich`, `move_note`, and
+`delete_note` when the request carried `ifRevision` and the result has
+`pushState` `"queued"` or `"stranded"`. It reads the note's sync fields from
+the database before and after the helper runs. If either read fails, or the
+note's local version did not rise, the result comes back without a receipt.
+See [Sync status for one note](commands.md#sync-status-for-one-note).
+
 ## Native scope guard
 
 Any private change can carry one optional scope precondition. The helper

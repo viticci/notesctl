@@ -35,3 +35,7 @@ def test_search_recent_show_folders_match_cli_json(protocol_version: str, live_m
     assert show["folderIdentifier"] == expected["folderIdentifier"]
     assert show["markdown"] == expected["markdown"]
     assert isinstance(show["blocks"], list)
+    status = tool("notesctl_sync_status", {"note_id": mcp_note_refs["id"]})
+    assert status == cli("sync-status", "--note", mcp_note_refs["id"])
+    # The synthetic store has no sync counters.
+    assert (status["state"], status["reason"]) == ("unknown", "unsupported_schema")

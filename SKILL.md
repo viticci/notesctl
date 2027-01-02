@@ -9,7 +9,7 @@ NotesCTL reads and writes Apple Notes on this Mac. It has three parts:
 
 - The `notesctl` command-line tool. Add `--json` to every command.
 - The NotesCTL Capability Host, a signed app at `~/Applications/NotesCTL Capability Host.app`. It holds the macOS permissions (Full Disk Access, Notes Automation, Speech Recognition), so terminals and AI apps need none. Protected commands run through it on their own.
-- A local MCP server with 36 `notesctl_*` tools. MCP (Model Context Protocol) is the standard AI apps use to call local tools.
+- A local MCP server with 37 `notesctl_*` tools. MCP (Model Context Protocol) is the standard AI apps use to call local tools.
 
 Write `notesctl` in instructions. The short names `notes` and `nctl` run the same tool for people at a terminal.
 
@@ -52,6 +52,7 @@ These rules apply to every task. Later sections assume them.
 | Read the transcript Notes stored | `notesctl_transcribe` | `transcribe --stored` |
 | Make a new transcript of a recording | `notesctl_transcribe_audio` | `transcribe` |
 | Get a note's `applenotes://` link | `notesctl_open_link` | `open` |
+| Check whether a note or a write reached iCloud | `notesctl_sync_status` | `sync-status --note` or `--receipt` |
 | Create a note | `notesctl_create`, `notesctl_import_markdown`, `notesctl_create_with_attachment` | `create`, `import-markdown`, `compose` |
 | Add content to a note | `notesctl_preview_add_content`, then `notesctl_add_content` | `compose --mode append` or `prepend` |
 | Change text inside a note | `notesctl_preview_edit`, then `notesctl_apply_edit` | `--private edit` |
@@ -318,7 +319,9 @@ After every write, check the receipt, then fresh-read the exact identifier with 
 
 **A running Notes.app.** `--private mkfolder`, `rename`, and `rmfolder` also return `notesAppRunning` and `warnings`. A running Notes.app does not show the change until it relaunches. Report the warning and offer `sync-push --verify-folder <identifier>` (with permission) or a manual relaunch, instead of reporting a bare success.
 
-**Sync.** Every deep write that saves a change returns `pushState`, except `paragraph-link`. `queued`: Notes.app was asked to upload it now, or uploads it at its next launch. `stranded`: an open Notes.app was not asked (folder changes, shared or locked notes), so the change waits until Notes.app restarts. `sync-push` and `sync-nudge` report that a sync was scheduled. None of them proves upload; only reading the note on another device does.
+**Sync.** Every deep write that saves a change returns `pushState`, except `paragraph-link`. `queued`: Notes.app was asked to upload it now, or uploads it at its next launch. `stranded`: an open Notes.app was not asked (folder changes, shared or locked notes), so the change waits until Notes.app restarts. `sync-push` and `sync-nudge` report that a sync was scheduled. None of them proves upload.
+
+**Checking an upload.** When the user or the workflow needs to know that a write reached iCloud, pass the `syncReceipt` from its result to `notesctl_sync_status` as `receipt` with `wait: 20`, or run `notesctl sync-status --receipt <syncReceipt> --wait 20 --json`. Reviewed deep writes to one note return a receipt. For any other write, pass `note_id` or `--note`. `upload_observed` means this Mac recorded that iCloud has it. Never say another device has the change. `pending` means it still waits, and `timedOut: true` means the wait ran out: check again later and don't repeat the write. `saved_locally` means the note's account doesn't sync with iCloud. `unknown` comes with a `reason`. `content_changed` means the note changed after that write, so check the newest receipt or read the note. The wait is at most 30 seconds, holds up other NotesCTL calls, and never opens Notes. Only reading the note on another device proves that device has it. [Sync status for one note](docs/commands.md#sync-status-for-one-note) lists every reason.
 
 ## Recover
 

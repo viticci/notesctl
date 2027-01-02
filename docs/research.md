@@ -77,6 +77,23 @@ entity column (`Z_ENT`) that says what each row is. Note bodies live in
 `ZICNOTEDATA.ZDATA` as gzip-compressed, protobuf-like data. Smart folders are
 folder rows with `ZFOLDERTYPE=2` and a `ZSMARTFOLDERQUERYJSON` query.
 
+### Sync fields
+
+`sync-status --note` and `--receipt` read these fields, checked on macOS 27:
+
+- `ZCLOUDSTATE` points to a `ZICCLOUDSTATE` row. `ZCURRENTLOCALVERSION` above
+  `ZLATESTVERSIONSYNCEDTOCLOUD` means a change waits for upload. A note that
+  arrived from another device has both at 0. `ZINCLOUD` says iCloud has it.
+- `ZSERVERRECORDDATA` is a keyed archive of the CloudKit record's system
+  fields. NotesCTL reads `ETag` and `KnownToServer` from its top level. Other
+  fields in the archive differ between copies of the same revision, so only
+  the ETag identifies a revision.
+- `ZACCOUNTTYPE` 1 is an iCloud account. Notes in a local account also carry
+  counters, which never catch up.
+- `ZISSHAREDIRTY` is set on the root of a share when it is edited or moved.
+  Notes' own upload check ignores it, and it was still set on shared notes
+  last changed days or years earlier.
+
 ## Deep-write findings
 
 Rich writes need the private helper; AppleScript alone cannot reach them.

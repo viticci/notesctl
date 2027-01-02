@@ -25,7 +25,8 @@ leaves out: receipt fields, limits, and what each guard proves.
 | Export notes | `export`, `template` | [Export](#export), [Markdown export templates](#markdown-export-templates) |
 | Set up and check NotesCTL | `onboard`, `doctor`, `capabilities`, `permissions`, `config`, `mcp`, `help` | [Setup](#setup) |
 | Complete commands with Tab | `completion` | [Tab completion](#tab-completion) |
-| Read or change what Notes.app shows | `selection`, `default-location`, `reveal`, `sync-status` | [Native automation commands](#native-automation-commands) |
+| Read or change what Notes.app shows | `selection`, `default-location`, `reveal` | [Native automation commands](#native-automation-commands) |
+| Check whether a note or a write reached iCloud | `sync-status` | [Sync status for one note](#sync-status-for-one-note) |
 | Write through Notes.app | `create`, `append`, `prepend`, `import-markdown`, `move`, `delete`, `mkfolder` | [Write (public)](#write-public-via-notesctl-bridge) |
 | Wake or start a sync | `sync-nudge`, `sync-push` | [Sync commands](#sync-commands) |
 | Write a structured note | `compose` | [Compose](#compose), [Guarded writes](#guarded-writes) |
@@ -846,7 +847,7 @@ the caller's own process, never through the Capability Host. With no action,
   `codexPlugin`. See [NotesCTL in ChatGPT](codex-plugin.md).
 
 Every config uses the absolute path of the installed `notesctl` launcher,
-because GUI apps start servers with a minimal `PATH`. The server exposes 36
+because GUI apps start servers with a minimal `PATH`. The server exposes 37
 `notesctl_*` tools, including the `notesctl_run` escape hatch. See
 [Local MCP server](mcp.md) for the protocol, the tool contract, the
 preview-then-apply rule, and the widget. `notesctl config set mcp.widget compact`
@@ -884,9 +885,143 @@ These commands are documented in full in
 | `selection` | Reads the notes selected in Notes.app |
 | `default-location` | Reads Notes' default account and folder |
 | `reveal` | Shows an exact note, folder, account, or attachment in Notes.app |
-| `sync-status` | Reads local cloud counters without starting a sync |
+| `sync-status` | Reads local cloud counters without starting a sync. `--note` and `--receipt` report [one note or one write](#sync-status-for-one-note) |
 | `notesctl fetch-attachment NOTE_UUID ATTACHMENT_IDENTIFIER` | Returns one attachment's original bytes, size-limited, as base64 with a SHA-256 hash |
 | `batch` | Plans and applies native moves and deletes for up to 100 notes, each with its own outcome |
+
+### Sync status for one note
+
+`sync-status` alone counts what waits for upload in the whole library, as
+[Native automation workflows](automation-workflows.md#search-coverage-and-sync-observations)
+describes. With `--note` or `--receipt`, it reports whether one note, or one
+guarded deep write, has reached iCloud as far as this Mac can see.
+
+```bash
+notesctl sync-status --note <NOTE_UUID> --json
+notesctl sync-status --receipt <syncReceipt> --json
+notesctl sync-status --receipt <syncReceipt> --wait 20 --json
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--note NOTE` | One note, by numeric ID or UUID, including a note in Recently Deleted |
+| `--receipt RECEIPT` | One write, by the `syncReceipt` it returned |
+| `--wait SECONDS` | Keep checking for up to 30 seconds while the state is `pending`. Needs `--note` or `--receipt` |
+
+**Receipts.** `compose` (append and prepend), `edit`, and `--private`
+`import-markdown --append-to`, `move`, and `delete` add `syncReceipt` to their
+result when they run with `--if-revision` and save a change. Text output
+prints it under the status line. The receipt is an opaque string. It holds the
+note's UUID, the local version after the write, a digest of the server
+revision before the write, and a digest of the note's content after it.
+NotesCTL stores nothing, so keep the string if you want to check later, and
+check it on the Mac that made the write.
+
+A result has no `syncReceipt` when the write changed nothing, ran with
+`--unguarded`, or was part of a `batch`, or when NotesCTL couldn't read the
+sync fields or decode the note. A missing receipt never fails the write. For
+those writes, and for one-step writes such as `check` or `add-tag`, use
+`--note`.
+
+**States.** Every report has one `state`, a machine-readable `reason`, and a
+`message` for people.
+
+| `state` | Meaning |
+| --- | --- |
+| `saved_locally` | The note is saved on this Mac and will not be uploaded, because its account, such as On My Mac, does not sync with iCloud |
+| `pending` | The change is saved on this Mac and waits for Notes.app to upload it |
+| `upload_observed` | This Mac recorded that iCloud has the note, or the write in the receipt |
+| `unknown` | This Mac can't tell. `reason` says why |
+
+`upload_observed` comes from what Notes stored on this Mac. It does not mean
+that another device, or another person in a shared note, has the change. To
+know that, read the note on that device.
+
+| `reason` | `state` | When |
+| --- | --- | --- |
+| `local_account` | `saved_locally` | The note's account is not an iCloud account |
+| `awaiting_upload` | `pending` | The uploaded version is below `targetVersion` |
+| `awaiting_attachments` | `pending` | The note is uploaded, but an attachment, its file, a table, or a tag in it is not |
+| `no_pending_changes` | `upload_observed` | `--note`: nothing waits for upload and this Mac holds a server record that iCloud knows |
+| `server_revision_changed` | `upload_observed` | `--receipt`: the uploaded version reached the receipt's, iCloud knows the record, the server revision differs from the one before the write, and the content still matches |
+| `unsupported_schema` | `unknown` | This Notes database lacks a sync field NotesCTL reads |
+| `unreadable_store` | `unknown` | Reading the sync fields failed |
+| `no_cloud_state` | `unknown` | The note has no readable account or counters |
+| `download_incomplete` | `unknown` | Notes.app has not finished downloading the note |
+| `not_known_to_server` | `unknown` | Nothing waits for upload, but no server record shows that iCloud has the note |
+| `unreadable_server_record` | `unknown` | The stored server record has an unexpected format |
+| `note_not_found` | `unknown` | `--receipt`: the note is gone from this Mac |
+| `version_went_back` | `unknown` | `--receipt`: the local version is below the receipt's, as with a receipt from another Mac |
+| `content_unreadable` | `unknown` | `--receipt`: the note is locked or its content can't be decoded |
+| `content_changed` | `unknown` | `--receipt`: the content or folder changed after the write |
+| `server_revision_unchanged` | `unknown` | `--receipt`: the counters say uploaded, but the server revision is the one from before the write |
+
+**Later edits.** `content_changed` covers any later change to the note, your
+own next write included. If you write twice to one note, check the newer
+receipt. The content digest covers the folder, the text and its formatting,
+checklist states, links, tags, which attachments the note holds, and table
+cells. It leaves out paragraph IDs, dates, the pin, and the bytes inside
+images, files, and drawings. A counter that moves without a content change is
+not a conflict.
+
+**Shared notes.** `shared` says whether the note is shared, on its own or
+through its folder. `shareDirty` is a separate flag Notes sets on a shared
+note's sharing details. Notes doesn't use it to decide whether to upload the
+content, and it can stay set for months, so it doesn't change `state`. When it
+is set, `warnings` says so. While Notes.app is open, a deep write to a shared
+note reports `pushState: "stranded"`, so its receipt can stay `pending` until
+Notes.app restarts.
+
+**Waiting.** `--wait` checks twice a second and returns as soon as the state
+is anything but `pending`. If the state is still `pending` at the end,
+`timedOut` is `true` and the command still exits 0. An upload usually takes 5
+to 15 seconds while Notes.app is open. The wait only reads. It never opens or
+restarts Notes.app, so a change made while Notes.app is closed stays
+`pending`. The Capability Host runs one command at a time, and other NotesCTL
+commands wait until this one ends. To wait longer than 30 seconds, call again.
+
+**Fields.**
+
+```json
+{
+  "status": "ok",
+  "scope": "receipt",
+  "identifier": "6F7D3BE8-10B0-4855-A0D0-B229B503E44E",
+  "state": "upload_observed",
+  "reason": "server_revision_changed",
+  "message": "This Mac recorded that iCloud accepted this version, and the note's content is unchanged since the write.",
+  "localVersion": 5,
+  "uploadedVersion": 5,
+  "targetVersion": 5,
+  "serverRevisionDigest": "sha256:9730eed8ae0a0a7b28357c30f17551aa0b0c12365b02537d51dd15679801a03b",
+  "pendingAttachments": 0,
+  "shared": false,
+  "shareDirty": false,
+  "serverRevisionBeforeDigest": "sha256:0158173b53c817baf66518125e5dfe17997fb3b0b62058fa39e24cd150b5fb59",
+  "contentDigest": "sha256:0c112bd2733379af8a01acfe66e8025f22da6aedeef747d097145c214385bca9",
+  "contentMatches": true,
+  "warnings": [],
+  "waitedSeconds": 6.5,
+  "timedOut": false
+}
+```
+
+- `scope` is `note` or `receipt`.
+- `localVersion` and `uploadedVersion` are the note's counters on this Mac.
+  Both are 0 for a note that came from another device and was never changed
+  here. `targetVersion` is the receipt's version, or `localVersion` for
+  `--note`.
+- `serverRevisionDigest` is a SHA-256 digest of the revision iCloud gave the
+  record, or `null` when this Mac has no record that iCloud knows.
+- `pendingAttachments` counts the note's attachments and inline items, such
+  as tags, that wait for upload.
+- Only `--receipt` returns `serverRevisionBeforeDigest` (`null` if the note
+  had never been uploaded), `contentDigest`, and `contentMatches`.
+- A field NotesCTL couldn't read is `null`.
+
+The report and the receipt hold digests only, never note text or the stored
+server record. Every state exits 0. A `--note` that matches no note fails with
+`notes_store_error`, and a malformed receipt with `invalid_request`.
 
 ## Write (public, via notesctl-bridge)
 
@@ -1130,7 +1265,8 @@ uploads it at its next launch. `"stranded"` means Notes.app was open and was not
 asked, as with folder changes and shared or locked notes: the change waits until
 Notes.app changes the same note or folder, or restarts. Use `sync-push` only
 with explicit permission to relaunch Notes. `"unknown"` means nothing was saved.
-No value proves an upload. See
+No value proves an upload. To check one write afterwards, pass its
+`syncReceipt` to [`sync-status --receipt`](#sync-status-for-one-note). See
 [Sync scheduling](private-helper.md#sync-scheduling).
 
 ## Deep write (via notesctl-private; most commands require --private)
@@ -1195,7 +1331,8 @@ under [Global flags](#global-flags).
   worked: `stamped` means the timestamp was written; `unverified` means this
   NotesShared build lacks the setter, and you should make the change in
   Notes.app instead. `stamped` covers only the local write, and `pushState`
-  says separately how it will upload; neither proves upload.
+  says separately how it will upload; neither proves upload. A guarded
+  move's `syncReceipt` lets [`sync-status`](#sync-status-for-one-note) check later.
 
 | Command | Durability field | Stamped value |
 | --- | --- | --- |
@@ -1552,7 +1689,8 @@ numeric ID.
 A guarded write is a compare-and-swap in two steps: the dry run returns a
 revision token, and the apply goes ahead only if the note still matches it.
 The [private helper conventions](private-helper.md#conventions) define the
-shared rules.
+shared rules. An apply that saves a change to one note returns `syncReceipt`,
+which [`sync-status --receipt`](#sync-status-for-one-note) checks.
 
 Three rules apply to every guarded delete, compose, and edit:
 
@@ -1579,7 +1717,8 @@ Three rules apply to every guarded delete, compose, and edit:
 so the move can sync. Deleting again is safe: a stale permanent-purge flag
 outside Recently Deleted is cleared, the trash move completes, and the result
 reports `repairedPurgeFlag: true`. Check `syncDurability` and `pushState`, then
-verify on another device.
+verify on another device. [`sync-status --receipt`](#sync-status-for-one-note)
+works for a note in Recently Deleted.
 
 - To guard it, plan the UUID with `--dry-run`, require a non-empty
   `revisionBefore`, and pass it to `--if-revision`. The helper recomputes the

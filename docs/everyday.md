@@ -229,9 +229,15 @@ Deep writes keep them. See
 ## Sync
 
 ```bash
-notesctl sync-nudge --json   # create and delete a throwaway note to wake sync
-notesctl sync-push --json    # start Notes.app's launch-time sync
+notesctl sync-status --note <id>  # has this Mac uploaded the note?
+notesctl sync-nudge --json        # create and delete a throwaway note to wake sync
+notesctl sync-push --json         # start Notes.app's launch-time sync
 ```
+
+`sync-status --note` only reads. After a reviewed deep write, pass the
+`syncReceipt` it printed to `sync-status --receipt <syncReceipt> --wait 20` to
+wait for that change to upload. [Sync status for one note](commands.md#sync-status-for-one-note)
+explains the answers.
 
 `sync-push` quits and relaunches Notes.app. Agents should ask you before they
 run it.

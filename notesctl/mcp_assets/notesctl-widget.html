@@ -2873,6 +2873,10 @@ const NotesCTLWidget = (() => {
     notesctl_transcribe: ['Read transcript', 'Read transcript', (r) => compactTranscripts(r) && [compactTranscripts(r), '']],
     notesctl_transcribe_audio: ['Transcribe audio', 'Transcribed audio', (r) => compactTranscripts(r) && [compactTranscripts(r), 'Transcribed on this Mac']],
     notesctl_open_link: ['Get note link', 'Got note link', () => ''],
+    notesctl_sync_status: ['Check sync', 'Checked sync', (r) => ({
+      saved_locally: 'Saved on this Mac only', pending: 'Waiting for upload',
+      upload_observed: 'Uploaded from this Mac', unknown: 'Unknown'
+    })[r.state] || ''],
     notesctl_create: ['Create note', 'Created note', compactTitle, true],
     notesctl_import_markdown: ['Import note', 'Imported note', compactTitle, true],
     notesctl_create_with_attachment: ['Create note', 'Created note', compactTitle, true],

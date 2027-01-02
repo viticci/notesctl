@@ -32,6 +32,13 @@ the tests keep checking the safe default. Its `operations` array is also what
 the `notesctl_preview_edit` MCP tool takes; see
 [Edit operations](../docs/mcp.md#edit-operations).
 
+The applied edit returns `syncReceipt`. To wait up to 20 seconds for this Mac
+to upload the edit to iCloud, save the result as `result.json` and run:
+
+```bash
+notesctl sync-status --receipt "$(jq -r .syncReceipt result.json)" --wait 20 --json
+```
+
 The checkpoint loop reads notes changed since the last run.
 `modifiedCheckpoint` is an opaque strict modification boundary, not a page
 cursor. Keep the complete `apple:<hex-float>` value, and never rebuild it from

@@ -52,6 +52,8 @@ For Markdown, use `notesctl_import_markdown` with `private: true`; without it, t
 
 To check off an item, pass `notesctl_check` the `index` that `notesctl_show` stamps on it with the item's text as `expected_text`, or `match` with its text. A `conflict` error means the list changed: show the note again.
 
+To check whether a change reached iCloud, call `notesctl_sync_status` with the `syncReceipt` from an apply or a reviewed move as `receipt` and `wait: 20`, or with `note_id` for a write that returned no receipt. `upload_observed` means this Mac recorded that iCloud has it. Never say another device has the change. `pending` means it still waits, and `timedOut: true` means the wait ran out: check again later and don't repeat the write. `saved_locally` means the note's account doesn't sync with iCloud. `unknown` comes with a `reason`. `content_changed` means the note changed after that write, so check the newest receipt or read the note. `wait` is at most 30 seconds.
+
 For anything else, `notesctl_run` takes exact `notesctl` arguments with no shell, such as `["stats"]`, and adds `--json` for you. Commands that write are refused unless the user turned on the `mcp.run-writes` preference.
 
 Put what matters from a result in your reply: the user may have shrunk or hidden the result cards these tools show. If they ask for that, tell them to run `notesctl config set mcp.widget compact` or `notesctl config set mcp.widget off` in Terminal and restart ChatGPT. The workspace is not affected.
