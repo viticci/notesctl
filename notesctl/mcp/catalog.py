@@ -13,7 +13,9 @@ from typing import Any, Callable
 from .. import preferences
 from .jsonrpc import INVALID_PARAMS, JsonRpcError
 from .results import LONG_RESULT_BYTE_LIMIT, RESULT_BYTE_LIMIT, fit_note, shape_show_result, strip_local_paths
-from .schema import TOOL_OUTPUT_SCHEMA, array_prop, boolean_prop, integer_prop, object_schema, string_prop
+from .schema import (
+    COMPACT_EDIT_OPERATION, EDIT_OPERATION, TOOL_OUTPUT_SCHEMA, array_prop, boolean_prop, integer_prop, object_schema, string_prop,
+)
 from .ui_actions import actions_for_tool
 from .uploads import FILE_INPUT
 
@@ -111,18 +113,24 @@ BLOCKS = {
 }
 OPERATIONS = {
     "type": "array",
-    "description": (
-        "Ordered NotesCTL edit operations, up to 64 KiB encoded, using text, blank-paragraph, "
-        "or styled/position selectors."
-    ),
+    "description": "Ordered edit operations, up to 64 KiB encoded, applied together.",
     "minItems": 1,
     "maxItems": 256,
-    "items": {"type": "object"},
+    "items": EDIT_OPERATION,
 }
 # An apply call repeats what its preview was given; the preview explains the format.
 SAME_POSITION = {**POSITION, "description": "The preview's position."}
 SAME_BLOCKS = {**BLOCKS, "description": "The preview's blocks, unchanged."}
-SAME_OPERATIONS = {**OPERATIONS, "description": "The preview's operations, unchanged."}
+SAME_OPERATIONS = {**OPERATIONS, "description": "The preview's operations, unchanged.", "items": COMPACT_EDIT_OPERATION}
+# What the Codex plugin lists in their place; its skill has the details.
+PLUGIN_SHAPES = (
+    (OPERATIONS, {
+        **OPERATIONS,
+        "description": "Edits. Defaults: scope body, match substring. The skill explains them.",
+        "items": COMPACT_EDIT_OPERATION,
+    }),
+    (SAME_OPERATIONS, {**SAME_OPERATIONS, "items": {"type": "object"}}),
+)
 TAGS = array_prop("Native tag names, with or without a leading #.", min_items=1, max_items=64)
 PRESERVE_ATTACHMENTS = boolean_prop(
     "For a note with attachments: freeze and verify every existing one. Text blocks only (no divider, link, or "

@@ -15411,6 +15411,8 @@ static NSArray<NSDictionary *> *editResolveTextSelector(
         }
     }
     NSMutableArray<NSDictionary *> *matches = [NSMutableArray array];
+    // Matches outside the scope, so a miss can name the scope that has them.
+    NSMutableArray<NSDictionary *> *elsewhere = [NSMutableArray array];
     NSString *fullText = snapshot.string ?: @"";
     if (snapshot.length) {
         [fullText enumerateSubstringsInRange:NSMakeRange(0, fullText.length)
@@ -15429,16 +15431,15 @@ static NSArray<NSDictionary *> *editResolveTextSelector(
                 snapshot, paragraphRange, enclosingRange
             );
             BOOL isTitle = paragraphStyleValue(paragraphStyle) == kTTStyleTitle;
-            if (([scope isEqualToString:@"title"] && !isTitle) ||
-                ([scope isEqualToString:@"body"] && isTitle)) {
-                return;
-            }
+            BOOL outOfScope = ([scope isEqualToString:@"title"] && !isTitle) ||
+                ([scope isEqualToString:@"body"] && isTitle);
+            NSMutableArray<NSDictionary *> *target = outOfScope ? elsewhere : matches;
             if (equalsMode) {
                 // ByParagraphs yields the content range without its terminator,
                 // so an equal paragraph can hold neither a newline nor a U+FFFC
                 // glyph -- the literal was already rejected for both.
                 if ([[fullText substringWithRange:paragraphRange] isEqualToString:literal]) {
-                    [matches addObject:editTargetRecord(
+                    [target addObject:editTargetRecord(
                         @"text", paragraphRange, paragraphRange, nil, nil, nil
                     )];
                 }
@@ -15453,7 +15454,7 @@ static NSArray<NSDictionary *> *editResolveTextSelector(
                     break;
                 }
                 if (!editRangeContainsForbiddenText(snapshot, found)) {
-                    [matches addObject:editTargetRecord(
+                    [target addObject:editTargetRecord(
                         @"text", found, paragraphRange, nil, nil, nil
                     )];
                 }
@@ -15462,13 +15463,18 @@ static NSArray<NSDictionary *> *editResolveTextSelector(
         }];
     }
     if (matches.count != expectedCount) {
-        failWithCode(
-            @"selector_conflict",
-            [NSString stringWithFormat:
-                @"text selector expected %lu matches but found %lu",
-                (unsigned long)expectedCount,
-                (unsigned long)matches.count]
-        );
+        NSString *message = [NSString stringWithFormat:
+            @"text selector expected %lu matches but found %lu",
+            (unsigned long)expectedCount,
+            (unsigned long)matches.count];
+        if (!matches.count && elsewhere.count) {
+            NSString *other = [scope isEqualToString:@"body"] ? @"title" : @"body";
+            message = [message stringByAppendingFormat:
+                @" in the %@, but the text is in the %@ (%lu %@). Use scope \"%@\" or \"all\"",
+                scope, other, (unsigned long)elsewhere.count,
+                elsewhere.count == 1 ? @"match" : @"matches", other];
+        }
+        failWithCode(@"selector_conflict", message);
     }
     if (occurrence) {
         return @[matches[occurrence - 1]];

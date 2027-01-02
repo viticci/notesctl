@@ -2175,7 +2175,7 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         "--scope",
         choices=list(editing_mod.SCOPES),
         default=None,
-        help="Where --old or a text --insert-after looks (default: body)",
+        help="Where --old or a text --insert-after looks; body leaves out the title (default: body)",
     )
     p_edit.add_argument(
         "--expected-count",
@@ -2225,7 +2225,10 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         metavar="PATH",
         help="File holding the blocks to insert (UTF-8, up to 1 MiB, not a symlink)",
     )
-    p_edit.add_argument("--operations", help="JSON operations array")
+    p_edit.add_argument(
+        "--operations",
+        help="JSON operations array; each has op, selector, replacement, and expectedCount",
+    )
     p_edit.add_argument(
         "--if-revision",
         help="Apply only if the note still matches this revisionBefore",

@@ -201,7 +201,8 @@ notesctl --private edit <note-uuid> --old "Draft" --new "Published" \
 ```
 
 Matching is literal, exact, case-sensitive, and stays inside one paragraph.
-There is no regex. `edit` refuses locked, deleted, and not-yet-downloaded
+There is no regex. The default scope, `body`, leaves out the title; when the
+text is only there, the error names the scope to use. `edit` refuses locked, deleted, and not-yet-downloaded
 notes, and shared notes you can only view. Batches of several operations,
 inserting after an anchor paragraph, and blank, styled, and attachment
 selectors are in

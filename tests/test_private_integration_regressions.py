@@ -5867,6 +5867,24 @@ def test_edit_text_equals_mode_isolates_a_paragraph_that_collides_with_prose(
     assert sum(line.count("Photos") for line in paragraphs) == _HAZARD_SUBSTRING_HITS - 1
 
 
+def test_edit_miss_names_the_scope_that_holds_the_text(copy_store: CopyStoreHarness):
+    note_id = copy_store.call({"action": "create_note", "title": "Quarterly plan", "body": "Ship it"})["identifier"]
+
+    def attempt(text: str, scope: str) -> dict:
+        payload = _edit_payload(note_id, text=text, replacement={"text": "X"}, scope=scope, dry_run=True)
+        return _helper_json(payload, copy_store.env)[1]
+
+    missed = attempt("Quarterly", "body")
+    assert missed["code"] == "selector_conflict"
+    assert missed["message"] == (
+        'text selector expected 1 matches but found 0 in the body, but the text is in the title (1 match). '
+        'Use scope "title" or "all"'
+    )
+    assert attempt("Quarterly", "title")["status"] == "planned"
+    assert 'Use scope "body" or "all"' in attempt("Ship", "title")["message"]
+    assert attempt("Nowhere", "body")["message"] == "text selector expected 1 matches but found 0"
+
+
 def test_edit_text_equals_mode_still_honors_expected_count(
     copy_store: CopyStoreHarness,
 ):

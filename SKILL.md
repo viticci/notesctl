@@ -74,6 +74,23 @@ The server is named `notesctl`. Claude Code shows its tools with a prefix, as `m
 
 **Two-step writes.** A `notesctl_preview_*` tool changes nothing and returns `revisionBefore`. Pass it to the matching apply tool as `revision_before`, with the same operations or blocks and the same `folder_identifier`. If the note changed in between, the apply fails with `revision_conflict` and writes nothing; preview again. The edit and add-content tools refuse Quick Notes.
 
+**Edit operations.** `notesctl_preview_edit` describes `operations` in its input schema; the full rules are in [Edit operations](docs/mcp.md#edit-operations).
+
+- `op` is `replace` (default) or `insert_after`. `expectedCount` defaults to 1. `id` is an optional unique label.
+- `selector` with `kind: "text"` takes `text` (exact and case-sensitive, inside one paragraph), `scope` (`body` by default, `title`, or `all`), and `match` (`substring` by default, or `equals` for a whole paragraph).
+- `kind: "blank"` finds an empty paragraph of a `style`. As a replace it only deletes, with `{"blocks": []}`. `kind: "styled"` finds any paragraph of a `style` and works only with `insert_after`. `style` is `heading`, `subheading`, `checklist`, `bulleted`, `dashed`, or `numbered`. Neither kind takes `text`, `scope`, or `match`.
+- Any selector takes `occurrence`, from 1, to act on one match. `expectedCount` must still count every match.
+- `replacement` holds exactly one of `text` (empty deletes the match), `runs`, or `blocks`. Replacing with `blocks` needs a whole paragraph, and `[]` deletes it. `insert_after` always takes `blocks`.
+- A run has `text` and any of `bold`, `italic`, `underline`, `strikethrough` (true or false), `highlight` (`Blue`, `Mint`, `Orange`, `Pink`, or `Purple`), `color` (`#RRGGBB`), `link` (a URL), and `superscript` (`1` raised, `-1` lowered). Edits take no `noteLink` runs.
+- `selector_conflict` means the number of matches differs from `expectedCount`. When the text is only in the title, the message says so: use `scope: "title"` or `"all"`.
+
+```json
+[{"op": "insert_after",
+  "selector": {"kind": "styled", "style": "heading", "occurrence": 1},
+  "replacement": {"blocks": [{"type": "body", "runs": [{"text": "New", "highlight": "Mint"}]}]},
+  "expectedCount": 2}]
+```
+
 **Notes with attachments.** The previews refuse a note that holds an image, file, table, drawing, or link card with `unsupported_note`. To append or prepend text to one, preview with `preserve_attachments: true` (text blocks only). Its `revisionBefore` starts with `attachments-v1:` and also covers every attachment; pass it unchanged. If an attachment changed, the apply fails with `attachment_conflict`. Don't work around `unsupported_note` any other way.
 
 **Shared notes.** A note shared through iCloud (`isShared: true`), on its own or through its folder, takes text edits and added content like any other note, and the other people see the change. Three things fail with `unsupported_note`: a text change to a note the user can only view, moving or trashing a shared note, and moving a note into a shared folder. Tell the user to move or delete it in Notes, which asks before it changes other people's access. Moving any note to a folder in another account fails the same way.
@@ -228,7 +245,7 @@ Use `notesctl help <command>` for flags and examples. These points are not in he
 - **`import-markdown`** always creates a new note unless you pass `--append-to`. Blank lines, nested lists, and tables are kept. Without `--private`, task items become plain rows with `☐` and `☑`, not native checklists. Tell the user about anything in the result's `warnings`. Over MCP, `notesctl_import_markdown` uses that route unless `private` is true.
 - **`compose`** needs no `--private`. Start from the [validated compose example](examples/compose.json). Notes adds no space between blocks: start with a blank line, `{"type": "body", "text": ""}`, and put one between every two blocks. The dry run stages nothing and does not prove every block can be created; the receipt and a read-back do. A checklist item can't contain a line break.
 - **Rich links.** Every compose and `link` saves the note before it fetches the link preview, from this Mac. If the receipt's `warnings` contains `rich link preview could not be persisted after the note save`, `status: "updated"` still means the body is saved; don't retry. Rich links to IP addresses, `localhost`, one-word names, and `.local`, `.localhost`, `.internal`, `.home.arpa`, or `.ts.net` names are refused: use `--mode hyperlink`.
-- **`edit`** matches literal, case-sensitive text inside one paragraph, with no regex. `--expected-count` must equal the total number of matches. To insert, use `--insert-after`; never replace an anchor with a copy of itself plus new blocks. For batches, start from the [validated edit example](examples/edit.json); selectors and replacement rules are in [Generalized in-place editing](docs/commands.md#generalized-in-place-editing).
+- **`edit`** matches literal, case-sensitive text inside one paragraph, with no regex. `--expected-count` must equal the total number of matches. `--scope` is `body` by default, which leaves out the title. To insert, use `--insert-after`; never replace an anchor with a copy of itself plus new blocks. For batches, start from the [validated edit example](examples/edit.json); selectors and replacement rules are in [Generalized in-place editing](docs/commands.md#generalized-in-place-editing).
 - **`delete`** moves a note to Recently Deleted, where it can be recovered. It never purges.
 - **Copy, then delete the source.** `--guard-note <target-uuid>` checks a second note in the same delete. It does not prove the copy matches. Take a dry run, verify both notes yourself, take a second dry run, and require both `revisionBefore` and `guardRevisionBefore` to equal the first before you apply with `--if-revision` and `--if-guard-revision`.
 - **Tags** need `nativeTags.available`. `add-tag` adds only missing tags, so a retry is safe.
@@ -313,7 +330,7 @@ Validation and execution errors exit 1 with `{"status":"error","code":"...","mes
 | `scope_conflict` | A guarded note or folder moved, or a destination is under a forbidden folder. Re-read folders. |
 | `unsupported_note` | The target can't be guarded here (attachments, inactive, locked, a view-only share, or an attachment that isn't downloaded), or a move or delete involves a shared note or folder. Use a path from [Notes with attachments](#notes-with-attachments) or stop. |
 | `cloud_incomplete` | The note hasn't finished downloading from iCloud. Open it in Notes, wait, then try again. |
-| `selector_conflict` | The selector no longer matches. |
+| `selector_conflict` | The selector no longer matches. If the text is in the title and not the body, the message names the scope to use. |
 | `ambiguous_paragraph` | Several matches. Use an index, an occurrence, or longer text. |
 | `svg_analysis_conflict` | The SVG changed after analysis. Analyze and get approvals again. |
 | `output_exists` | An output file already exists. Pick a new path. |

@@ -22,7 +22,7 @@ Pass the apply tool the same content as the preview: the same `operations`, or t
  {"type": "checklist", "items": ["Draft post", "Publish"]}]
 ```
 
-`notesctl_preview_edit` takes `operations`. Each has `op` (`replace`, or `insert_after` with a `{"blocks": [...]}` replacement), a `selector`, a `replacement`, and `expectedCount`, the exact number of matches the selector must find:
+`notesctl_preview_edit` takes `operations`. Each has an `op`, a `selector`, a `replacement`, and `expectedCount`, the exact number of matches the selector must find:
 
 ```json
 [{"op": "replace",
@@ -31,7 +31,22 @@ Pass the apply tool the same content as the preview: the same `operations`, or t
   "expectedCount": 1}]
 ```
 
-It refuses a note that holds an image, file, table, drawing, or link card, with `unsupported_note`. To add text to such a note, call `notesctl_preview_add_content` with `preserve_attachments: true` and text blocks only.
+- `op` is `replace` (default) or `insert_after`. `expectedCount` defaults to 1. `id` is an optional unique label.
+- `selector` with `kind: "text"` takes `text` (exact and case-sensitive, inside one paragraph), `scope` (`body` by default, `title`, or `all`), and `match` (`substring` by default, or `equals` for a whole paragraph).
+- `kind: "blank"` finds an empty paragraph of a `style`. As a replace it only deletes, with `{"blocks": []}`. `kind: "styled"` finds any paragraph of a `style` and works only with `insert_after`. `style` is `heading`, `subheading`, `checklist`, `bulleted`, `dashed`, or `numbered`. Neither kind takes `text`, `scope`, or `match`.
+- Any selector takes `occurrence`, from 1, to act on one match. `expectedCount` must still count every match.
+- `replacement` holds exactly one of `text` (empty deletes the match), `runs`, or `blocks`. Replacing with `blocks` needs a whole paragraph, and `[]` deletes it. `insert_after` always takes `blocks`.
+- A run has `text` and any of `bold`, `italic`, `underline`, `strikethrough` (true or false), `highlight` (`Blue`, `Mint`, `Orange`, `Pink`, or `Purple`), `color` (`#RRGGBB`), `link` (a URL), and `superscript` (`1` raised, `-1` lowered). Edits take no `noteLink` runs.
+- `selector_conflict` means the number of matches differs from `expectedCount`. When the text is only in the title, the message says so: use `scope: "title"` or `"all"`.
+
+```json
+[{"op": "insert_after",
+  "selector": {"kind": "styled", "style": "heading", "occurrence": 1},
+  "replacement": {"blocks": [{"type": "body", "runs": [{"text": "New", "highlight": "Mint"}]}]},
+  "expectedCount": 2}]
+```
+
+`notesctl_preview_edit` refuses a note that holds an image, file, table, drawing, or link card, with `unsupported_note`. To add text to such a note, call `notesctl_preview_add_content` with `preserve_attachments: true` and text blocks only.
 
 For Markdown, use `notesctl_import_markdown` with `private: true`; without it, task items become plain text. To add a file, use `notesctl_attach_file`, or `notesctl_create_with_attachment` for a new note: pass `mac_path`, the full path of a file inside `~/Desktop`, `~/Documents`, or `~/Downloads`, or its bytes as `data_base64` with a `filename`.
 

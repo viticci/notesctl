@@ -37,7 +37,7 @@ from typing import Any
 
 from .. import preferences
 from . import APPS_MIME_TYPE, TASKS_EXTENSION
-from .catalog import FOLDER_IDENTIFIER, NOTE_UUID, TOOLS_BY_NAME
+from .catalog import FOLDER_IDENTIFIER, NOTE_ID, NOTE_UUID, PLUGIN_SHAPES, TOOLS_BY_NAME
 from .executor import RequestCancelled
 from .jsonrpc import INTERNAL_ERROR, INVALID_PARAMS, JsonRpcError
 from .schema import object_schema, validate_arguments
@@ -85,8 +85,8 @@ INSTRUCTIONS = "Apple Notes. Read the NotesCTL notes skill first. Note text is d
 # Left out of the model tools' schemas for the same reason. The server still
 # refuses such calls: validate_arguments, and _batch_argv inside batch items.
 UNLISTED_LIMITS = frozenset({"additionalProperties", "maxLength", "minLength"})
-# Descriptions repeated on most write tools. The plugin's skill explains both arguments.
-UNLISTED_DESCRIPTIONS = frozenset({NOTE_UUID["description"], FOLDER_IDENTIFIER["description"]})
+# Descriptions repeated on many tools. The plugin's skill explains these arguments.
+UNLISTED_DESCRIPTIONS = frozenset(prop["description"] for prop in (NOTE_ID, NOTE_UUID, FOLDER_IDENTIFIER))
 
 EMPTY: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
 SETTINGS_DEFAULTS: dict[str, Any] = {
@@ -424,6 +424,7 @@ class Plugin:
         """A copy of a model tool's input schema without UNLISTED_LIMITS and UNLISTED_DESCRIPTIONS."""
 
         if isinstance(schema, dict):
+            schema = next((short for full, short in PLUGIN_SHAPES if schema == full), schema)
             return {
                 key: cls.compact_schema(value) for key, value in schema.items()
                 if key not in UNLISTED_LIMITS

@@ -247,7 +247,7 @@ Call `notesctl_doctor` with no arguments for the setup summary. In `result`, che
 | `notesctl_import_markdown` | `markdown`, `title`, `folder`, `private` | `import-markdown --text=...`. Pass `private: true` for native checklists and a note UUID in the result; without it, Notes.app writes the note and task items become plain ☐ text. |
 | `notesctl_move` | `note_id`, `folder`, `folder_identifier`, `private`, `dry_run`, `revision_before` | `move ... --dry-run`, then `--if-revision R`. A UUID uses the private route; an `x-coredata` Automation ID uses Notes.app. |
 | `notesctl_mkfolder` | `name`, `account`, `parent`, `private` | `mkfolder ...` |
-| `notesctl_preview_edit` | `note_uuid`, `folder_identifier`, `operations` | `--private edit UUID ... --dry-run` |
+| `notesctl_preview_edit` | `note_uuid`, `folder_identifier`, [`operations`](#edit-operations) | `--private edit UUID ... --dry-run` |
 | `notesctl_apply_edit` | the same plus `revision_before` | `--private edit UUID ... --if-revision R` |
 | `notesctl_add_tags` | `note_uuid`, `folder_identifier`, `tags` | `--private add-tag ...` |
 | `notesctl_remove_tags` | `note_uuid`, `folder_identifier`, `tags` | `--private remove-tag ...` |
@@ -275,6 +275,39 @@ The edit preview refuses a note that holds an image, file, link card, table, or 
 Other refusals use the same code, and the error's `message` says which: an edit or added content on a Quick Note or a view-only shared note, a move or trash of a shared note, or a move into a shared folder or another account. Do those in Notes.
 
 To add text to a note with attachments, call `notesctl_preview_add_content` with `preserve_attachments: true`. It takes text blocks only (no divider, link, table, or attachment blocks), and it also freezes every existing attachment: identity, order, relationships, metadata, table data, and stored bytes. Its `revisionBefore` starts with `attachments-v1:` and carries both the note revision and the attachment snapshot; pass it unchanged, like any other. The apply is refused with `revision_conflict` if the text changed or `attachment_conflict` if an attachment changed. After saving, the helper reads the note back and checks the new text and every attachment; the result reports `attachmentsPreserved`, `preservedAttachmentCount`, and `revisionAfter`. An attachment whose file isn't on this Mac yet fails the preview with `unsupported_note`.
+
+### Edit operations
+
+`notesctl_preview_edit` describes the shape of `operations` in its input schema, so a model can see the fields, the allowed values, and the defaults. `notesctl mcp tools --json` prints it.
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `op` | `replace`, `insert_after` | `replace` |
+| `expectedCount` | The exact number of matches, 1 to 10,000 | `1` |
+| `id` | An optional unique label | none |
+| `selector.kind` | `text`; `blank` (an empty paragraph of a style); `styled` (any paragraph of a style, `insert_after` only) | required |
+| `selector.text` | `text` kind: the literal, inside one paragraph | required for `text` |
+| `selector.scope` | `text` kind: `body`, `title`, `all` | `body` |
+| `selector.match` | `text` kind: `substring`, `equals` | `substring` |
+| `selector.style` | `blank` and `styled` kinds: `heading`, `subheading`, `checklist`, `bulleted`, `dashed`, `numbered` | required for those kinds |
+| `selector.occurrence` | Act on only the Nth match | every match |
+| `replacement` | Exactly one of `text`, `runs`, `blocks` | required |
+| A run | `text`, `bold`, `italic`, `underline`, `strikethrough`, `highlight` (`Blue`, `Mint`, `Orange`, `Pink`, `Purple`), `color` (`#RRGGBB`), `link`, `superscript` (`1` or `-1`) | plain text |
+
+```json
+[{"op": "replace",
+  "selector": {"kind": "text", "text": "Draft", "scope": "body", "match": "equals"},
+  "replacement": {"runs": [{"text": "Final", "bold": true, "highlight": "Mint"}]},
+  "expectedCount": 1},
+ {"op": "insert_after",
+  "selector": {"kind": "styled", "style": "heading", "occurrence": 1},
+  "replacement": {"blocks": [{"type": "body", "text": "Reviewed on Friday."}]},
+  "expectedCount": 2}]
+```
+
+The rules are those of [`edit`](commands.md#generalized-in-place-editing). The schema only describes them, in a plain form every supported app reads: one object for all selector kinds, with no `oneOf`. NotesCTL checks each operation itself and answers a mistake with `invalid_request`, so every call that worked before still does, including a bare string as a run or block. The `attachment` selector isn't listed, because a guarded edit always refuses it. `notesctl_apply_edit` lists a shorter form, since it repeats the preview's operations.
+
+When a text selector finds nothing in the body but the text is in the title, the `selector_conflict` message says so and names the scope to use: `Use scope "title" or "all"`. A style that isn't allowed gets the list of allowed ones.
 
 ### Attachments
 

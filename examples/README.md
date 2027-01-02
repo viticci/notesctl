@@ -28,7 +28,9 @@ fi
 `edit.json` sets `dryRun: true`, so running it only plans the edit. To apply
 it, read `revisionBefore` from the result, then make a copy with `dryRun` set
 to `false` and `ifRevision` set to that token. Leave the original unchanged so
-the tests keep checking the safe default.
+the tests keep checking the safe default. Its `operations` array is also what
+the `notesctl_preview_edit` MCP tool takes; see
+[Edit operations](../docs/mcp.md#edit-operations).
 
 The checkpoint loop reads notes changed since the last run.
 `modifiedCheckpoint` is an opaque strict modification boundary, not a page

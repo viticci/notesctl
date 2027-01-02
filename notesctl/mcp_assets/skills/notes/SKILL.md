@@ -68,7 +68,22 @@ Confirm with the user before `notesctl_trash` or `notesctl_apply_batch`, unless 
   "expectedCount": 1}]
 ```
 
-An `insert_after` replacement is `{"blocks": [...]}`. To add to the start or end of a note, use `notesctl_preview_add_content` with `position: "prepend"` or `"append"`.
+- `op` is `replace` (default) or `insert_after`. `expectedCount` defaults to 1. `id` is an optional unique label.
+- `selector` with `kind: "text"` takes `text` (exact and case-sensitive, inside one paragraph), `scope` (`body` by default, `title`, or `all`), and `match` (`substring` by default, or `equals` for a whole paragraph).
+- `kind: "blank"` finds an empty paragraph of a `style`. As a replace it only deletes, with `{"blocks": []}`. `kind: "styled"` finds any paragraph of a `style` and works only with `insert_after`. `style` is `heading`, `subheading`, `checklist`, `bulleted`, `dashed`, or `numbered`. Neither kind takes `text`, `scope`, or `match`.
+- Any selector takes `occurrence`, from 1, to act on one match. `expectedCount` must still count every match.
+- `replacement` holds exactly one of `text` (empty deletes the match), `runs`, or `blocks`. Replacing with `blocks` needs a whole paragraph, and `[]` deletes it. `insert_after` always takes `blocks`.
+- A run has `text` and any of `bold`, `italic`, `underline`, `strikethrough` (true or false), `highlight` (`Blue`, `Mint`, `Orange`, `Pink`, or `Purple`), `color` (`#RRGGBB`), `link` (a URL), and `superscript` (`1` raised, `-1` lowered). Edits take no `noteLink` runs.
+- `selector_conflict` means the number of matches differs from `expectedCount`. When the text is only in the title, the message says so: use `scope: "title"` or `"all"`.
+
+```json
+[{"op": "insert_after",
+  "selector": {"kind": "styled", "style": "heading", "occurrence": 1},
+  "replacement": {"blocks": [{"type": "body", "runs": [{"text": "New", "highlight": "Mint"}]}]},
+  "expectedCount": 2}]
+```
+
+To add to the start or end of a note, use `notesctl_preview_add_content` with `position: "prepend"` or `"append"`.
 
 ### Blocks
 

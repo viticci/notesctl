@@ -1620,7 +1620,9 @@ notesctl --private edit <note-uuid> \
   --scope body --expected-count 1 --if-revision <revisionBefore> --json
 ```
 
-- `--scope` is `body` (default), `title`, or `all`.
+- `--scope` is `body` (default), `title`, or `all`. When the text isn't in
+  that scope but is in the other, the `selector_conflict` message says where
+  it is and which scope to use.
 - `--expected-count N` makes any other number of matches an error.
 - `--match` is `substring` (default) or `equals`. With `substring`, every
   non-overlapping occurrence in every in-scope paragraph counts, so
@@ -1729,7 +1731,8 @@ A replace batch has the same shape:
 ```
 
 Each operation has an optional unique `id`, one `selector`, one `replacement`,
-and `expectedCount` (default `1`).
+and `expectedCount` (default `1`). Over MCP, `notesctl_preview_edit` shows
+these fields in its input schema; see [Edit operations](mcp.md#edit-operations).
 
 | Selector | Fields | Notes |
 | --- | --- | --- |
@@ -1756,7 +1759,7 @@ can name, because `text` must be non-empty.
 - `style` is required: `heading`, `subheading`, `checklist`, `bulleted`,
   `dashed`, or `numbered`. There is no "every blank paragraph" form. `body` and
   `title` are not addressable, because blank body paragraphs are ordinary
-  spacing.
+  spacing. Any other value is refused with the list of allowed styles.
 - A paragraph is blank only when its text is empty after trimming whitespace
   and it holds no attachment glyph, so an image-only row is never blank. A
   styled row that still has text, such as a filled-in checklist item, never

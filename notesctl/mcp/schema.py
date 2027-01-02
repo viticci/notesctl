@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .. import compose, editing
 from .jsonrpc import INVALID_PARAMS, JsonRpcError
 
 # Every tool returns this shape as structuredContent (see results.envelope).
@@ -192,3 +193,120 @@ def _check_bounds(name: str, spec: dict[str, Any], value: int | float) -> None:
         raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be at least {minimum}")
     if isinstance(maximum, (int, float)) and value > maximum:
         raise JsonRpcError(INVALID_PARAMS, f"Argument {name} must be at most {maximum}")
+
+
+# ── Edit operations ──────────────────────────────────────────────────────────
+# The advertised shape of one edit operation, built from the values editing.py
+# accepts. It only describes: _validate_value passes objects through and
+# editing.py validates them. It stays inside the JSON Schema every supported
+# client reads, with one flat object per level, one type per field, string enums
+# only, and no oneOf, $ref, or closed objects. Fields that only the text kind
+# takes give their default in the description, because a client that fills in
+# `default` would add them to the other kinds, which refuse them.
+
+_HIGHLIGHTS = sorted(compose._HIGHLIGHTS)
+_STYLES = list(editing.BLANK_STYLES)
+# The attachment kind is left out: a guarded edit, the only kind MCP sends, always refuses it.
+_KINDS = ("text", "blank", "styled")
+
+
+def _text(description: str, **extra: Any) -> dict[str, Any]:
+    return {"type": "string", "description": description, **extra}
+
+
+def _choice(values: Any, description: str, **extra: Any) -> dict[str, Any]:
+    return _text(description, enum=list(values), **extra)
+
+
+def _count(description: str, **extra: Any) -> dict[str, Any]:
+    return {"type": "integer", "description": description, "minimum": 1, "maximum": editing.MAX_EXPECTED_COUNT, **extra}
+
+
+_RUN = {
+    "type": "object",
+    "properties": {
+        "text": _text("The run's text."),
+        **{flag: {"type": "boolean"} for flag in compose._RUN_FLAGS},
+        "highlight": _choice(_HIGHLIGHTS, "Highlight color."),
+        "color": _text("Text color as #RRGGBB."),
+        "link": _text("URL the text links to."),
+        "superscript": {"type": "integer", "description": "1 raises the text, -1 lowers it."},
+    },
+    "required": ["text"],
+}
+
+EDIT_OPERATION = {
+    "type": "object",
+    "properties": {
+        "op": _choice(editing.OPS, "replace changes the match; insert_after adds blocks after it.", default="replace"),
+        "selector": {
+            "type": "object",
+            "description": "What to find. text takes text, scope, match; blank and styled take style.",
+            "properties": {
+                "kind": _choice(
+                    _KINDS,
+                    "text: exact, case-sensitive text. blank: an empty paragraph of a style; replace only "
+                    "deletes it, with blocks []. styled: any paragraph of a style; insert_after only.",
+                ),
+                "text": _text("text kind: the literal to find, inside one paragraph."),
+                "scope": _choice(editing.SCOPES, "text kind: where to look. Default body, which leaves out the title."),
+                "match": _choice(
+                    editing.MATCH_MODES,
+                    "text kind: substring (default) counts every occurrence; equals matches a whole paragraph.",
+                ),
+                "style": _choice(_STYLES, "blank and styled kinds: the paragraph style."),
+                "occurrence": _count("Act on only the Nth match, from 1. expectedCount still counts them all."),
+            },
+            "required": ["kind"],
+        },
+        "replacement": {
+            "type": "object",
+            "description": "Exactly one of text, runs, or blocks. insert_after takes blocks.",
+            "properties": {
+                "text": _text("Plain text. Empty deletes the match."),
+                "runs": {"type": "array", "description": "Styled text, in order.", "items": _RUN},
+                "blocks": {
+                    "type": "array",
+                    "description": (
+                        "Blocks as notesctl_create takes them, without noteLink. Replacing needs a whole "
+                        "paragraph; [] deletes it."
+                    ),
+                    "items": {"type": "object"},
+                },
+            },
+        },
+        "expectedCount": _count("Exact number of matches the selector must find.", default=1),
+        "id": _text("Optional unique label."),
+    },
+    "required": ["selector", "replacement"],
+}
+
+# The Codex plugin has little room for schemas, and its skill holds the rest.
+COMPACT_EDIT_OPERATION = {
+    "type": "object",
+    "properties": {
+        "op": {"type": "string", "enum": list(editing.OPS), "default": "replace"},
+        "selector": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": list(_KINDS)},
+                "text": {"type": "string"},
+                "scope": {"type": "string", "enum": list(editing.SCOPES)},
+                "match": {"type": "string", "enum": list(editing.MATCH_MODES)},
+                "style": {"type": "string", "enum": _STYLES},
+                "occurrence": {"type": "integer"},
+            },
+            "required": ["kind"],
+        },
+        "replacement": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "runs": {"type": "array", "items": {"type": "object"}},
+                "blocks": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+        "expectedCount": {"type": "integer", "default": 1},
+    },
+    "required": ["selector", "replacement"],
+}

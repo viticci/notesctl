@@ -1331,7 +1331,9 @@ The helper enforces these rules:
 the whole note. `occurrence` (1-based) only picks one of them and never relaxes
 the count. A note that gained a match since the plan fails with
 `selector_conflict` instead of editing a different paragraph, and an
-`occurrence` greater than `expectedCount` is `invalid_request`.
+`occurrence` greater than `expectedCount` is `invalid_request`. When a text
+selector matches nothing in its scope and something outside it, the message
+adds where the text is and which scope to use.
 
 **`insert_after`** adds whole paragraphs right after the anchor and changes
 nothing in it. The anchor may be a text, blank, or styled selector. The
