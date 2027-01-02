@@ -45,6 +45,13 @@ _HIGHLIGHT = re.compile(
 _LIST_ITEM = re.compile(r"^(\s*)(?:([-*+])|(\d+)([.)]))\s+(.*)$")
 _TASK = re.compile(r"^\[( |x|X)\]\s+(.*)$")
 _TABLE_RULE_CELL = re.compile(r":?-+:?")
+_RULE = re.compile(r" {0,3}([-*_])(?:[ \t]*\1){2,}")
+
+# Notes' Shift-Return. Notes keeps this character from <p> and <blockquote>;
+# a <br> can become a new paragraph there.
+_SOFT_BREAK = "\u2028"
+# What a plain newline inside a paragraph becomes. None starts a new paragraph.
+_LINE_BREAKS = {"space": " ", "soft": _SOFT_BREAK, "paragraph": None}
 
 # The same texts as the private importer in notesctl-private.m.
 IMAGE_WARNING = "Images were not imported; each became its description, linked if the address allows it."
@@ -79,7 +86,7 @@ def _inline(text: str) -> str:
 
     def hold(match: re.Match[str]) -> str:
         if match.group("code") is not None:
-            fragment = f"<code>{html.escape(match.group('code'))}</code>"
+            fragment = f"<code>{html.escape(match.group('code').replace(_SOFT_BREAK, ' '))}</code>"
         else:
             url = match.group("url")
             try:
@@ -111,15 +118,30 @@ def _table_cells(line: str) -> list[str]:
     return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)]
 
 
-def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
+def _without_hard_break(text: str, raw: str) -> str | None:
+    """``text`` without the CommonMark hard break that ends its source line ``raw``, or None.
+
+    A hard break is two or more spaces, or a backslash that is not escaped.
+    """
+    if raw.endswith("  "):
+        return text
+    if (len(raw) - len(raw.rstrip("\\"))) % 2:
+        return text[:-1].rstrip()
+    return None
+
+
+def markdown_to_html(markdown: str, warnings: list[str] | None = None, line_breaks: str | None = None) -> str:
     """Convert a Markdown string into an HTML fragment for Notes.
 
     Fenced code blocks stay literal: their lines are escaped into one ``<pre>``
     and never read as headings, lists, or emphasis. Notes adds no space around
     paragraphs, so every blank line stays. Only those inside a list go, because
     they would restart its numbering. ``warnings`` collects what Notes cannot
-    hold, once each.
+    hold, once each. ``line_breaks``, a key of ``_LINE_BREAKS``, says what a
+    plain newline inside a paragraph becomes; each line is its own paragraph
+    by default. A hard break is always a soft line break.
     """
+    plain_break = _LINE_BREAKS[line_breaks or "paragraph"]
 
     def warn(message: str) -> None:
         if warnings is not None and message not in warnings:
@@ -178,6 +200,37 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
         out.append(f"<pre>{'<br>'.join(escaped)}</pre>")
         code.clear()
 
+    # The paragraph being read, converted whole so that formatting can span its
+    # lines: its tag, the index of its last line, and its text in pieces.
+    paragraph_tag, paragraph_end = "", -1
+    paragraph: list[str] = []
+
+    def close_paragraph() -> None:
+        if paragraph:
+            out.append(f"<{paragraph_tag}>{inline(''.join(paragraph))}</{paragraph_tag}>")
+            paragraph.clear()
+
+    def add_line(tag: str, text: str) -> None:
+        nonlocal paragraph_tag, paragraph_end
+        # An empty quoted line and a rule such as "---" stand alone.
+        alone = not text.strip() or bool(_RULE.fullmatch(text))
+        if paragraph and not alone and (tag, index) == (paragraph_tag, paragraph_end + 1):
+            before = _without_hard_break(paragraph[-1], lines[index - 1])
+            joint = plain_break if before is None else _SOFT_BREAK
+            if joint is not None:
+                paragraph[-1] = (paragraph[-1] if before is None else before) + joint
+                paragraph.append(text.lstrip())
+                paragraph_end = index
+                return
+        close_paragraph()
+        close_list()
+        space()
+        if alone:
+            out.append(f"<{tag}>{inline(text)}</{tag}>")
+            return
+        paragraph_tag, paragraph_end = tag, index
+        paragraph.append(text)
+
     table_end = 0
     for index, raw in enumerate(lines):
         if index < table_end:
@@ -195,6 +248,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
             continue
         opening = _FENCE_OPEN.match(raw)
         if opening:
+            close_paragraph()
             close_list()
             space()
             fence = (opening.group(2)[0], len(opening.group(2)), len(opening.group(1)))
@@ -206,6 +260,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
 
         heading = re.match(r"^(#{1,6})\s+(.*)$", line)
         if heading:
+            close_paragraph()
             close_list()
             space()
             level = min(len(heading.group(1)), 6)
@@ -214,6 +269,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
 
         item = _LIST_ITEM.match(line)
         if item:
+            close_paragraph()
             content = item[5]
             task = _TASK.match(content) if item[2] else None
             if task:
@@ -226,6 +282,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
 
         rule = _table_cells(lines[index + 1]) if "|" in line and index + 1 < len(lines) else []
         if len(rule) == len(_table_cells(line)) and all(map(_TABLE_RULE_CELL.fullmatch, rule)):
+            close_paragraph()
             close_list()
             space()
             table_end = index + 2
@@ -244,9 +301,7 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
 
         quote = re.match(r"^>\s?(.*)$", line)
         if quote:
-            close_list()
-            space()
-            out.append(f"<blockquote>{inline(quote.group(1))}</blockquote>")
+            add_line("blockquote", quote.group(1))
             continue
 
         if lists and line[0].isspace():  # more text for the open list item
@@ -254,12 +309,11 @@ def markdown_to_html(markdown: str, warnings: list[str] | None = None) -> str:
             out.append(("<br>" if not previous.strip() or previous.endswith("  ") else " ") + inline(line.strip()))
             continue
 
-        close_list()
-        space()
-        out.append(f"<p>{inline(line)}</p>")
+        add_line("p", line)
 
     if fence is not None:
         # An unclosed fence runs to the end of the document.
         close_code()
+    close_paragraph()
     close_list()
     return "".join(out)

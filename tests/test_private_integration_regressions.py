@@ -8404,6 +8404,93 @@ def test_a_markdown_hard_break_stays_inside_its_list_item(copy_store: CopyStoreH
     ]
 
 
+def _cli(copy_store: CopyStoreHarness, monkeypatch, capsys):
+    """Run the CLI against the harness store and return what it prints."""
+    from notesctl import cli, private
+
+    for name in ("NOTESCTL_PRIVATE_STORE", "NOTESCTL_STORE_PATH", "NOTESCTL_PRIVATE_PATH"):
+        monkeypatch.setenv(name, copy_store.env[name])
+    private.reset_probe_cache()
+
+    def run(*argv: str) -> str:
+        capsys.readouterr()
+        assert cli.main(list(argv)) == 0, capsys.readouterr()
+        return capsys.readouterr().out
+
+    return run
+
+
+def _stored_blocks(path: Path, note_id: str) -> list[tuple]:
+    with NotesStore(path) as store:
+        blocks = store.get_note(note_id)["blocks"]
+    return [(b["style"], b["text"], b["lineBreaksBefore"], b["blockQuote"], b.get("runs")) for b in blocks]
+
+
+def test_soft_line_breaks_survive_export_and_import(copy_store: CopyStoreHarness, monkeypatch, capsys):
+    blank = {"type": "body", "text": ""}
+    blocks = [
+        blank,
+        {"type": "body", "text": "12 Via Roma\u202800100 Roma"},
+        blank,
+        {"type": "body", "runs": [{"text": "bold\u2028lines", "bold": True}, {"text": "\u2028"},
+                                  {"text": "marked\u2028too", "highlight": "Purple"}]},
+        blank,
+        {"type": "quote", "text": "quoted\u2028lines"},
+        blank,
+        {"type": "bulleted", "items": ["item\u2028lines", "next"]},
+        blank,
+        {"type": "checklist", "items": ["task"]},
+    ]
+    original = copy_store.call({"action": "compose_note", "mode": "create", "title": "Breaks", "blocks": blocks})["identifier"]
+    copy_store.call(_text_edit(original, text="task", replacement={"text": "task\u2028lines"}, dry_run=False))
+    run = _cli(copy_store, monkeypatch, capsys)
+
+    exported = run("show", original, "--markdown")
+    assert "12 Via Roma  \n00100 Roma" in exported
+    copy = json.loads(run("--private", "import-markdown", "--title", "Breaks", "--text", exported, "--json"))["identifier"]
+
+    stored = _stored_blocks(copy_store.path, original)
+    assert ("body", "12 Via Roma\n00100 Roma", 2, False) in [block[:4] for block in stored]
+    assert _stored_blocks(copy_store.path, copy) == stored
+
+
+def test_line_breaks_chooses_what_a_plain_newline_becomes(copy_store: CopyStoreHarness, monkeypatch, capsys):
+    run = _cli(copy_store, monkeypatch, capsys)
+    fixed = "```\ncode  \nmore\\\n```\n\n| a | b |\n| - | - |\n| c | d\\ |\n\n- item\n  wraps"
+    markdown = f"one\ntwo  \nthree\\\nfour\\\\\nfive\\\n\n\n> six\n> seven\n\n{fixed}"
+    expected = {
+        None: ["one two\nthree\nfour\\ five\\", "six seven"],
+        "space": ["one two\nthree\nfour\\ five\\", "six seven"],
+        "soft": ["one\ntwo\nthree\nfour\\\nfive\\", "six\nseven"],
+        "paragraph": ["one", "two\nthree\nfour\\", "five\\", "six", "seven"],
+    }
+    for mode, texts in expected.items():
+        command = ["--private", "import-markdown", "--text", markdown, "--json"]
+        if mode:
+            command += ["--line-breaks", mode]
+        created = json.loads(run(*command, "--title", "Modes"))["identifier"]
+        target = copy_store.call({"action": "create_note", "title": "Target", "body": "Before"})["identifier"]
+        plan = json.loads(run(*command, "--append-to", target, "--dry-run"))
+        run(*command, "--append-to", target, "--if-revision", plan["revisionBefore"])
+
+        stored = _stored_blocks(copy_store.path, created)[1:]
+        assert [text for _, text, *_ in stored[: len(texts)]] == texts, mode
+        assert [quoted for _, _, _, quoted, _ in stored[: len(texts)]] == [t.startswith(("six", "seven")) for t in texts]
+        assert stored[texts.index(next(t for t in texts if t.startswith("six")))][2] == 3  # both blank lines stay
+        assert [block[:2] for block in stored[len(texts):]] == [
+            ("monospaced", "code  "), ("monospaced", "more\\"), ("body", ATTACHMENT_CHAR), ("bulleted", "item wraps"),
+        ]
+        assert [block[:2] for block in _stored_blocks(copy_store.path, target)[2:]] == [block[:2] for block in stored]
+        with NotesStore(copy_store.path) as store:
+            attachment = store.get_note(created)["attachments"][0]
+            assert decode_table(store.attachment_mergeable_data(attachment["id"]))["rows"] == [["a", "b"], ["c", "d\\"]]
+
+    proc, refused = _helper_json(
+        {"action": "set_rich_body", "title": "Modes", "markdown": "a", "lineBreaks": "hard"}, copy_store.env
+    )
+    assert proc.returncode != 0 and refused["code"] == "invalid_request"
+
+
 def _resize_style_runs(store_path: Path, target: str, old: list[int], new: list[int]) -> None:
     """Move the borders between the style runs below the title, so that a line
     ending carries the style of the paragraph next to it."""

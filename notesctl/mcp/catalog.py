@@ -419,6 +419,7 @@ def _import_markdown_argv(arguments: dict[str, Any]) -> list[str]:
     argv = ["import-markdown", f"--text={arguments['markdown']}"]
     _opt(argv, "--title", arguments.get("title"))
     _opt(argv, "--folder", arguments.get("folder"))
+    _opt(argv, "--line-breaks", arguments.get("line_breaks"))
     if arguments.get("private"):
         argv.insert(0, "--private")
     return argv
@@ -808,6 +809,7 @@ TOOLS: tuple[ToolSpec, ...] = (
                 "title": string_prop("Title of the new note.", max_length=4096),
                 "folder": string_prop("Folder name, or with private also its exact identifier.", max_length=4096),
                 "private": boolean_prop("Use the private importer."),
+                "line_breaks": string_prop("What a single newline becomes.", enum=["space", "soft", "paragraph"]),
             },
             required=["markdown", "title"],
         ),

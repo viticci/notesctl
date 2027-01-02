@@ -1941,12 +1941,20 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
             "By default Notes.app writes the note, and task items become plain rows "
             "with ☐ or ☑. --private writes native checklists and rich text: # is "
             "Title, ## is Heading, and ### or deeper is Subheading.",
+            "A Markdown hard break (two spaces or a backslash at the end of a line) "
+            "becomes a line break inside the paragraph, as Shift-Return does in Notes. "
+            "--line-breaks chooses what a plain newline inside a paragraph or quote "
+            "becomes: space joins the lines, soft keeps the break inside the paragraph, "
+            "and paragraph starts a new one. Without it, --private joins with a space "
+            "and Notes.app starts a new paragraph.",
             "Without --private, appending rebuilds the whole note, so it refuses a note "
             "with checklists, tags, attachments, native headings, or anything else it "
             "would lose (unsupported_note).",
         ),
         examples=(
             "notesctl import-markdown --file ./note.md --title 'Imported' --json",
+            "notesctl --private import-markdown --file ./poem.md --title 'Poem' \\\n"
+            "  --line-breaks soft --json",
             "notesctl --private import-markdown --file update.md \\\n"
             "  --append-to <NOTE_UUID> --dry-run --json",
             "notesctl --private import-markdown --file update.md \\\n"
@@ -1978,6 +1986,11 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
         help=(
             "Folder name (public) or display name/exact identifier (--private) for a new note"
         ),
+    )
+    p_import.add_argument(
+        "--line-breaks",
+        choices=["space", "soft", "paragraph"],
+        help="What a plain newline inside a paragraph becomes (default: space with --private, paragraph without)",
     )
     add_scope_guard_flags(p_import, direct_note=True)
     add_write_timeout(p_import, private_supported=True)
@@ -6044,6 +6057,8 @@ def run_write_command(args: argparse.Namespace) -> int:
         if use_private:
             private_mod.require_private(use_private)
             payload: dict = {"markdown": markdown}
+            if args.line_breaks:
+                payload["lineBreaks"] = args.line_breaks
             if args.append_ref or args.append_title:
                 payload["action"] = "append_rich"
                 payload["identifier"] = args.append_ref or args.append_title
@@ -6064,11 +6079,11 @@ def run_write_command(args: argparse.Namespace) -> int:
         warnings: list[str] = []
         if args.append_ref or args.append_title:
             res = _rewrite_through_notes(
-                args, "append_html", markdown_to_html(markdown, warnings), args.append_ref, args.append_title
+                args, "append_html", markdown_to_html(markdown, warnings, args.line_breaks), args.append_ref, args.append_title
             )
         else:
             title = args.title or "Imported note"
-            body_html = markdown_to_html(markdown_below_title(markdown, title), warnings)
+            body_html = markdown_to_html(markdown_below_title(markdown, title), warnings, args.line_breaks)
             res = bridge_mod.create_note_html(
                 title,
                 body_html,

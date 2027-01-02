@@ -183,6 +183,12 @@ note or appends to an existing one:
 - Every blank line stays, except inside a list, where it would restart the
   numbering. Create also puts one under the title. Another marker (`*` after
   `-`, `1)` after `1.`) starts another list.
+- A Markdown hard break (two spaces or a backslash at the end of a line)
+  becomes a line break inside the paragraph, like Shift-Return in Notes. For
+  plain single newlines, `--line-breaks space` joins the lines, `soft` keeps
+  each break inside the paragraph, and `paragraph` starts a new paragraph for
+  each line. Without the flag, private import uses `space` and public import
+  uses `paragraph`. See [Line breaks](commands.md#line-breaks).
 - Private import reads `<u>`, `<sup>`, `<sub>`, `<mark>`, and `==highlight==`, the
   marks that export writes, and keeps a numbered list's first number. Notes.app can
   keep only the underline, so public import leaves the rest out and says so in
@@ -200,6 +206,7 @@ note or appends to an existing one:
 
 ```bash
 notesctl --private import-markdown --file note.md --title "Imported" --folder <folder-identifier> --json
+notesctl --private import-markdown --file poem.md --title "Poem" --line-breaks soft --json
 notesctl --private import-markdown --file update.md --append-to <note-uuid> --dry-run --json
 notesctl --private import-markdown --file update.md --append-to <note-uuid> --if-revision <revisionBefore> --json
 ```

@@ -28,7 +28,11 @@ export const runsOf = (rich: Rich): ComposeRun[] => ("runs" in rich ? rich.runs 
 const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})/;
 const ITEM = /^(\s*)(?:([-*+])|(\d{1,9})([.)]))\s+(.*)$/;
 const TABLE_RULE = /^:?-+:?$/;
+const HEADING = /^\s*(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+const DIVIDER = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const MAX_INDENT = 16;
+// Notes stores a line break inside a paragraph (Shift-Return) as U+2028.
+const SOFT_BREAK = "\u2028";
 
 /** `tables: false` leaves tables as text, for a note whose attachments may not change. */
 export function markdownToBlocks(markdown: string, { tables = true } = {}): ComposeBlock[] {
@@ -60,7 +64,21 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
     } else add({ type, items: [item], ...startsAt });
     lists = open;
   };
-  for (let index = 0; index < lines.length; index++) {
+  const startsTable = (at: number) => tables && lines[at].includes("|") && isTableRule(lines[at + 1], cells(lines[at]).length);
+  const isText = (at: number) => {
+    const line = lines[at];
+    return !!line?.trim() && ![FENCE, HEADING, DIVIDER, ITEM, /^\s*>/].some((block) => block.test(line)) && !startsTable(at);
+  };
+  let index = 0;
+  // The text of a paragraph or list item, with the lines a hard break joins to it.
+  const continued = (text: string) => {
+    for (;;) {
+      const before = beforeHardBreak(text);
+      if (before === null || !isText(index + 1)) return text;
+      text = before + SOFT_BREAK + lines[++index].trimStart();
+    }
+  };
+  for (; index < lines.length; index++) {
     const line = lines[index];
     start = index;
     const fence = FENCE.exec(line);
@@ -74,17 +92,18 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
     }
     if (!line.trim()) continue;
     let match: RegExpExecArray | null;
-    if ((match = /^\s*(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line))) {
+    if ((match = HEADING.exec(line))) {
       const block: ComposeBlock = { type: "heading", ...inline(match[2]) };
       headings.push({ block, level: match[1].length });
       add(block);
-    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) add({ type: "divider" });
+    } else if (DIVIDER.test(line)) add({ type: "divider" });
     else if ((match = ITEM.exec(line))) {
       const indent = match[1].replace(/\t/g, "    ").length;
       const task = match[2] ? /^\[([ xX])\]\s+(.*)$/.exec(match[5]) : null;
+      // compose takes no line break inside a checklist item.
       if (task) addItem("checklist", { ...inline(task[2].trim()), checked: task[1] !== " " }, indent, match[2], 1);
-      else addItem(match[2] ? "bulleted" : "numbered", inline(match[5].trim()), indent, match[2] || match[4], Number(match[3] || 1));
-    } else if (tables && line.includes("|") && isTableRule(lines[index + 1], cells(line).length)) {
+      else addItem(match[2] ? "bulleted" : "numbered", inline(continued(match[5]).trim()), indent, match[2] || match[4], Number(match[3] || 1));
+    } else if (startsTable(index)) {
       const rows = [cells(line)];
       index += 1;
       while (lines[index + 1]?.includes("|")) rows.push(cells(lines[++index]));
@@ -94,14 +113,28 @@ export function markdownToBlocks(markdown: string, { tables = true } = {}): Comp
       // Quoted lines in a row are one quote, with its empty lines inside it.
       const quoted = [line];
       while (/^\s*>/.test(lines[index + 1] || "")) quoted.push(lines[++index]);
-      add({ type: "quote", ...inline(quoted.map((row) => row.replace(/^\s*>\s?/, "").trimEnd()).join("\n")) });
-    } else add({ type: "body", ...inline(line.trimEnd()) });
+      const rows = quoted.map((row) => row.replace(/^\s*>\s?/, ""));
+      const text = rows.map((row, at) => {
+        const before = row.trim() && rows[at + 1]?.trim() ? beforeHardBreak(row) : null;
+        return before === null ? row.trimEnd() + (at < rows.length - 1 ? "\n" : "") : before + SOFT_BREAK;
+      });
+      add({ type: "quote", ...inline(text.join("")) });
+    } else add({ type: "body", ...inline(continued(line).trimEnd()) });
   }
   // Below its title a note has two heading styles. As in Markdown export, "##" is
   // the larger one, unless the text also uses "#".
   const largest = headings.some(({ level }) => level === 1) ? 1 : 2;
   for (const { block, level } of headings) if (level > largest) block.type = "subheading";
   return blocks;
+}
+
+// The text before a CommonMark hard break that ends `line` (two or more spaces,
+// or a backslash that is not escaped), or null when there is none.
+function beforeHardBreak(line: string): string | null {
+  if (line.endsWith("  ")) return line.trimEnd();
+  let end = line.length;
+  while (line[end - 1] === "\\") end--;
+  return (line.length - end) % 2 ? line.slice(0, -1).trimEnd() : null;
 }
 
 function cells(line: string) {
@@ -158,7 +191,7 @@ function formatted(source: string): Piece[] {
     from = match.index + token.length;
     if (escaped) say(escaped);
     // Notes has no code style inside a paragraph, so code becomes its text.
-    else if (code !== undefined) say(/^ .*[^ ].* $/s.test(code) ? code.slice(1, -1) : code);
+    else if (code !== undefined) say((/^ .*[^ ].* $/s.test(code) ? code.slice(1, -1) : code).replaceAll(SOFT_BREAK, " "));
     else if (label !== undefined) {
       // An address a note may not link to stays visible as text.
       const target = LINKABLE.test(url) ? { link: url } : null;

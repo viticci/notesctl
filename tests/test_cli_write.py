@@ -1118,6 +1118,18 @@ def test_public_import_markdown_create_removes_matching_leading_h1(monkeypatch, 
     assert json.loads(capsys.readouterr().out)["status"] == "created"
 
 
+def test_public_import_markdown_create_takes_line_breaks(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(
+        bridge_mod,
+        "create_note_html",
+        lambda title, body, folder, timeout: calls.append(body) or BridgeResult("created", "", {}),
+    )
+
+    assert cli.main(["--json", "import-markdown", "--text", "one\ntwo", "--line-breaks", "space"]) == 0
+    assert calls == ["<div><br></div><p>one two</p>"]
+
+
 def test_public_import_markdown_create_preserves_different_leading_h1(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(

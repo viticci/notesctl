@@ -119,6 +119,27 @@ test("markdown lists, tables, quotes, and fences keep their structure", () => {
   assert.deepEqual(markdownToBlocks("# A\n## B\n```\n# c\n```").map((block) => block.type), ["heading", "subheading", "code"]);
 });
 
+test("a markdown hard break stays inside its paragraph, as Shift-Return does in Notes", () => {
+  assert.deepEqual(markdownToBlocks("one  \ntwo\\\n  **three  \nfour**\nfive"), [
+    { type: "body", runs: [{ text: "one\u2028two\u2028" }, { text: "three\u2028four", bold: true }] },
+    { type: "body", text: "five" },
+  ]);
+  assert.deepEqual(markdownToBlocks("- a  \n  b\n> c\\\n> d\n> e  \n>\n> f"), [
+    { type: "bulleted", items: [{ text: "a\u2028b" }] },
+    { type: "quote", text: "c\u2028d\ne\n\nf" },
+  ]);
+  // An escaped backslash, the end of a paragraph, code, and tables hold no hard break.
+  assert.deepEqual(markdownToBlocks("a\\\\\nb\\\n\nc  \n# H\n```\nd  \ne\\\n```\n| f |\n| - |\n| g\\ |"), [
+    { type: "body", text: "a\\" },
+    { type: "body", text: "b\\" },
+    { type: "body", text: "" },
+    { type: "body", text: "c" },
+    { type: "heading", text: "H" },
+    { type: "code", text: "d  \ne\\" },
+    { type: "table", rows: [["f"], ["g\\"]] },
+  ]);
+});
+
 test("the word diff reconstructs both sides", () => {
   const parts = diffWords("Finish the Shortcuts section", "Finish the automation section today");
   assert.equal(parts.filter((part) => part.kind !== "added").map((part) => part.text).join(""), "Finish the Shortcuts section");

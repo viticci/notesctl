@@ -163,7 +163,9 @@ that only a blank line separates. List blocks are grouped by list kind, other
 blocks by rule ID. The image rule's join sets the spacing between images in a
 Notes gallery. On rules that are never grouped, `join` has no effect. A line
 break inside a block (Shift-Return in Notes) is not a block boundary: it becomes
-a Markdown hard break, or a space in a title or heading.
+a Markdown hard break, or a space in a title or heading. To import paragraphs
+that `join: "line"` put together as separate paragraphs again, use
+[`--line-breaks paragraph`](commands.md#line-breaks).
 
 Only `attachment.drawing.classic` and `attachment.drawing.paper` may set
 `format`, and its only value is `svg`.

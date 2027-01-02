@@ -93,6 +93,7 @@ def test_every_descriptor_carries_schemas_and_annotations() -> None:
             ["--private", "batch", "move", "--items", json.dumps([{"identifier": UUID, "ifRevision": "R", "ifFolderIdentifier": FOLDER}], separators=(",", ":")), "--folder", "Folder-Work"],
         ),
         ("notesctl_import_markdown", {"markdown": "# x", "title": "T", "private": True}, ["--private", "import-markdown", "--text=# x", "--title=T"]),
+        ("notesctl_import_markdown", {"markdown": "a\nb", "title": "T", "line_breaks": "soft"}, ["import-markdown", "--text=a\nb", "--title=T", "--line-breaks=soft"]),
         ("notesctl_move", {"note_id": XCOREDATA, "folder": "Work"}, ["move", XCOREDATA, "--folder=Work"]),
         ("notesctl_move", {"note_id": XCOREDATA, "folder": "Work", "dry_run": True}, ["move", XCOREDATA, "--folder=Work", "--dry-run"]),
         (

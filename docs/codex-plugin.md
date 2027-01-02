@@ -58,7 +58,7 @@ Large searches run in bounded pages. If more notes remain to be searched, the wo
 Every change to an existing note is reviewed before it's written. NotesCTL plans the change against the note's current revision and shows you what will happen. If the note changes in the meantime, nothing is written and the sheet tells you to try again.
 
 - **Edit a paragraph.** Point at a paragraph and click the pencil in the margin. After you change it, 'Review edit' shows a word-by-word diff. Notes with images, files, tables, drawings, or link cards can't be edited this way, because NotesCTL can't guard those edits; add text to them instead.
-- **Add to a note.** 'Add to this note…' at the bottom of every note takes Markdown: `#` headings, `-` lists, and `- [ ]` checklists become native Notes formatting. You can add at the end or insert at the top.
+- **Add to a note.** 'Add to this note…' at the bottom of every note takes Markdown: `#` headings, `-` lists, and `- [ ]` checklists become native Notes formatting. End a line with two spaces or a backslash to break the line inside the same paragraph, quote, or list item (not in a checklist item). You can add at the end or insert at the top.
 - **Check off items, pin, tag, and move.** Checklist boxes, the pin button, 'Tags…', 'Move to…', and dragging to a folder all work on the real note. Moves are reviewed.
 - **Delete.** Deleted notes move to Recently Deleted, after a review.
 - **New notes and folders.** 'New Note' opens a composer that takes Markdown, and the + beside an account makes a folder.

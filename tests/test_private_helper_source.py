@@ -502,8 +502,8 @@ def test_empty_markdown_imports_as_no_content(tmp_path):
     result = _run_private_harness(
         tmp_path,
         """
-    NSAttributedString *empty = attributedStringFromMarkdown(@"", nil, nil);
-    NSAttributedString *heading = attributedStringFromMarkdown(@"# Title", nil, nil);
+    NSAttributedString *empty = attributedStringFromMarkdown(@"", @" ", nil, nil);
+    NSAttributedString *heading = attributedStringFromMarkdown(@"# Title", @" ", nil, nil);
     return empty && empty.length == 0 && [heading.string isEqualToString:@"Title"] ? 0 : 1;""",
     )
     assert result.returncode == 0, result.stdout + result.stderr

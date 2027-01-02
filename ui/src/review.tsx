@@ -175,7 +175,8 @@ function RichText({ rich }: { rich: Parameters<typeof runsOf>[0] }) {
   return (
     <span className="text">
       {runsOf(rich).map((run, index) => (
-        <RunText key={index} run={{ ...run, underlined: run.underline }} />
+        // Chrome draws U+2028, Notes' soft line break, as a space.
+        <RunText key={index} run={{ ...run, text: run.text.replace(/\u2028/g, "\n"), underlined: run.underline }} />
       ))}
     </span>
   );

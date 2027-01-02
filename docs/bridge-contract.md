@@ -187,7 +187,8 @@ markup. Destination rules and the response match
 The CLI builds `html` from Markdown; see
 [Commands](commands.md#import-markdown). Checklist items in that HTML are
 ordinary list rows with `☐` and `☑` characters, because Notes scripting cannot
-create native checklist state.
+create native checklist state. A line break inside a paragraph is a U+2028
+character in the text of its `<p>` or `<blockquote>`.
 
 ### `append_note`, `prepend_note`, and `append_html`
 

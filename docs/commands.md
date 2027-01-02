@@ -413,7 +413,8 @@ auto-linked a URL. A paragraph, heading, or code fence outside a list keeps at
 most one indentation level (two spaces), so Markdown never reads it as an
 indented code block. List nesting is unchanged. A line break inside a paragraph
 or list item (Shift-Return in Notes) is a Markdown hard break: two spaces, then
-a newline. In a title or heading it is a space.
+a newline. In a title or heading it is a space. `import-markdown` reads the
+hard break back as the same [line break](#line-breaks).
 
 Blank lines in the note stay, also in an export with a template, and a line of
 spaces counts as one. Where Markdown needs a blank line that the note doesn't
@@ -1021,6 +1022,45 @@ again.
   alignment, and, on the public route, native checklists, highlights,
   superscript, subscript, and a list's first number. `--private` also
   leaves out empty rows at the end of a table, without a warning.
+
+#### Line breaks
+
+A Markdown hard break inside a paragraph, two or more spaces or a backslash at
+the end of a line, becomes a line break inside the same paragraph in Notes.
+That is the break Shift-Return makes, stored as U+2028. `show --markdown` and
+Markdown export write it as a hard break, so it survives export and import.
+
+`--line-breaks` chooses what a plain single newline inside a paragraph becomes:
+
+| Value | Result in Notes |
+| --- | --- |
+| `space` | The lines join with a space, as in CommonMark |
+| `soft` | A line break inside the same paragraph, like a hard break |
+| `paragraph` | Each line starts a new paragraph, with no blank line between them |
+
+```bash
+notesctl --private import-markdown --file poem.md --title "Poem" --line-breaks soft --json
+```
+
+Without `--line-breaks`, the two routes differ. `--private` uses `space`, and
+the public route uses `paragraph`. Pass the flag to get the same result on both.
+
+- Hard breaks work the same with every value, `paragraph` included.
+- The flag applies when you create a note and when you append with
+  `--append-to` or `--append-title`.
+- Block quotes follow the same rules as paragraphs. Blank lines between
+  paragraphs stay as they are.
+- Code blocks and tables don't change. Inside a list item, a plain newline
+  always joins the lines with a space. A hard break there stays inside the
+  item. On the public route, only the two-space form does that, and the next
+  line must be indented.
+- An escaped backslash (`\\`) at the end of a line is text. A hard break on the
+  last line of a paragraph is not a break, so a backslash there stays as text.
+- `--private` drops a line break inside the text of a link.
+- Notes.app keeps these line breaks on the public route. If one sits right
+  before or after formatted text, such as a bold word or a link, a later
+  public append to that note is [refused](#what-public-append-refuses). Use
+  `--private import-markdown --append-to` or `compose --mode append` then.
 
 ### Sync commands
 

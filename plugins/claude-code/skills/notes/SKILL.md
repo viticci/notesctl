@@ -102,6 +102,8 @@ Notes adds no space between blocks: start with a blank line, `{"type": "body", "
 
 To turn Markdown into a new note, use `notesctl_import_markdown` with `private: true`. Without it, Notes.app writes the note, task items become plain ☐ text instead of checklists, and the result has no note UUID.
 
+With `private: true`, a single newline inside a paragraph joins the two lines with a space. To keep each line on its own, as in an address or a poem, pass `line_breaks: "soft"` for line breaks inside one paragraph, or `line_breaks: "paragraph"` for a paragraph per line. `line_breaks: "space"` joins them. Without `private`, the default is `paragraph`. A Markdown hard break, two spaces or a backslash at the end of a line, always becomes a line break inside the paragraph.
+
 ## Attachments
 
 - `notesctl_preview_edit` refuses a note that holds an image, file, table, drawing, or link card, with `unsupported_note`. To add text to such a note, call `notesctl_preview_add_content` with `preserve_attachments: true` and text blocks only. The apply then also checks that every attachment is unchanged.

@@ -48,7 +48,7 @@ Pass the apply tool the same content as the preview: the same `operations`, or t
 
 `notesctl_preview_edit` refuses a note that holds an image, file, table, drawing, or link card, with `unsupported_note`. To add text to such a note, call `notesctl_preview_add_content` with `preserve_attachments: true` and text blocks only.
 
-For Markdown, use `notesctl_import_markdown` with `private: true`; without it, task items become plain text. To add a file, use `notesctl_attach_file`, or `notesctl_create_with_attachment` for a new note: pass `mac_path`, the full path of a file inside `~/Desktop`, `~/Documents`, or `~/Downloads`, or its bytes as `data_base64` with a `filename`.
+For Markdown, use `notesctl_import_markdown` with `private: true`; without it, task items become plain text. `private: true` joins the lines of a paragraph with a space. To keep each line, pass `line_breaks: "soft"` (line breaks inside the paragraph) or `"paragraph"` (a paragraph per line, the default without `private`). `"space"` joins them. A hard break, two spaces or a backslash before the newline, always stays inside the paragraph. To add a file, use `notesctl_attach_file`, or `notesctl_create_with_attachment` for a new note: pass `mac_path`, the full path of a file inside `~/Desktop`, `~/Documents`, or `~/Downloads`, or its bytes as `data_base64` with a `filename`.
 
 To check off an item, pass `notesctl_check` the `index` that `notesctl_show` stamps on it with the item's text as `expected_text`, or `match` with its text. A `conflict` error means the list changed: show the note again.
 

@@ -157,3 +157,14 @@ def test_formatting_that_notes_rebuilds_is_allowed():
             ("n", {"style_type": 102}),
         )
     ) == []
+
+
+@pytest.mark.parametrize("command", ["import", "import-title"])
+def test_appending_markdown_takes_line_breaks(command, note):
+    automation_id = note(PLAIN)
+    target = "Shopping" if command.endswith("-title") else automation_id
+    argv = ["import-markdown", "--text", "one\ntwo", COMMANDS[command][-1], target, "--unguarded", "--json"]
+
+    assert cli.main([*argv, "--line-breaks", "soft"]) == 0
+
+    assert note.sent[-1]["html"] == "<p>one\u2028two</p>"

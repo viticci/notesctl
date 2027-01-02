@@ -244,7 +244,7 @@ Call `notesctl_doctor` with no arguments for the setup summary. In `result`, che
 | `notesctl_add_content` | the same without `preserve_attachments`, plus `revision_before` | `compose ... --if-revision R` |
 | `notesctl_attach_file` | `note_uuid`, `folder_identifier`, [one file](#attachments), `filename`, `uti` | `--private attach --id UUID --file COPY ...` |
 | `notesctl_create_with_attachment` | `title`, `folder`, [one file](#attachments), `filename`, `uti` | `--private attach --title T --file COPY ...` |
-| `notesctl_import_markdown` | `markdown`, `title`, `folder`, `private` | `import-markdown --text=...`. Pass `private: true` for native checklists and a note UUID in the result; without it, Notes.app writes the note and task items become plain ☐ text. |
+| `notesctl_import_markdown` | `markdown`, `title`, `folder`, `private`, `line_breaks` | `import-markdown --text=...`. Pass `private: true` for native checklists and a note UUID in the result; without it, Notes.app writes the note and task items become plain ☐ text. `line_breaks` (`space`, `soft`, or `paragraph`) is [`--line-breaks`](commands.md#line-breaks). Without it, `private: true` uses `space` and Notes.app uses `paragraph`. |
 | `notesctl_move` | `note_id`, `folder`, `folder_identifier`, `private`, `dry_run`, `revision_before` | `move ... --dry-run`, then `--if-revision R`. A UUID uses the private route; an `x-coredata` Automation ID uses Notes.app. |
 | `notesctl_mkfolder` | `name`, `account`, `parent`, `private` | `mkfolder ...` |
 | `notesctl_preview_edit` | `note_uuid`, `folder_identifier`, [`operations`](#edit-operations) | `--private edit UUID ... --dry-run` |

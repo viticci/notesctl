@@ -228,3 +228,34 @@ def test_every_blank_line_stays_except_inside_a_list():
         f"{BLANK}<p>Intro</p>{BLANK}<h2>First</h2>{BLANK}<p>One</p>{BLANK}{BLANK}<p>Two</p><p>still two</p>"
         f"<h2>Tight</h2><ul><li>a</li><li>b</li></ul>{BLANK}<ol><li>c</li></ol>{BLANK}<p>End</p>"
     )
+
+
+BREAK = "\u2028"
+APART = "<p>one</p><p>two</p>"
+
+
+@pytest.mark.parametrize(
+    ("mode", "html"),
+    [
+        (None, APART),
+        ("paragraph", APART),
+        ("space", "<p>one two</p>"),
+        ("soft", f"<p>one{BREAK}two</p>"),
+    ],
+)
+def test_line_breaks_chooses_what_a_plain_newline_becomes(mode, html):
+    assert markdown_to_html("one\ntwo", line_breaks=mode) == html
+    assert markdown_to_html("> one\n> two", line_breaks=mode) == html.replace("<p>", "<blockquote>").replace(
+        "</p>", "</blockquote>"
+    )
+    # A hard break is a soft line break in every mode, and formatting spans it.
+    assert markdown_to_html("a  \n  **b\\\nc**", line_breaks=mode) == f"<p>a{BREAK}<b>b{BREAK}c</b></p>"
+    # An escaped backslash is text, and a paragraph cannot end with a break.
+    assert markdown_to_html("a\\\\\nb\\", line_breaks=mode) == html.replace("one", "a\\\\").replace("two", "b\\")
+    assert markdown_to_html("a  \n\n\nb\\\n# H", line_breaks=mode) == f"<p>a</p>{BLANK}{BLANK}<p>b\\</p><h1>H</h1>"
+
+
+@pytest.mark.parametrize("mode", ["space", "soft", "paragraph"])
+def test_line_breaks_leaves_code_tables_and_lists_alone(mode):
+    markdown = "```\na  \nb\\\n```\n| c | d |\n| - | - |\n| e | f\\ |\n- g\n  h  \n  i\n> \n---\n***"
+    assert markdown_to_html(markdown, line_breaks=mode) == markdown_to_html(markdown)

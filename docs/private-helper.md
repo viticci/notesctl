@@ -1098,6 +1098,7 @@ result; `done` is what was requested.
 | `folder`, `account` | no | New-note destination |
 | `markdown` | yes | Markdown source |
 | `mode` | no | `"append"`, `"prepend"`, or `"replace"`; `set_rich_body` defaults to replace, `append_rich` to append |
+| `lineBreaks` | no | `"space"` (default), `"soft"`, or `"paragraph"`: what a plain newline inside a paragraph becomes |
 | `dryRun`, `ifRevision` | no | Guarded plan and apply for an existing note |
 
 The helper parses Markdown with Foundation and maps it to Notes styles: `#` →
@@ -1112,6 +1113,12 @@ below the note's real title.
 - A new note already has its title as the first paragraph, so the title form
   always appends. The CLI's Markdown import drops one exact leading
   `# <title>` line so the title is not repeated.
+- A hard break inside a paragraph, quote, or list item becomes U+2028, the
+  line break Shift-Return makes. `lineBreaks` covers plain newlines in
+  paragraphs and quotes: `"space"` joins the lines, `"soft"` stores U+2028,
+  and `"paragraph"` starts a new paragraph with the same style. Inside a list
+  item a plain newline is always a space. Code blocks, tables, and headings
+  don't change. Another value returns `invalid_request`.
 - Imported text never runs into the title or an existing paragraph: the helper
   closes the neighboring paragraph with a line break that carries its style.
 - **Guarded writes** on an existing note use the

@@ -3081,9 +3081,46 @@ static void markdownFormatLinkText(NSMutableAttributedString *parsed, NSArray<NS
     }
 }
 
+// What a plain newline inside a paragraph becomes, by `lineBreaks` value.
+// Nil for a value that names none of them.
+static NSString *markdownPlainBreak(id choice) {
+    if (choice == nil) {
+        return @" ";
+    }
+    return [choice isKindOfClass:[NSString class]]
+        ? @{ @"space": @" ", @"soft": @"\u2028", @"paragraph": @"\n" }[choice] : nil;
+}
+
+// Give each line break the parser found in a paragraph its Notes character. A
+// hard break (two spaces or a backslash) is always U+2028, Notes' Shift-Return.
+static void markdownApplyLineBreaks(NSMutableAttributedString *content, NSString *plainBreak) {
+    NSMutableIndexSet *hard = [NSMutableIndexSet indexSet], *plain = [NSMutableIndexSet indexSet];
+    [content enumerateAttribute:NSInlinePresentationIntentAttributeName inRange:NSMakeRange(0, content.length) options:0
+                     usingBlock:^(NSNumber *intent, NSRange range, __unused BOOL *stop) {
+        if (intent.unsignedIntegerValue & NSInlinePresentationIntentLineBreak) {
+            [hard addIndexesInRange:range];
+        } else if (intent.unsignedIntegerValue & NSInlinePresentationIntentSoftBreak) {
+            [plain addIndexesInRange:range];
+        }
+    }];
+    void (^replace)(NSMutableIndexSet *, NSString *) = ^(NSMutableIndexSet *breaks, NSString *mark) {
+        [breaks enumerateRangesUsingBlock:^(NSRange range, __unused BOOL *stop) {
+            [content.mutableString replaceCharactersInRange:range
+                withString:[@"" stringByPaddingToLength:range.length withString:mark startingAtIndex:0]];
+            if ([mark isEqualToString:@"\n"]) {
+                // The end of a paragraph carries no formatting of the text around it.
+                [content setAttributes:@{} range:range];
+            }
+        }];
+    };
+    replace(hard, @"\u2028");
+    replace(plain, plainBreak);
+}
+
 // Parse Markdown into Notes' own text. Tables become native attachments of `note`.
+// `plainBreak` joins the lines of a paragraph outside lists.
 static NSAttributedString *attributedStringFromMarkdown(
-    NSString *markdown, id note, NSMutableArray<NSString *> *warnings
+    NSString *markdown, NSString *plainBreak, id note, NSMutableArray<NSString *> *warnings
 ) {
     if (![markdown isKindOfClass:[NSString class]]) {
         failWithCode(@"invalid_request", @"markdown must be a string");
@@ -3255,6 +3292,8 @@ static NSAttributedString *attributedStringFromMarkdown(
             // A hard break is a line inside the item, not a new item.
             [content.mutableString replaceOccurrencesOfString:@"\n" withString:@"\u2028"
                 options:0 range:NSMakeRange(0, content.length)];
+        } else if (intents.firstObject.intentKind == NSPresentationIntentKindParagraph) {
+            markdownApplyLineBreaks(content, plainBreak);
         }
         id todo = blockStyle == kTTStyleChecklist
             ? newChecklistTodo(taskDone)
@@ -8882,6 +8921,10 @@ static void handleRichMarkdownAction(NSString *action, NSDictionary *cmd, id con
     if (![mode isEqualToString:@"append"] && ![mode isEqualToString:@"prepend"] && ![mode isEqualToString:@"replace"]) {
         failWithCode(@"invalid_request", @"mode must be append, prepend, or replace");
     }
+    NSString *plainBreak = markdownPlainBreak(cmd[@"lineBreaks"]);
+    if (!plainBreak) {
+        failWithCode(@"invalid_request", @"lineBreaks must be space, soft, or paragraph");
+    }
 
     if (cmd[@"dryRun"] != nil && !NCIsJSONBoolean(cmd[@"dryRun"])) {
         failWithCode(@"invalid_request", @"dryRun must be a boolean");
@@ -8961,7 +9004,7 @@ static void handleRichMarkdownAction(NSString *action, NSDictionary *cmd, id con
     }
 
     NSMutableArray<NSString *> *warnings = [NSMutableArray array];
-    NSAttributedString *richContent = attributedStringFromMarkdown(markdown, note, warnings);
+    NSAttributedString *richContent = attributedStringFromMarkdown(markdown, plainBreak, note, warnings);
     spliceRichContentInNote(note, richContent, mode);
     if (attachmentsBefore && [richContent containsAttachmentsInRange:NSMakeRange(0, richContent.length)]) {
         // A Markdown table is a new attachment: verify the save against the set with it.

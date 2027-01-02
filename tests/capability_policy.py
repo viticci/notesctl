@@ -207,6 +207,7 @@ EXPECTED_PARSER_FIELDS: dict[str, frozenset[str]] = {
             "file",
             "folder",
             "if_folder_identifier",
+            "line_breaks",
             "scope_guard",
             "text",
             "timeout",
