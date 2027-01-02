@@ -658,6 +658,22 @@ tr.mrw-row-marked .mrw-td-pos { color: var(--accent); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .mrw * { transition: none !important; animation-duration: 1.2s; }
 }
+
+/* ——— COMPACT layout: one line, cut with an ellipsis ——— */
+:root[data-mrw-layout="compact"] .mrw-waiting { padding: 9px 12px; line-height: 20px; text-align: left; }
+.mrw-compact { display: flex; align-items: center; gap: 8px; padding: 9px 12px; line-height: 20px; white-space: nowrap; }
+.mrw-compact-icon {
+  flex: none; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--status); background: var(--status-tint);
+}
+.mrw-compact-action, .mrw-compact-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mrw-compact-action { flex: 0 1 auto; max-width: 70%; font-weight: 600; letter-spacing: -.08px; }
+.mrw-compact-action:last-child { max-width: none; }
+.mrw-compact-detail { flex: 1 1 0; color: var(--text2); font-variant-numeric: tabular-nums; }
+.mrw-compact:not([data-status="success"]) { background: var(--status-tint); }
+.mrw-compact:not([data-status="success"]) .mrw-compact-action { color: var(--status); }
+.mrw-compact:not([data-status="success"]) .mrw-compact-detail { color: var(--text); }
+
 </style>
 </head>
 <body>
@@ -2779,6 +2795,179 @@ const NotesCTLWidget = (() => {
   }
 
   /* ════════ mount ════════ */
+  /* ════════ COMPACT layout — one line per result (mcp.widget compact) ════════
+     Everything here is keyed by tool name and reads the tool's arguments too:
+     most receipts carry no title, and some apps drop the server's hints. */
+  const compactText = (v) => typeof v === 'string'
+    ? safeDisplayText(v, { singleLine: true, maximum: 200, noteText: true }) : '';
+  const compactCount = (n, noun, plural) =>
+    n.toLocaleString() + ' ' + (n === 1 ? noun : (plural || noun + 's'));
+  const compactSize = (v) => Array.isArray(v) ? v.length : (Number.isInteger(v) && v >= 0 ? v : null);
+  const compactSized = (v, noun, plural) => {
+    const n = compactSize(v);
+    return n === null ? '' : compactCount(n, noun, plural);
+  };
+  // A pair replaces the action too: "3 folders" says more than "Folders 3".
+  const compactList = (noun, key) => (r) => {
+    const n = compactSized(key ? r[key] : r, noun);
+    return n ? [n, ''] : '';
+  };
+  const compactTree = (rows) => Array.isArray(rows)
+    ? rows.reduce((n, row) => n + 1 + compactTree(isObject(row) ? row.children : null), 0) : 0;
+  const compactTags = (v) => Array.isArray(v)
+    ? v.map(compactText).filter(Boolean).map(t => '#' + t.replace(/^#/, '')).join(' ') : '';
+  // A destination given by identifier says nothing to a person.
+  const compactFolder = (v) => {
+    const name = compactText(v);
+    return /^[0-9a-f]{8}-[0-9a-f-]{27}$|Folder-CloudKit$/i.test(name) ? '' : name;
+  };
+  const compactTitle = (r, a) => compactText(r.title) || compactText(a.title);
+  const compactItem = (r, a) => compactText(a.expected_text) || compactText(a.match);
+  const compactTranscripts = (r) => {
+    if (!Array.isArray(r.transcripts)) return '';
+    const rows = r.transcripts.filter(isObject);
+    const ready = rows.filter(t => typeof t.transcript === 'string' && t.transcript.trim()).length;
+    return ready === rows.length ? compactCount(ready, 'transcript')
+      : ready + ' of ' + compactCount(rows.length, 'recording') + ' transcribed';
+  };
+  const compactBatch = (r) => {
+    const total = compactSize(r.results);
+    const done = compactSize(r.succeeded);
+    if (total === null || done === null) return '';
+    return done === total ? compactCount(done, 'note') : done + ' of ' + compactCount(total, 'note');
+  };
+
+  // [name in an error, name when done, detail(result, arguments), is a write]
+  const COMPACT_TOOLS = {
+    notesctl_doctor: ['Check NotesCTL', 'Checked NotesCTL', (r) => {
+      const host = isObject(r.capabilityHost) ? r.capabilityHost : {};
+      if (host.fullReady === true) return 'Ready';
+      if (host.ready === true) return 'Some features need setup';
+      return host.ready === false ? 'Needs setup' : '';
+    }],
+    notesctl_capabilities: ['Check features', 'Checked features', (r) => {
+      const all = isObject(r.features) ? Object.values(r.features).filter(isObject) : [];
+      return all.length ? all.filter(f => f.available === true).length + ' of ' + all.length + ' available' : '';
+    }],
+    notesctl_accounts: ['List accounts', 'Accounts', compactList('account')],
+    notesctl_folders: ['List folders', 'Folders', (r) => Array.isArray(r) ? [compactCount(compactTree(r), 'folder'), ''] : ''],
+    notesctl_tags: ['List tags', 'Tags', compactList('tag')],
+    notesctl_search: ['Find notes', 'Searched notes', (r, a) => {
+      const n = compactSize(r);
+      if (n === null) return '';
+      const query = compactText(a.query);
+      return [n ? 'Found ' + compactCount(n, 'note') : 'No notes found', query && 'for “' + query + '”'];
+    }],
+    notesctl_recent: ['List recent notes', 'Listed recent notes', (r) => {
+      const n = compactSize(r);
+      return n === null ? '' : [n ? compactCount(n, 'recent note') : 'No recent notes', ''];
+    }],
+    notesctl_show: ['Read note', 'Read note', (r) => {
+      const heading = typeof r.markdown === 'string' ? r.markdown.match(/^#{1,6}\s+(.+)/) : null;
+      return compactText(r.title) || (heading ? compactText(heading[1]) : '');
+    }],
+    notesctl_attachments: ['List attachments', 'Listed attachments', (r, a) => Array.isArray(r)
+      ? compactList('attachment')(r) : (compactFlag(a.first_image) ? [r.identifier ? 'Found 1 image' : 'No image found', ''] : '')],
+    notesctl_links: ['List links', 'Links', compactList('link')],
+    notesctl_table: ['Read tables', 'Tables', compactList('table', 'tables')],
+    notesctl_transcribe: ['Read transcript', 'Read transcript', (r) => compactTranscripts(r) && [compactTranscripts(r), '']],
+    notesctl_transcribe_audio: ['Transcribe audio', 'Transcribed audio', (r) => compactTranscripts(r) && [compactTranscripts(r), 'Transcribed on this Mac']],
+    notesctl_open_link: ['Get note link', 'Got note link', () => ''],
+    notesctl_create: ['Create note', 'Created note', compactTitle, true],
+    notesctl_import_markdown: ['Import note', 'Imported note', compactTitle, true],
+    notesctl_create_with_attachment: ['Create note', 'Created note', compactTitle, true],
+    notesctl_attach_file: ['Attach file', 'Attached file', (r, a) => compactText(r.filename) || compactText(a.filename), true],
+    notesctl_add_content: ['Add to note', 'Added to note', (r, a) => compactSized(r.blocksApplied ?? a.blocks, 'block'), true],
+    notesctl_apply_edit: ['Edit note', 'Edited note', (r, a) => compactSized(r.operationCount ?? a.operations, 'edit'), true],
+    notesctl_move: ['Move note', 'Moved note', (r, a) => compactFolder(a.folder) && 'to ' + compactFolder(a.folder), true],
+    notesctl_mkfolder: ['Create folder', 'Created folder', (r, a) => compactText(r.name) || compactText(a.name), true],
+    notesctl_add_tags: ['Add tags', 'Added tags', (r, a) => compactTags(r.added || a.tags), true],
+    notesctl_remove_tags: ['Remove tags', 'Removed tags', (r, a) => compactTags(r.removed || a.tags), true],
+    notesctl_checklist_add: ['Add checklist items', 'Added to checklist', (r, a) => compactSized(a.items, 'item'), true],
+    notesctl_check: ['Check item', 'Checked item', compactItem, true],
+    notesctl_uncheck: ['Uncheck item', 'Unchecked item', compactItem, true],
+    notesctl_pin: ['Pin note', 'Pinned note', () => '', true],
+    notesctl_unpin: ['Unpin note', 'Unpinned note', () => '', true],
+    notesctl_trash: ['Delete note', 'Moved to Recently Deleted', () => '', true],
+    notesctl_apply_batch: ['Change notes', 'Batch finished', compactBatch, true],
+    notesctl_run: ['Run command', 'Ran command', (r) => compactSized(r, 'result')]
+  };
+
+  function compactFlag(v) {
+    return v === true || (typeof v === 'string' && /^(true|yes|1|on)$/i.test(v.trim()));
+  }
+
+  // A preview is what the person approves, so it keeps the full widget.
+  function isPreview(tool, input, r) {
+    if (tool.startsWith('notesctl_preview_')) return true;
+    if (tool === 'notesctl_move' && compactFlag(input.dry_run)) return true;
+    if (tool === 'notesctl_run' && Array.isArray(input.args) && input.args.includes('--dry-run')) return true;
+    return isObject(r) && (r.dryRun === true || r.status === 'planned');
+  }
+
+  function compactLine(p, spec, r, input) {
+    const known = !!spec && p.compact.tool !== 'notesctl_run';
+    const other = p.tool.name === p.compact.tool ? prettyKey(p.tool.name.replace(/^notesctl_/, '')) : p.tool.name;
+    const [name, done, detail, write] = spec || [other, other, () => 'Completed'];
+    const fields = isObject(r) ? r : {};
+    const value = Array.isArray(r) ? r : fields;
+    if (p.status === 'failed' || p.status === 'timeout') {
+      let why = 'The request didn’t finish.';
+      if (p.status === 'timeout') why = 'It ran out of time.';
+      else if (fields.indeterminate === true) why = 'The change may have been saved. Check the note first.';
+      else if (p.compact.tool === 'notesctl_apply_batch' && fields.status === 'partial' && compactBatch(fields)) {
+        return { action: 'Partly done', detail: compactBatch(fields) + ' changed' };
+      } else if (p.compact.tool === 'notesctl_transcribe_audio' && fields.status === 'partial' && compactTranscripts(fields)) {
+        return { action: 'Partly done', detail: compactTranscripts(fields) };
+      }
+      // The error's own message is command output, so the line filter applies.
+      else if (known && typeof fields.message === 'string') {
+        why = safeDisplayText(fields.message, { singleLine: true, maximum: 300 }) || why;
+      }
+      return { action: name + ' failed', detail: why };
+    }
+    if (p.task) return { action: name, detail: 'Running in the background' };
+    if (p.truncated && r === undefined) return { action: done, detail: 'Result too large to show' };
+    let action = done;
+    let text = detail(value, input);
+    if (Array.isArray(text)) [action, text] = text;
+    // Only `changed` says so: writes through Notes.app answer status "ok" when they succeed.
+    if (write && fields.changed === false) {
+      action = name;
+      text = 'Nothing to change';
+    } else if (p.compact.tool === 'notesctl_apply_batch') {
+      const operation = input.operation || fields.operation;
+      if (operation === 'move') action = 'Moved to folder';
+      if (operation === 'trash' || operation === 'delete') action = 'Moved to Recently Deleted';
+    }
+    if (p.warnings.length) text = [text, p.warnings[0]].filter(Boolean).join(' · ');
+    return { action, detail: text };
+  }
+
+  function renderCompact(p, card) {
+    const input = isObject(p.compact.input) ? p.compact.input : {};
+    const tool = p.compact.tool;
+    let r;
+    try { r = presentedJSONFrom(p); } catch (_) {}
+    if (isPreview(tool, input, r)) return false;
+    if (!p.change && isObject(r)) {
+      p.warnings = warningMessagesFrom(r, { change: { warningsKey: 'warnings' } });
+      if (p.status === 'success' && p.warnings.length) card.dataset.status = p.status = 'warning';
+    }
+    const spec = Object.prototype.hasOwnProperty.call(COMPACT_TOOLS, tool) ? COMPACT_TOOLS[tool] : null;
+    const line = compactLine(p, spec, r, input);
+    const failed = p.status === 'failed' || p.status === 'timeout';
+    const icon = el('span', 'mrw-compact-icon',
+      failed || p.status === 'warning' ? I.alert() : (p.task ? I.spinner() : I.checkTint()));
+    card.classList.add('mrw-compact');
+    card.setAttribute('role', failed ? 'alert' : 'status');
+    card.removeAttribute('aria-label');
+    card.title = [line.action, line.detail].filter(Boolean).join(': ');
+    card.append(icon, el('span', 'mrw-compact-action', line.action));
+    if (line.detail) card.append(el('span', 'mrw-compact-detail', line.detail));
+    return true;
+  }
+
   function mount(container, payload) {
     const p = Object.assign({ stdout: '', status: 'success', tool: { name: 'tool' } }, payload);
     p.tool = Object.assign({}, p.tool, {
@@ -2800,6 +2989,11 @@ const NotesCTLWidget = (() => {
     card.dataset.status = p.status;
     card.setAttribute('aria-label', p.tool.name + ' — ' + (STATUS[p.status] || STATUS.success).label);
 
+    if (p.compact && renderCompact(p, card)) {
+      root.append(card);
+      container.replaceChildren(root);
+      return { state: 'compact' };
+    }
     card.append(el('div', 'mrw-accent'), renderHeader(p));
     // The oversized state states the truncation itself — the banner would say
     // the same thing twice.
@@ -3441,8 +3635,28 @@ function noteTableHints(meta, profile) {
   };
 }
 
+// The server marks the page it serves for the compact mcp.widget preference.
+const COMPACT = documentRoot.dataset.mrwLayout === "compact";
+
+function compactResult(result) {
+  if (Object.prototype.hasOwnProperty.call(result, "structuredContent")) return result;
+  try {
+    const parsed = JSON.parse(firstTextContent(result));
+    return isExecutionEnvelope(parsed) ? { ...result, structuredContent: parsed } : result;
+  } catch (_) {
+    return result;
+  }
+}
+
+function compactContext(env, meta) {
+  const info = isPlainObject(state.hostContext.toolInfo) && isPlainObject(state.hostContext.toolInfo.tool)
+    ? state.hostContext.toolInfo.tool : {};
+  const tool = [env && env.tool, meta.toolName, info.name].find(name => typeof name === "string") || "";
+  return { tool, input: state.toolInput };
+}
+
 function renderResult() {
-  const result = state.result || {};
+  const result = COMPACT ? compactResult(state.result || {}) : (state.result || {});
   const hasStructuredContent = Object.prototype.hasOwnProperty.call(result, "structuredContent");
   const structuredContent = hasStructuredContent ? result.structuredContent : undefined;
   const env = isExecutionEnvelope(structuredContent) ? structuredContent : null;
@@ -3500,6 +3714,7 @@ function renderResult() {
     retryOnError: table.retryOnError !== false,
     groups: Array.isArray(table.groups) ? table.groups.filter(isPlainObject) : null,
     change: isPlainObject(table.change) ? table.change : null,
+    compact: COMPACT ? compactContext(env, meta) : null,
     stdout,
     payload,
     reason: env && typeof env.reason === "string" ? env.reason : null,

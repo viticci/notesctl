@@ -23,6 +23,7 @@ TAILNET_AUTO_SERVE = "tailnet.auto-serve"
 TAILNET_EDITOR_PORT = "tailnet.editor-port"
 MCP_RUN_WRITES = "mcp.run-writes"
 MCP_RICH_LINKS = "mcp.rich-links"
+MCP_WIDGET = "mcp.widget"
 MCP_INSTALLED_CLIENTS = "mcp.installed-clients"
 MCP_ATTACH_ROOTS = "mcp.attach-roots"
 
@@ -46,8 +47,9 @@ class PreferenceError(ValueError):
 class PreferenceKey:
     name: str
     kind: str
-    default: bool | int | tuple[str, ...]
+    default: bool | int | str | tuple[str, ...]
     summary: str
+    choices: tuple[str, ...] = ()  # the accepted values of a "choice" key
 
 
 KEYS: tuple[PreferenceKey, ...] = (
@@ -74,6 +76,13 @@ KEYS: tuple[PreferenceKey, ...] = (
         "bool",
         False,
         "Let MCP tools write rich link cards, which make this Mac download the linked page",
+    ),
+    PreferenceKey(
+        MCP_WIDGET,
+        "choice",
+        "full",
+        "full, compact, or off: the result widget in AI apps",
+        choices=("full", "compact", "off"),
     ),
     PreferenceKey(
         MCP_INSTALLED_CLIENTS,
@@ -107,7 +116,7 @@ def key_for(name: str) -> PreferenceKey:
     return key
 
 
-def _valid_value(key: PreferenceKey, value: object) -> bool | int | list[str] | None:
+def _valid_value(key: PreferenceKey, value: object) -> bool | int | str | list[str] | None:
     """Return ``value`` when it matches the key's type, else ``None``."""
 
     if key.kind == "bool":
@@ -117,6 +126,8 @@ def _valid_value(key: PreferenceKey, value: object) -> bool | int | list[str] | 
         if type(value) is int and 1 <= value <= 65535 and not (key.name == TAILNET_EDITOR_PORT and value == 443):
             return value
         return None
+    if key.kind == "choice":
+        return value if type(value) is str and value in key.choices else None
     if key.kind == "string-list":
         if isinstance(value, tuple):
             value = list(value)
@@ -137,11 +148,13 @@ def _expected_text(key: PreferenceKey) -> str:
         return "true or false"
     if key.kind == "port":
         return "a port between 1 and 65535"
+    if key.kind == "choice":
+        return f"{', '.join(key.choices[:-1])}, or {key.choices[-1]}"
     noun = "folders" if key.name == MCP_ATTACH_ROOTS else "client ids"
     return f"a JSON array or comma-separated list of {noun}"
 
 
-def parse_value(name: str, raw: object) -> bool | int | list[str]:
+def parse_value(name: str, raw: object) -> bool | int | str | list[str]:
     """Convert a CLI-supplied value into the stored type for ``name``."""
 
     key = key_for(name)
@@ -166,7 +179,9 @@ def parse_value(name: str, raw: object) -> bool | int | list[str]:
         if validated is None:
             raise PreferenceError(f"{name} takes {_expected_text(key)}, not '{raw}'")
         return validated
-    if isinstance(raw, str):
+    if key.kind == "choice":
+        candidate = raw.strip().lower() if isinstance(raw, str) else raw
+    elif isinstance(raw, str):
         text = raw.strip()
         if key.kind == "bool":
             if text.lower() in _TRUE:
@@ -215,7 +230,7 @@ def _stored() -> dict:
     return stored
 
 
-def _default_value(key: PreferenceKey) -> bool | int | list[str]:
+def _default_value(key: PreferenceKey) -> bool | int | str | list[str]:
     if key.kind == "string-list":
         return list(key.default)
     return key.default  # type: ignore[return-value]
@@ -228,7 +243,7 @@ def read() -> dict:
     return {key.name: stored.get(key.name, _default_value(key)) for key in KEYS}
 
 
-def get(name: str) -> bool | int | list[str]:
+def get(name: str) -> bool | int | str | list[str]:
     return read()[key_for(name).name]
 
 

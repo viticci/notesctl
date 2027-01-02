@@ -85,6 +85,7 @@ def _candidates(words: list[str], parser: argparse.ArgumentParser, rows: Rows) -
     path: list[str] = []
     used: set[str] = set()
     arguments = 0
+    first_argument = ""
     pending: argparse.Action | None = None
     only_arguments = topics = False
     for word in before:
@@ -99,6 +100,7 @@ def _candidates(words: list[str], parser: argparse.ArgumentParser, rows: Rows) -
                 used.add(flags[name].dest)
                 pending = flags[name] if flags[name].nargs is None and not equals else None
         elif (nested := _subcommands(parser)) is None:
+            first_argument = first_argument or word
             arguments += 1
         elif word == "help" and not path:
             topics = True  # The words after it name a command.
@@ -126,6 +128,8 @@ def _candidates(words: list[str], parser: argparse.ArgumentParser, rows: Rows) -
     action = positionals[min(arguments, len(positionals) - 1)]
     if arguments >= len(positionals) and action.nargs not in ("*", "+"):
         return []
+    if path == ["config", "set"] and action.dest == "value":
+        return _preference_choices(first_argument)
     return _values(action, path, used, rows)
 
 
@@ -203,6 +207,12 @@ def _preferences() -> list[Candidate]:
     from .preferences import KEYS
 
     return [(key.name, key.summary) for key in KEYS]
+
+
+def _preference_choices(name: str) -> list[Candidate]:
+    from .preferences import KEYS
+
+    return [(choice, "") for key in KEYS if key.name == name for choice in key.choices]
 
 
 def _templates() -> list[Candidate]:

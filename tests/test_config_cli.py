@@ -93,6 +93,7 @@ def test_a_preference_other_than_tailnet_leaves_the_services_alone(applied, caps
         (["config", "set", "tailnet.auto-serve", "maybe"], "true or false"),
         (["config", "set", "tailnet.editor-port", "0"], "port between 1 and 65535"),
         (["config", "set", "tailnet.editor-port", "99999"], "port between 1 and 65535"),
+        (["config", "set", "mcp.widget", "hidden"], "full, compact, or off"),
         (["config", "get", "tailnet.nope"], "unknown preference"),
     ],
 )
@@ -108,9 +109,21 @@ def test_invalid_input_fails_without_writing(applied, capsys, argv, message):
         "tailnet.editor-port": 9392,
         "mcp.run-writes": False,
         "mcp.rich-links": False,
+        "mcp.widget": "full",
         "mcp.installed-clients": [],
         "mcp.attach-roots": ["~/Desktop", "~/Documents", "~/Downloads"],
     }
+
+
+def test_the_widget_preference_round_trips_through_config(applied, capsys):
+    for mode in ("compact", "off", "full", "compact"):
+        assert main(["config", "set", "mcp.widget", mode]) == 0
+        capsys.readouterr()
+        assert main(["config", "get", "mcp.widget"]) == 0
+        assert capsys.readouterr().out.strip() == mode
+    assert main(["config", "unset", "mcp.widget", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["value"] == "full"
+    assert applied == []
 
 
 def test_a_service_failure_is_reported_as_a_clean_error(monkeypatch, capsys):

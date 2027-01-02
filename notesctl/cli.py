@@ -1461,10 +1461,14 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
                     "editor only; paragraph-link disable stops the resolver.",
                     "mcp.run-writes defaults off. notesctl_run stays read-only unless you "
                     "set it true.",
+                    "mcp.widget sets how AI apps show each tool result: full (the "
+                    "default), compact (one line, with previews kept in full), or off. "
+                    "Restart the AI app after changing it.",
                 ),
                 examples=(
                     "notesctl config list --json",
                     "notesctl config set tailnet.auto-serve true",
+                    "notesctl config set mcp.widget compact",
                     "notesctl config status --json",
                 ),
             ),
@@ -1503,7 +1507,10 @@ def build_parser(only: str | None = None) -> argparse.ArgumentParser:
     p_config_set = config_action_parser(
         "set",
         "Change one preference; a tailnet.* preference is also applied",
-        epilog="Example:\n  notesctl config set tailnet.auto-serve true --json",
+        epilog=(
+            "Examples:\n  notesctl config set tailnet.auto-serve true --json\n"
+            "  notesctl config set mcp.widget compact"
+        ),
     )
     p_config_set.add_argument("name", help="Preference name")
     p_config_set.add_argument("value", help="New value")

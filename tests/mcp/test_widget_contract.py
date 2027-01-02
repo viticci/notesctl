@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -14,6 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from notesctl.mcp import apps_metadata as apps
+from notesctl.mcp.catalog import TOOLS_BY_NAME
+from notesctl.mcp.protocol import ProtocolContext
+from notesctl.mcp.results import envelope
+from notesctl.mcp.server import Dispatcher
 from notesctl.mcp.ui_actions import actions_for_tool
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,8 +33,8 @@ pytestmark = pytest.mark.mcp_widget
 _VERDICT = re.compile(r"<output\b[^>]*\bid=\"assertions\"[^>]*\bdata-state=")
 
 
-def _render_harness(**query: object) -> str:
-    url = HARNESS.as_uri() + "?" + urllib.parse.urlencode(query)
+def _render_harness(harness: Path = HARNESS, **query: object) -> str:
+    url = harness.as_uri() + "?" + urllib.parse.urlencode(query)
     with tempfile.TemporaryDirectory(prefix="notesctl-widget-chrome-") as scratch:
         dump = Path(scratch) / "dom.html"
         log = Path(scratch) / "stderr.log"
@@ -73,6 +79,88 @@ def _render_harness(**query: object) -> str:
     assert match is not None, (stderr + stdout)[-3000:]
     assert 'data-state="pass"' in match.group(0), stdout[-3000:]
     return stdout
+
+
+NOTE = "0A1B2C3D-0000-4000-8000-000000000042"
+GUARD = {"note_uuid": NOTE, "folder_identifier": "Folder-Notes"}
+PLANNED = {"status": "planned", "dryRun": True, "identifier": NOTE, "folderIdentifier": "Folder-Notes", "revisionBefore": "r1"}
+
+
+def _case(tool: str, args: dict, result: object, *, code: int = 0, hints: bool = False, late: bool = False) -> dict:
+    """A result as the server builds it in compact mode. By default without hints, as Claude Desktop passes it on."""
+
+    context = ProtocolContext("legacy", "2025-11-25", "tools/call", {
+        "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}
+    })
+    payload = envelope(tool=tool, exit_code=code, stdout=json.dumps(result), stderr="", duration_seconds=0.1)
+    built = Dispatcher._tool_result(TOOLS_BY_NAME[tool], payload, context)
+    if not hints:
+        del built["_meta"]
+    return {"args": args, "result": built, "late": late}
+
+
+@pytest.fixture
+def render_compact(tmp_path, monkeypatch):
+    monkeypatch.setattr("notesctl.mcp.server.widget_mode", lambda: "compact")
+    page = tmp_path / "compact.html"
+    page.write_text(apps.widget_html("compact"), encoding="utf-8")
+
+    def render(*cases: dict) -> list[dict]:
+        dom = _render_harness(HARNESS.with_name("compact.html"), page=page.as_uri(), cases=json.dumps(cases))
+        return json.loads(html.unescape(re.search(r'<output id="assertions"[^>]*>(.*?)</output>', dom, re.S).group(1)))
+
+    return render
+
+
+@pytest.mark.skipif(not CHROME.is_file(), reason="Google Chrome is required for widget protocol tests")
+class TestCompactWidget:
+    def test_simple_results_take_one_line(self, render_compact) -> None:
+        rows = [{"identifier": NOTE, "title": "Groceries"}] * 3
+        expected = [
+            (_case("notesctl_search", {"query": "milk"}, rows), ("Found 3 notes", "for “milk”")),
+            (_case("notesctl_search", {"query": "milk"}, []), ("No notes found", "for “milk”")),
+            (_case("notesctl_folders", {}, [{"children": [{"children": []}]}, {"children": []}]), ("3 folders", "")),
+            (_case("notesctl_show", {"note_id": "1"}, {"title": "cat food", "markdown": "# cat food"}), ("Read note", "cat food")),
+            # Receipts carry no title, so it comes from the arguments, whenever they arrive.
+            (_case("notesctl_create", {"title": "Trip", "blocks": []}, {"status": "created"}, late=True), ("Created note", "Trip")),
+            (_case("notesctl_add_tags", {**GUARD, "tags": ["work"]}, {"status": "updated", "added": ["work"]}), ("Added tags", "#work")),
+            (_case("notesctl_pin", GUARD, {"status": "ok", "changed": False}, hints=True), ("Pin note", "Nothing to change")),
+            (_case("notesctl_import_markdown", {"title": "Trip", "markdown": "x"}, {"status": "ok", "via": "bridge"}), ("Imported note", "Trip")),
+            (_case("notesctl_move", {"note_id": NOTE, "folder": "Trips"}, {"status": "updated"}), ("Moved note", "to Trips")),
+            (_case("notesctl_apply_batch", {"operation": "trash"}, {"status": "completed", "results": [{}, {}], "succeeded": 2}),
+             ("Moved to Recently Deleted", "2 notes")),
+            (_case("notesctl_run", {"args": ["stats"]}, {"title": "HIDDEN", "message": "HIDDEN"}), ("Ran command", "")),
+            (_case("notesctl_show", {"note_id": "1"}, {"title": "Long " * 80}), ("Read note", ("Long " * 40).strip())),
+        ]
+        for row, (_, line) in zip(render_compact(*(case for case, _ in expected)), expected, strict=True):
+            assert (row["action"], row["detail"].strip()) == line
+            assert row["compact"] and row["status"] == "success" and row["height"] < 50 and not row["overflow"]
+
+    def test_errors_and_warnings_look_like_errors_and_warnings(self, render_compact) -> None:
+        missing, unsafe, partial, warned = render_compact(
+            _case("notesctl_show", {"note_id": "9"}, {"status": "error", "message": "No active note found: 9"}, code=1),
+            _case("notesctl_pin", GUARD, {"status": "error", "message": "cannot open /Users/someone/store"}, code=1),
+            _case("notesctl_apply_batch", {"operation": "move"}, {"status": "partial", "results": [{}, {}], "succeeded": 1}, code=1),
+            _case("notesctl_create", {"title": "Trip"}, {"status": "created", "warnings": ["Images were left out."]}),
+        )
+        assert (missing["action"], missing["detail"]) == ("Read note failed", "No active note found: 9")
+        assert unsafe["detail"] == "The request didn’t finish."
+        assert (partial["action"], partial["detail"]) == ("Partly done", "1 of 2 notes changed")
+        for row in (missing, unsafe, partial):
+            assert row["status"] == "failed" and row["role"] == "alert"
+        assert (warned["status"], warned["detail"]) == ("warning", "Trip · Images were left out.")
+
+    def test_previews_keep_the_full_widget(self, render_compact) -> None:
+        rows = render_compact(
+            _case("notesctl_preview_edit", {**GUARD, "operations": [{}]}, PLANNED, hints=True),
+            _case("notesctl_preview_add_content", {**GUARD, "blocks": [{}], "position": "append"}, PLANNED, hints=True),
+            _case("notesctl_preview_trash", GUARD, PLANNED, hints=True),
+            _case("notesctl_preview_batch", {"operation": "trash"}, {"status": "partial", "results": []}, code=1),
+            _case("notesctl_move", {"note_id": NOTE, "folder": "Trips", "dry_run": True}, PLANNED),
+            _case("notesctl_move", {"note_id": NOTE, "folder": "Trips", "dry_run": "true"}, {"status": "error"}, code=1, late=True),
+        )
+        assert [row["compact"] for row in rows] == [False] * 6
+        assert [row["apply"] for row in rows[:3]] == [True] * 3
 
 
 @pytest.mark.skipif(not CHROME.is_file(), reason="Google Chrome is required for widget protocol tests")

@@ -34,6 +34,8 @@ def register_mcp_command(command_parser, add_output_flags) -> argparse.ArgumentP
                 "    preview returns revisionBefore, and the apply requires it. Tags,\n"
                 "    checklists, pins, and attachments take one call. notesctl_run is\n"
                 "    read-only until the mcp.run-writes preference is on.\n"
+                "  - To shrink or hide the result widget in AI apps, run\n"
+                "    notesctl config set mcp.widget compact (or off).\n"
                 "  - install writes each app's config with the absolute notesctl launcher\n"
                 "    path. install tailscale serves the tools to your own tailnet behind\n"
                 "    a token. install codex-plugin adds the NotesCTL plugin to ChatGPT and\n"
@@ -81,7 +83,8 @@ def _add_actions(sub: argparse._SubParsersAction) -> None:
         description=(
             "Speak MCP JSON-RPC on stdin/stdout. AI apps launch this themselves and it waits silently for them.\n"
             "Run in a terminal, it prints a banner and one line per request on stderr; --verbose does the same\n"
-            "when an app launches it (the app's server log shows those lines). To test the server, use mcp probe."
+            "when an app launches it (the app's server log shows those lines). To test the server, use mcp probe.\n"
+            "The mcp.widget preference (full, compact, or off) sets how apps show results."
         ),
     )
     serve.add_argument("--client", default=argparse.SUPPRESS, help="Client id recorded for this session (claude-code, grok-build, ...)")

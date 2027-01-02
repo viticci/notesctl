@@ -43,7 +43,7 @@ caller, never in the host.
 | Deep writes | `notesctl-private.m`, `notesctl/private.py`, `protocol_contract.py`, `compose.py`, `editing.py`; contract in [private-helper.md](private-helper.md) |
 | Transcription | `notesctl-transcribe.swift`; see [transcribe-helper.md](transcribe-helper.md) |
 | Paragraph links | `paragraph_links.py`, `paragraph_link_native.py`, `resilient_links.py`, `resolver_server.py`, `link_service_runtime.py` |
-| MCP server and plugins | `notesctl/mcp/`, `notesctl/workspace.py`, `ui/`, `plugins/` |
+| MCP server and plugins | `notesctl/mcp/`, `notesctl/mcp_assets/`, `notesctl/workspace.py`, `ui/`, `plugins/` |
 | Tailscale services | `tailnet.py`, `services.py`, `template_editor.py` |
 | Installer and releases | `install.sh`, `uninstall.sh`, `scripts/` |
 
@@ -270,6 +270,15 @@ the LaunchAgent `net.macstories.notesctl.mcp-http` serves the same tools on
 `127.0.0.1:7363`, and Tailscale Serve publishes them at
 `https://<mac>.<tailnet>.ts.net/notesctl` behind a bearer token, or on another
 port chosen with `--https-port`.
+
+Apps that support MCP Apps draw each result with one HTML page,
+`notesctl/mcp_assets/notesctl-widget.html`. `notesctl/mcp/apps_metadata.py`
+builds every link to that page and reads the `mcp.widget` preference on each
+request. `compact` serves the same page, marked for its one-line layout, at an
+address of its own, because apps cache a page by its address and some drop the
+hints sent with a result. The page decides from the tool and its arguments
+whether a result is a preview that stays full. `off` sends no links at all.
+See [Shrink or hide the widget](mcp.md#shrink-or-hide-the-widget).
 
 The ChatGPT plugin ships inside the Capability Host, so it always matches the
 installed build. Its workspace is a React app from `ui/`, built into one HTML

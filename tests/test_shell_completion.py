@@ -30,6 +30,8 @@ def test_every_command_and_flag_comes_from_the_parser(capsys):
     assert values(capsys, "recent", "--format=") == ["--format=plain", "--format=table", "--format=json"]
     assert "tailscale" in values(capsys, "mcp", "install", "")
     assert "tailnet.editor-port" in values(capsys, "config", "set", "")
+    assert values(capsys, "config", "set", "mcp.widget", "") == ["full", "compact", "off"]
+    assert values(capsys, "config", "set", "tailnet.editor-port", "") in ([], [""])
     assert offered(capsys, "zsh", "import-markdown", "--file", "") == ["\tfiles"]
     for free_text in (["create", "--title", ""], ["nope", ""], ["accounts", "x", ""]):
         assert values(capsys, *free_text) in ([], [""])

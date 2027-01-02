@@ -12,13 +12,18 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from . import APPS_EXTENSION, APPS_MIME_TYPE, UI_META_KEY, UI_RESOURCE_URI
+from .. import preferences
+from . import APPS_EXTENSION, APPS_MIME_TYPE, UI_META_KEY, UI_RESOURCE_PREFIX, UI_RESOURCE_URI
 
 WIDGET_PATH = Path(__file__).resolve().parents[1] / "mcp_assets" / "notesctl-widget.html"
 WIDGET_DESCRIPTION = (
     "Renders NotesCTL results as note tables with View and Open in Notes actions, "
     "note documents with checklist check-off, preview-then-apply confirmations, and diagnostics."
 )
+COMPACT_WIDGET_DESCRIPTION = (
+    "Sums up each NotesCTL result on one line, and keeps the full view with its Apply button for previews."
+)
+COMPACT_URI_PREFIX = UI_RESOURCE_PREFIX + "compact-"
 NOTE_ACCENT = "light-dark(#7a5900, #ffd60a)"
 
 # Sandbox policy for the widget: no fetch/XHR origins, no external resources,
@@ -122,14 +127,45 @@ NOTE_TABLE: dict[str, Any] = {
 }
 
 
-@cache
-def widget_html() -> str:
-    return WIDGET_PATH.read_text(encoding="utf-8")
+def widget_mode() -> str:
+    """The mcp.widget preference: "full", "compact", or "off".
+
+    Read on every request, so the long-running HTTP endpoint follows a change too.
+    """
+
+    mode = preferences.get(preferences.MCP_WIDGET)
+    return mode if mode in ("compact", "off") else "full"
 
 
 @cache
-def widget_sha256() -> str:
+def widget_html(mode: str = "full") -> str:
+    """The widget page. The compact one is the same file, marked on its root element.
+
+    The layout travels inside the page because some apps, Claude Desktop among
+    them, don't pass a result's hints on to the widget.
+    """
+
+    html = WIDGET_PATH.read_text(encoding="utf-8")
+    if mode == "compact":
+        return html.replace('<html lang="en">', '<html lang="en" data-mrw-layout="compact">', 1)
+    return html
+
+
+@cache
+def widget_sha256(mode: str = "full") -> str:
+    if mode == "compact":
+        return hashlib.sha256(widget_html(mode).encode("utf-8")).hexdigest()
     return hashlib.sha256(WIDGET_PATH.read_bytes()).hexdigest()
+
+
+def widget_uri(mode: str = "full") -> str:
+    """Each layout has its own address, so an app never shows the cached page of the other."""
+
+    return COMPACT_URI_PREFIX + widget_sha256(mode)[:12] + ".html" if mode == "compact" else UI_RESOURCE_URI
+
+
+def _description(mode: str) -> str:
+    return COMPACT_WIDGET_DESCRIPTION if mode == "compact" else WIDGET_DESCRIPTION
 
 
 # ── Media-type negotiation ───────────────────────────────────────────────────
@@ -185,29 +221,33 @@ def client_supports_html_app(capabilities: Any) -> bool:
 # ── Linkage and hints ────────────────────────────────────────────────────────
 
 
-def tool_ui_meta(*, apps: bool, legacy_aliases: bool) -> dict[str, Any]:
+def tool_ui_meta(*, apps: bool, legacy_aliases: bool, mode: str = "full") -> dict[str, Any]:
     """Tool-descriptor `_meta` that links the widget.
 
     Clients that negotiated MCP Apps get the standard nested `ui` block plus
     the compatibility aliases. Legacy clients that did not negotiate still get
     the deprecated flat key and ChatGPT's aliases, because those hosts predate
-    capability negotiation. Modern clients without Apps get nothing.
+    capability negotiation. Modern clients without Apps get nothing, and so
+    does every client when ``mode`` is "off".
     """
 
     meta: dict[str, Any] = {}
+    if mode == "off":
+        return meta
+    uri = widget_uri(mode)
     if apps:
-        meta["ui"] = {"resourceUri": UI_RESOURCE_URI, "visibility": ["model", "app"]}
+        meta["ui"] = {"resourceUri": uri, "visibility": ["model", "app"]}
     if apps or legacy_aliases:
-        meta["ui/resourceUri"] = UI_RESOURCE_URI
-        meta["openai/outputTemplate"] = UI_RESOURCE_URI
+        meta["ui/resourceUri"] = uri
+        meta["openai/outputTemplate"] = uri
         meta["openai/widgetAccessible"] = True
     return meta
 
 
-def result_ui_meta(tool: Any, *, apps: bool, legacy_aliases: bool) -> dict[str, Any]:
+def result_ui_meta(tool: Any, *, apps: bool, legacy_aliases: bool, mode: str = "full") -> dict[str, Any]:
     """CallToolResult `_meta`: the linkage plus the rendering hints the widget reads."""
 
-    meta = tool_ui_meta(apps=apps, legacy_aliases=legacy_aliases)
+    meta = tool_ui_meta(apps=apps, legacy_aliases=legacy_aliases, mode=mode)
     if not meta:
         return {}
     meta[UI_META_KEY] = {
@@ -226,23 +266,23 @@ def result_ui_meta(tool: Any, *, apps: bool, legacy_aliases: bool) -> dict[str, 
     return meta
 
 
-def resource_descriptor() -> dict[str, Any]:
+def resource_descriptor(mode: str = "full") -> dict[str, Any]:
     """The widget's resources/list entry. Hosts may apply the sandbox policy from here."""
 
     return {
-        "uri": UI_RESOURCE_URI,
+        "uri": widget_uri(mode),
         "name": "notesctl-widget",
         "title": "NotesCTL Tool Output",
-        "description": WIDGET_DESCRIPTION,
+        "description": _description(mode),
         "mimeType": APPS_MIME_TYPE,
-        "_meta": {"ui": UI_POLICY, "notesctl/widgetSha256": widget_sha256()},
+        "_meta": {"ui": UI_POLICY, "notesctl/widgetSha256": widget_sha256(mode)},
     }
 
 
-def resource_content_meta() -> dict[str, Any]:
+def resource_content_meta(mode: str = "full") -> dict[str, Any]:
     return {
         "ui": UI_POLICY,
-        "openai/widgetDescription": WIDGET_DESCRIPTION,
+        "openai/widgetDescription": _description(mode),
         "openai/widgetPrefersBorder": True,
         "openai/widgetCSP": {"connect_domains": [], "resource_domains": []},
     }

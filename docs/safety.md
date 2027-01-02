@@ -194,6 +194,10 @@ rules:
 - Edits, added content, moves, and trash take two steps: a preview tool, then
   the apply tool with the unchanged `revisionBefore`. Batch moves and trash
   work the same way, and an uncertain result stops the rest of the batch.
+- The `mcp.widget` preference changes only what the app draws. `compact`
+  keeps previews in full. `off` hides every widget, previews included, and
+  leaves the two steps and their revision checks in place. Only the user can
+  change it, in Terminal. See [Shrink or hide the widget](mcp.md#shrink-or-hide-the-widget).
 - `notesctl_run` runs other notesctl commands from exact argument lists. It
   allows only reads until the `mcp.run-writes` preference is true. Even then
   it always refuses `attach`, `completion`, `config`, `delete`, `edit`, `mcp`,

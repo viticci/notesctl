@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>NotesCTL Compact Widget Harness</title>
+<style>iframe { border: 0; display: block; width: 640px; height: 200px; }</style>
+</head>
+<body>
+<output id="assertions"></output>
+<script>
+"use strict";
+// ?page=<widget file URL>&cases=[{args, result, late}] renders every case in its
+// own frame and reports what each one shows in #assertions.
+const params = new URLSearchParams(location.search);
+const cases = JSON.parse(params.get("cases"));
+const frames = cases.map((item) => {
+  const frame = document.createElement("iframe");
+  frame.item = item;
+  frame.src = params.get("page");
+  document.body.append(frame);
+  return frame;
+});
+
+addEventListener("message", (event) => {
+  const frame = frames.find(f => f.contentWindow === event.source);
+  if (!frame) return;
+  const msg = event.data;
+  const send = (m) => frame.contentWindow.postMessage(Object.assign({ jsonrpc: "2.0" }, m), "*");
+  if (msg.method === "ui/initialize") {
+    send({ id: msg.id, result: {
+      protocolVersion: "2026-01-26", hostInfo: { name: "HarnessHost", version: "1.0" },
+      hostCapabilities: { serverTools: {}, openLinks: {} },
+      hostContext: { theme: "light", displayMode: "inline", containerDimensions: { width: 640, maxHeight: 4000 } }
+    }});
+  } else if (msg.method === "ui/notifications/initialized") {
+    const input = { method: "ui/notifications/tool-input", params: { arguments: frame.item.args } };
+    const result = { method: "ui/notifications/tool-result", params: frame.item.result };
+    (frame.item.late ? [result, input] : [input, result]).forEach(send);
+  } else if (msg.method === "ui/notifications/size-changed") {
+    frame.reported = msg.params.height;
+  }
+});
+
+function text(card, selector) {
+  const node = card.querySelector(selector);
+  return node ? node.textContent : "";
+}
+
+const timer = setInterval(() => {
+  const cards = frames.map(f => f.contentDocument && f.contentDocument.querySelector(".mrw-card"));
+  if (!cards.every(Boolean) || !frames.every(f => f.reported)) return;
+  clearTimeout(timer);
+  setTimeout(report, 150);
+}, 50);
+
+function report() {
+  const cards = frames.map(f => f.contentDocument.querySelector(".mrw-card"));
+  const output = document.getElementById("assertions");
+  output.textContent = JSON.stringify(cards.map((card, i) => ({
+    compact: card.classList.contains("mrw-compact"),
+    status: card.dataset.status,
+    role: card.getAttribute("role"),
+    action: text(card, ".mrw-compact-action"),
+    detail: text(card, ".mrw-compact-detail"),
+    apply: !!card.querySelector("[data-mrw-action-id^='apply']"),
+    height: frames[i].reported,
+    overflow: card.scrollWidth > card.clientWidth + 1
+  })));
+  output.dataset.state = "pass";
+}
+</script>
+</body>
+</html>

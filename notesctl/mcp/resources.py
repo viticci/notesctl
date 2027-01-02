@@ -42,17 +42,20 @@ STATIC_RESOURCES: list[dict[str, Any]] = [
 ]
 
 
-def list_resources(*, apps: bool) -> list[dict[str, Any]]:
+def list_resources(*, apps: bool, mode: str = "full") -> list[dict[str, Any]]:
     resources = list(STATIC_RESOURCES)
-    if apps:
-        resources.append(resource_descriptor())
+    if apps and mode != "off":
+        resources.append(resource_descriptor(mode))
     return resources
 
 
-def read_resource(uri: str, *, executor: Any) -> dict[str, Any]:
+def read_resource(uri: str, *, executor: Any, mode: str = "full") -> dict[str, Any]:
     # A conversation started before an update still asks for the old address.
-    if re.fullmatch(re.escape(UI_RESOURCE_PREFIX) + r"[0-9a-z]+\.html", uri):
-        content = {"uri": uri, "mimeType": APPS_MIME_TYPE, "text": widget_html(), "_meta": resource_content_meta()}
+    # The address names the layout, so a page cached under it matches its name.
+    widget = re.fullmatch(re.escape(UI_RESOURCE_PREFIX) + r"(compact-)?[0-9a-z]+\.html", uri)
+    if widget and mode != "off":
+        layout = "compact" if widget.group(1) else "full"
+        content = {"uri": uri, "mimeType": APPS_MIME_TYPE, "text": widget_html(layout), "_meta": resource_content_meta(layout)}
         return {"contents": [content]}
     if uri == FOLDERS_URI:
         argv, tool = ["folders", "--tree"], "notesctl_folders"

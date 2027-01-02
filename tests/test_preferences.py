@@ -9,6 +9,7 @@ DEFAULTS = {
     "tailnet.editor-port": 9392,
     "mcp.run-writes": False,
     "mcp.rich-links": False,
+    "mcp.widget": "full",
     "mcp.installed-clients": [],
     "mcp.attach-roots": ["~/Desktop", "~/Documents", "~/Downloads"],
 }
@@ -85,6 +86,15 @@ def test_an_editor_port_of_443_saved_earlier_reads_as_the_default(prefs):
     assert preferences.get("tailnet.editor-port") == 9392
 
 
+def test_the_widget_preference_takes_one_of_its_choices(prefs):
+    assert preferences.set_value("mcp.widget", " Compact ")["value"] == "compact"
+    assert json.loads(prefs.read_text())["mcp.widget"] == "compact"
+    assert preferences.get("mcp.widget") == "compact"
+    for raw in ("tiny", "", "false", "9392", False, None):
+        with pytest.raises(preferences.PreferenceError, match="full, compact, or off"):
+            preferences.parse_value("mcp.widget", raw)
+
+
 def test_unknown_preferences_name_the_known_ones(prefs):
     with pytest.raises(preferences.PreferenceError) as excinfo:
         preferences.get("tailnet.everything")
@@ -116,6 +126,8 @@ def test_unset_restores_the_default_and_drops_the_entry(prefs):
         '{"version": 1, "tailnet.editor-port": 0}',
         '{"version": 1, "tailnet.editor-port": true}',
         '{"version": 1, "tailnet.editor-port": "9392"}',
+        '{"version": 1, "mcp.widget": "tiny"}',
+        '{"version": 1, "mcp.widget": false}',
     ],
 )
 def test_malformed_entries_fall_back_to_defaults(prefs, payload):

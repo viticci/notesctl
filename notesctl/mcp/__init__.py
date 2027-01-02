@@ -11,6 +11,7 @@ SERVER_WEBSITE = "https://github.com/viticci/notesctl"
 # AI apps cache a widget by its address, so the address carries a digest of
 # the widget: an update that changes the widget gets a new one. Any earlier
 # address still resolves to the current widget (see resources.read_resource).
+# The compact layout has an address of its own (apps_metadata.widget_uri).
 UI_RESOURCE_PREFIX = "ui://notesctl/widget-"
 UI_RESOURCE_URI = (
     UI_RESOURCE_PREFIX

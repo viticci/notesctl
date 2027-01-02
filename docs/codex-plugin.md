@@ -98,6 +98,8 @@ Open the plugin's settings in ChatGPT (Plugins → NotesCTL):
 - **Appearance**: follow ChatGPT, or always light or dark.
 - **Refresh interval**: how often the workspace checks for changes, from 15 seconds to 5 minutes.
 
+The `mcp.widget` preference, which [shrinks or hides](mcp.md#shrink-or-hide-the-widget) the result cards NotesCTL tools show in a conversation, doesn't affect the workspace.
+
 ## Update and remove
 
 Updating NotesCTL updates the workspace: the installer replaces the Capability Host, which carries the plugin, and refreshes the plugin in ChatGPT if it is enabled. ChatGPT can keep running the old version in an open workspace, so close it and start a new chat. If the sidebar still shows the old version, quit and reopen ChatGPT.
@@ -132,7 +134,7 @@ The build also updates `NOTESCTL_PLUGIN_BUILD` in `plugins/notesctl/mcp.json`. T
 
 The plugin starts the ordinary MCP server, `notesctl mcp serve`, with the first `notesctl` it finds in `~/.local/bin`, `~/bin`, or your `PATH` (`NOTESCTL_BIN_DIR` names another folder). It sets the environment variable `NOTESCTL_PLUGIN=1`, and only then does the server add:
 
-- **The workspace**, an MCP Apps resource named `ui://notesctl/workspace-<build>.html`. The name changes with every build, so ChatGPT never pairs a cached copy with a newer server.
+- **The workspace**, an MCP Apps resource named `ui://notesctl/workspace-<build>.html`. The name changes with every build, so ChatGPT never pairs a cached copy with a newer server. The workspace and the plugin tools keep their linkage when `mcp.widget` is `off`.
 - **Eleven plugin tools.** Only `open_workspace` is offered to the model. The rest are marked `visibility: ["app"]`: the workspace and ChatGPT's own interface call them.
 - **Resources for notes the user attaches or mentions.** `notesctl://note/<UUID>` returns the note's details and up to 64 KiB of Markdown (`truncated` says when it was cut, and [`notesctl_show` reads the rest in pages](mcp.md#long-notes)), in place of the plain server's export. `notesctl://folder/<identifier>` returns a folder or smart folder with its first 50 notes.
 - **A settings declaration**, `openai/settings`, that points ChatGPT's plugin settings at `read_settings` and `update_settings`.

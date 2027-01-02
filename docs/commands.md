@@ -794,6 +794,7 @@ non-zero when deep writes are unavailable on the route the caller will use.
 | `tailnet.editor-port` | `9392` | Tailnet HTTPS port for the editor. Changing it withdraws the old route before publishing the new one, and makes a new editor token. Port 443 is refused, because other tailnet apps share it, and so is the port of the [MCP endpoint](mcp.md#another-port). |
 | `mcp.run-writes` | `false` | Lets `notesctl_run` execute write commands, within the limits in [Local MCP](mcp.md#notesctl_run). Dedicated write tools keep their own preview-then-apply contracts. |
 | `mcp.rich-links` | `false` | Lets MCP tools write rich link cards, which make this Mac download the page. Off, link blocks from AI apps are plain links. |
+| `mcp.widget` | `full` | How AI apps show each MCP tool result. `compact` shows one line and keeps the full widget for previews; `off` shows no widget. Tools return the same results either way. Restart the AI app after a change. See [Local MCP](mcp.md#shrink-or-hide-the-widget). |
 | `mcp.installed-clients` | | Records the AI apps NotesCTL last connected as an MCP server. |
 | `mcp.attach-roots` | `~/Desktop`, `~/Documents`, `~/Downloads` | Folders whose files the MCP attachment tools may read by path (`mac_path`). Takes a JSON array or a comma-separated list. See [Local MCP](mcp.md#attachments). |
 
@@ -848,13 +849,15 @@ Every config uses the absolute path of the installed `notesctl` launcher,
 because GUI apps start servers with a minimal `PATH`. The server exposes 36
 `notesctl_*` tools, including the `notesctl_run` escape hatch. See
 [Local MCP server](mcp.md) for the protocol, the tool contract, the
-preview-then-apply rule, and the widget.
+preview-then-apply rule, and the widget. `notesctl config set mcp.widget compact`
+shrinks that widget to one line, and `off` hides it.
 
 ### Tab completion
 
 `notesctl completion [zsh|bash|fish]` prints a script for that shell, or for
 zsh when you name none. It completes commands, flags and their choices, folder
-names, note IDs, templates, preferences, and the apps `mcp` knows.
+names, note IDs, templates, preferences, the values of `mcp.widget`, and the
+apps `mcp` knows.
 
 | Shell | How to turn it on |
 | --- | --- |

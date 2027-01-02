@@ -15,7 +15,7 @@ The server talks to apps in two ways, called transports:
 - **stdio.** An app on this Mac starts the server as a child process, and they exchange JSON-RPC messages (a simple request and response format), one per line, over standard input and output. Nothing listens on the network.
 - **Streamable HTTP over Tailscale.** A token-protected HTTPS address that only your own devices can reach. See [Connect your other devices](#connect-your-other-devices-tailscale).
 
-Apps that support MCP Apps, an extension that lets a tool result include a small web view, show results in the [notes widget](#mcp-apps-widget). The NotesCTL plugin for the ChatGPT app for Mac adds a full [workspace](#the-chatgpt-plugin) on top of the same server.
+Apps that support MCP Apps, an extension that lets a tool result include a small web view, show results in the [notes widget](#mcp-apps-widget), which you can [shrink or turn off](#shrink-or-hide-the-widget). The NotesCTL plugin for the ChatGPT app for Mac adds a full [workspace](#the-chatgpt-plugin) on top of the same server.
 
 ## Connect an AI app
 
@@ -126,7 +126,7 @@ A plugin marketplace is a folder that lists plugins Codex can install. The Capab
 
 The plugin starts the same server, `notesctl mcp serve`, and adds the workspace and the tools that serve it. The workspace changes notes only through an allowlist of the `notesctl_*` preview and write tools below, attaches uploaded bytes but never a `mac_path`, and runs each operation at most once, so a retried click can't write twice. Files it saves in Downloads never replace an existing file. [NotesCTL in ChatGPT → For maintainers](codex-plugin.md#for-maintainers) lists the plugin's own tools and resources.
 
-In ChatGPT, the `notesctl_*` tools work as in any other app, and their results still show in the [notes widget](#mcp-apps-widget).
+In ChatGPT, the `notesctl_*` tools work as in any other app, and their results still show in the [notes widget](#mcp-apps-widget). The [`mcp.widget` preference](#shrink-or-hide-the-widget) applies to those results. It never changes the workspace.
 
 ### Check and repair
 
@@ -142,10 +142,11 @@ notesctl mcp doctor --fix
 
 `notesctl mcp probe` runs the handshake inside the current process, lists the tools, and times one `notesctl_folders` call. `notesctl mcp tools` prints the catalog; `--json` adds the schemas.
 
-Four preferences belong to MCP (see them with `notesctl config list --json`):
+Five preferences belong to MCP (see them with `notesctl config list --json`):
 
 - `mcp.run-writes` (default `false`) lets [`notesctl_run`](#notesctl_run) run write commands.
 - `mcp.rich-links` (default `false`) lets the content tools write [rich link cards](#notesctl_run), which make this Mac download the linked page.
+- `mcp.widget` (default `full`) sets how much of each result the [widget](#shrink-or-hide-the-widget) shows: `full`, `compact`, or `off`.
 - `mcp.attach-roots` lists the folders the [attachment tools](#attachments) may read.
 - `mcp.installed-clients` records connected apps, so `--all` can reconnect them.
 
@@ -420,7 +421,7 @@ Every tool returns `structuredContent` with these keys:
 | `durationSeconds` | How long the command took. |
 | `truncated` | `true` when `stdout` or `stderr` was clipped. |
 
-When the widget is linked, `structuredContent` also carries `profile` and `ui`, for apps that drop `_meta`. The text content repeats the same JSON for apps that ignore structured results.
+When the widget is linked, `structuredContent` also carries `profile` and `ui`, for apps that drop `_meta`. With [`mcp.widget` off](#shrink-or-hide-the-widget), both are left out. The text content repeats the same JSON for apps that ignore structured results.
 
 Results are clipped above 48,000 bytes, except [one long note](#long-notes), which stays valid JSON. A clipped result has `truncated: true`, an empty `result`, and the cut-off JSON in `stdout`: don't parse it, ask for less with a smaller `limit`, a `folder`, or one note. The two batch tools and `notesctl_transcribe_audio` allow 128,000 bytes, so a 100-note preview reaches the apply call whole and a long transcript isn't cut. A command whose output is too large for the Capability Host to return at all fails with `broker_output_too_large`; narrow the request the same way.
 
@@ -493,11 +494,36 @@ How an app learns about the widget:
 - **Legacy apps that don't negotiate it** get the older flat `ui/resourceUri` and `openai/*` keys, plus the rendering hints.
 - **Modern apps that don't negotiate it** get nothing extra.
 
-`resources/read` serves the widget to any app, with its sandbox policy: a border, no network or resource domains, and permission to write to the clipboard.
+Unless the widget is off, `resources/read` serves it to any app, with its sandbox policy: a border, no network or resource domains, and permission to write to the clipboard.
+
+### Shrink or hide the widget
+
+Every tool call adds a widget to the conversation. If that takes too much room, change the `mcp.widget` preference in Terminal on the Mac that runs NotesCTL, then quit and reopen the AI app:
+
+```bash
+notesctl config set mcp.widget compact    # one line per result
+notesctl config set mcp.widget off        # no widget
+notesctl config unset mcp.widget          # back to full
+```
+
+| Value | What the app shows |
+| --- | --- |
+| `full` (default) | The whole widget described above. |
+| `compact` | One line per result, such as "Found 3 notes for “Lisbon”" or "Created note Weekend in Lisbon". Previews keep the whole widget. |
+| `off` | No widget. |
+
+The tools and their results stay the same in all three, so the AI app can still read and quote your notes. One setting covers every app connected to this Mac, including other devices over Tailscale. Only you can change it: `notesctl_run` refuses `config`.
+
+**Compact.** The line names what happened and adds a count, a note title, or the tags or checklist item involved. A failed call is red and gives the error's message, or a general one when that message holds a file path or a command. A batch that partly succeeded says how many notes changed. Long text is cut off at the end of the line. The line has no buttons, so View Note, Open in Notes, Check, and Copy result aren't available there. `notesctl_preview_edit`, `notesctl_preview_add_content`, `notesctl_preview_trash`, `notesctl_preview_batch`, `notesctl_move` with `dry_run`, and any other dry run keep the whole widget, with its Apply button where there is one.
+
+**Off.** The server sends no widget linkage to any app: no `_meta.ui`, `ui/resourceUri`, or `openai/*` keys on tools and results, no rendering hints, and no `profile` or `ui` in `structuredContent`. It leaves `io.modelcontextprotocol/ui` out of its capabilities and the widget out of `resources/list`, and reading the widget's address gets `Resource not found` (`-32602`). Results collected through `tasks/get` follow the same rule. You no longer see previews in a widget, so ask the AI app to describe a change before it applies one.
+
+The server reads the preference on every request, but apps keep the tool list they loaded, which is why they need a restart. A 2026-07-28 app may keep that list for up to an hour. The compact widget has its own address, `ui://notesctl/widget-compact-<digest>.html`, so an app that cached the full one doesn't reuse it. The [ChatGPT workspace](#the-chatgpt-plugin) ignores this preference, and with that plugin the server still offers `io.modelcontextprotocol/ui`.
 
 ## Troubleshooting
 
 - `claude mcp list` shows `Failed to connect`: run `notesctl mcp doctor`, which starts the configured command and reports the first error. `notesctl mcp doctor --fix` repairs a stale launcher path.
+- Widgets fill the conversation: run `notesctl config set mcp.widget compact` or `off` and restart the app. See [Shrink or hide the widget](#shrink-or-hide-the-widget).
 - Claude Desktop shows no tools: quit and reopen it after `notesctl mcp install claude-desktop`.
 - Grok Build never asked to install the server: run `notesctl mcp install grok-build --write-config`.
 - Grok Build lists NotesCTL twice: it also loads the plugin you installed for Claude Code. Both run the same server, so you can turn off the one marked **Plugin** in **Customize > MCPs**.

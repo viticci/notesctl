@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any, TextIO
 
 from . import TASKS_EXTENSION
-from .apps_metadata import result_ui_meta, tool_ui_meta
+from .apps_metadata import result_ui_meta, tool_ui_meta, widget_mode
 from .catalog import TOOLS, TOOLS_BY_NAME, ToolSpec
 from .completions import complete
 from .executor import Executor, RequestCancelled
@@ -272,7 +272,7 @@ class Dispatcher:
         if method == "ping":
             return {}
         if method == "tools/list":
-            ui_meta = tool_ui_meta(apps=context.apps, legacy_aliases=context.legacy_aliases)
+            ui_meta = tool_ui_meta(apps=context.apps, legacy_aliases=context.legacy_aliases, mode=widget_mode())
             tools = []
             for spec in TOOLS:
                 entry = spec.descriptor(files=context.files is not None)
@@ -287,7 +287,7 @@ class Dispatcher:
         if method == "tools/call":
             return self._tools_call(params, context, request.get("id"))
         if method == "resources/list":
-            resources = list_resources(apps=context.apps)
+            resources = list_resources(apps=context.apps, mode=widget_mode())
             if self.plugin:
                 resources.extend(self.plugin.resources())
             return {"resources": resources}
@@ -301,7 +301,7 @@ class Dispatcher:
                 return read_skill_file(uri)
             if self.plugin and self.plugin.owns_resource(uri):
                 return self.plugin.read_resource(uri)
-            return read_resource(uri, executor=self.executor)
+            return read_resource(uri, executor=self.executor, mode=widget_mode())
         if method == "prompts/list":
             return {"prompts": PROMPTS}
         if method == "prompts/get":
@@ -322,7 +322,9 @@ class Dispatcher:
         raise JsonRpcError(METHOD_NOT_FOUND, f"Method not found: {method}")
 
     def _capabilities(self, *, modern: bool) -> dict[str, Any]:
-        capabilities = server_capabilities(modern=modern, files=self.uploads.settings)
+        # The ChatGPT workspace is an MCP App of its own and stays on with the widget off.
+        apps = self.plugin is not None or widget_mode() != "off"
+        capabilities = server_capabilities(modern=modern, files=self.uploads.settings, apps=apps)
         return self.plugin.extend_capabilities(capabilities) if self.plugin else capabilities
 
     def _task(self, method: str, task_id: Any, context: ProtocolContext) -> dict[str, Any]:
@@ -367,7 +369,7 @@ class Dispatcher:
 
     @staticmethod
     def _tool_result(spec: ToolSpec, payload: dict[str, Any], context: ProtocolContext) -> dict[str, Any]:
-        meta = result_ui_meta(spec, apps=context.apps, legacy_aliases=context.legacy_aliases)
+        meta = result_ui_meta(spec, apps=context.apps, legacy_aliases=context.legacy_aliases, mode=widget_mode())
         structured = with_ui_hints(payload, profile=spec.profile, meta=meta)
         result: dict[str, Any] = {
             "content": [{"type": "text", "text": text_content(structured)}],
